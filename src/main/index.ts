@@ -10,6 +10,7 @@ import { registerIpc } from './ipc'
 import { createMainWindow, focusMainWindow, getMainWindow } from './window'
 import { startResourceMonitor, stopResourceMonitor } from './services/resourceMonitor'
 import { startWorkers, stopWorkers } from './workers'
+import { startReconciliation } from './services/chromeSession'
 import { setupTray, destroyTray } from './tray'
 
 registerPrivilegedSchemes()
@@ -32,6 +33,7 @@ if (!gotLock) {
         setSettings({ dataRoot: getDataRoot() })
         resetDailyQuotaIfNeeded()
         cleanupOldLogs(path.join(getDataRoot(), 'NhatKy'), getAllSettings().logsDays)
+        startReconciliation()
       } catch (error) {
         logger.error('main', 'Không mở được cơ sở dữ liệu', { error: String(error) })
       }

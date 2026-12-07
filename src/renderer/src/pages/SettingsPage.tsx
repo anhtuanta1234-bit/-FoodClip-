@@ -29,7 +29,7 @@ import { ConfirmDialog } from '@/components/ui/Dialog'
 import { useSaveSettings, useSettings } from '@/hooks/useData'
 import { api, errorText } from '@/lib/bridge'
 import { toast } from '@/stores/ui'
-import { DEFAULT_SETTINGS } from '@shared/constants'
+import { DEFAULT_SETTINGS, APP_VERSION } from '@shared/constants'
 import type { AppSettings } from '@shared/types'
 import { cn } from '@/lib/cn'
 
@@ -73,6 +73,30 @@ export function SettingsPage(): JSX.Element {
     try {
       await save.mutateAsync(payload)
       toast({ kind: 'success', message: 'Đã lưu cài đặt' })
+    } catch (error) {
+      toast({ kind: 'error', message: errorText(error) })
+    }
+  }
+
+  const runIsolationCheck = async (): Promise<void> => {
+    try {
+      const result = await api.diag.browserIsolation()
+      if (!result.ok) {
+        toast({ kind: 'error', message: result.error.messageVi, detail: result.error.fixHint })
+        return
+      }
+      const report = result.data
+      if (report.foreignPorts.length > 0) {
+        toast({
+          kind: 'warning',
+          message: `Có chương trình khác đang mở cổng ${report.foreignPorts.join(', ')}`,
+          detail: 'Food Tool không kết nối và không tắt chương trình đó.'
+        })
+      } else if (report.ok) {
+        toast({ kind: 'success', message: `Cách ly đúng · ${report.sessions.length} phiên của Food Tool` })
+      } else {
+        toast({ kind: 'warning', message: 'Chưa có phiên Chrome nào để kiểm tra cách ly' })
+      }
     } catch (error) {
       toast({ kind: 'error', message: errorText(error) })
     }
@@ -207,7 +231,7 @@ export function SettingsPage(): JSX.Element {
                 <Button size="sm" variant="secondary" onClick={() => void persist(['chromePath', 'chromeWindowSize'])}>
                   Lưu mục này
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => void api.diag.browserIsolation()}>
+                <Button size="sm" variant="ghost" onClick={() => void runIsolationCheck()}>
                   Kiểm tra cách ly
                 </Button>
               </div>
@@ -411,7 +435,7 @@ export function SettingsPage(): JSX.Element {
 
             <SettingsCard title="Về Food Tool" hint="Miễn phí, không đăng nhập, không gửi dữ liệu.">
               <div className="grid gap-2 text-[11.5px] text-muted sm:grid-cols-2">
-                <span>Phiên bản 0.1.0 · Bản thử</span>
+                <span>Phiên bản {APP_VERSION} · Bản thử</span>
                 <span className="truncate">Dữ liệu: {dataRoot}</span>
                 <span>Giấy phép MIT</span>
                 <span>Chạy trên Windows 10/11</span>

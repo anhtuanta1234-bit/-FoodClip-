@@ -13,7 +13,28 @@ export default tseslint.config(
       'tests/fixtures/**',
       'probe-electron.cjs',
       '*.config.js',
-      '*.config.cjs'
+      '*.config.cjs',
+      // Ảnh chụp và dữ liệu thử do các bài kiểm tra tạo ra, không phải mã nguồn.
+      '.verify-shots/**',
+      '.verify-data/**',
+      '.verify-appdata/**',
+      '.verify-browser-data/**',
+      '.verify-browser-appdata/**',
+      '.verify-foreign-chrome/**',
+      '.tmp-*/**',
+      // Thư mục dữ liệu người dùng (xem .gitignore).
+      'DuAn/**',
+      'Excel/**',
+      'KyNang/**',
+      'TrinhDuyet/**',
+      'Nhac/**',
+      'NhatKy/**',
+      'CauHinh/**',
+      'DuLieuApp/**',
+      'TamThoi/**',
+      'CongCu/**',
+      'SaoLuu/**',
+      'App/**'
     ]
   },
   js.configs.recommended,
@@ -36,6 +57,7 @@ export default tseslint.config(
         document: 'readonly',
         window: 'readonly',
         URL: 'readonly',
+        fetch: 'readonly',
         setTimeout: 'readonly',
         clearTimeout: 'readonly'
       }

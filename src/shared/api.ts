@@ -5,9 +5,11 @@ import type {
   AppSettings,
   AttentionItem,
   BrowserIsolationReport,
+  BrowserSessionInfo,
   CreateProjectInput,
   DiagReport,
   Job,
+  LoginCheckResult,
   Project,
   ProjectOpenResult,
   ProjectSummary,
@@ -73,8 +75,14 @@ export interface FoodToolApi {
     create(input: AccountCreateInput): Promise<ApiResult<Account>>
     rename(id: string, label: string): Promise<ApiResult<Account>>
     remove(id: string): Promise<ApiResult<{ label: string }>>
-    openLogin(id: string): Promise<ApiResult<{ label: string }>>
-    check(id: string): Promise<ApiResult<{ loggedIn: boolean }>>
+    openLogin(id: string): Promise<ApiResult<{ label: string; session: BrowserSessionInfo }>>
+    check(id: string): Promise<ApiResult<LoginCheckResult>>
+    confirmLogin(id: string): Promise<ApiResult<Account>>
+  }
+  browser: {
+    sessions(): Promise<ApiResult<BrowserSessionInfo[]>>
+    close(id: string): Promise<ApiResult<boolean>>
+    onChange(callback: (sessions: BrowserSessionInfo[]) => void): () => void
   }
   queue: {
     summary(): Promise<ApiResult<{ running: number; queued: number; paused: boolean }>>

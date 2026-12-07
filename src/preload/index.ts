@@ -6,6 +6,7 @@ import type {
   ApiResult,
   AppSettings,
   AttentionItem,
+  BrowserSessionInfo,
   CreateProjectInput,
   Job,
   ProjectOpenResult,
@@ -82,7 +83,17 @@ const api: FoodToolApi = {
     rename: (id, label) => invoke(IPC.accountsRename, { id, label }),
     remove: (id) => invoke(IPC.accountsRemove, id),
     openLogin: (id) => invoke(IPC.accountsOpenLogin, id),
-    check: (id) => invoke(IPC.accountsCheck, id)
+    check: (id) => invoke(IPC.accountsCheck, id),
+    confirmLogin: (id) => invoke(IPC.accountsConfirmLogin, id)
+  },
+  browser: {
+    sessions: () => invoke(IPC.browserSessions),
+    close: (id) => invoke(IPC.browserClose, id),
+    onChange: (callback: (sessions: BrowserSessionInfo[]) => void) => {
+      const listener = (_event: unknown, sessions: BrowserSessionInfo[]): void => callback(sessions)
+      ipcRenderer.on(IPC.browserEvent, listener)
+      return () => ipcRenderer.removeListener(IPC.browserEvent, listener)
+    }
   },
   queue: {
     summary: () => invoke(IPC.queueSummary),

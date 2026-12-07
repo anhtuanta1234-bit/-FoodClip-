@@ -8,6 +8,7 @@ import {
   HardDrive,
   MemoryStick,
   Play,
+  Power,
   ShieldAlert,
   ShieldCheck,
   Terminal,
@@ -15,7 +16,7 @@ import {
 } from 'lucide-react'
 import { Page, PageHeader, SectionTitle } from '@/components/layout/Page'
 import { Button, Chip, Skeleton } from '@/components/ui/primitives'
-import { useSystemStatus } from '@/hooks/useData'
+import { useBrowserSessions, useSystemStatus } from '@/hooks/useData'
 import { api, errorText } from '@/lib/bridge'
 import { formatBytes } from '@/lib/format'
 import { toast } from '@/stores/ui'
@@ -24,10 +25,12 @@ import { cn } from '@/lib/cn'
 
 export function DiagnosticsPage(): JSX.Element {
   const status = useSystemStatus()
+  const sessionsQuery = useBrowserSessions()
   const [report, setReport] = useState<DiagReport | null>(null)
   const [isolation, setIsolation] = useState<BrowserIsolationReport | null>(null)
   const [running, setRunning] = useState(false)
   const [checking, setChecking] = useState(false)
+  const [closingId, setClosingId] = useState<string | null>(null)
 
   const runDiag = async (): Promise<void> => {
     setRunning(true)
@@ -59,7 +62,25 @@ export function DiagnosticsPage(): JSX.Element {
     }
   }
 
+  const closeSession = async (id: string): Promise<void> => {
+    setClosingId(id)
+    try {
+      const result = await api.browser.close(id)
+      if (!result.ok) {
+        toast({ kind: 'error', message: result.error.messageVi, detail: result.error.fixHint })
+        return
+      }
+      toast({ kind: 'success', message: 'Đã đóng phiên Chrome của Food Tool' })
+      setIsolation(null)
+    } catch (error) {
+      toast({ kind: 'error', message: errorText(error) })
+    } finally {
+      setClosingId(null)
+    }
+  }
+
   const data = report ?? (status.data ? toReport(status.data) : null)
+  const sessions = sessionsQuery.data ?? isolation?.sessions ?? []
 
   return (
     <Page>
@@ -165,15 +186,54 @@ export function DiagnosticsPage(): JSX.Element {
               }
             />
             <div className="flex flex-wrap items-center gap-2">
-              <Chip tone={isolation?.ok ? 'success' : 'warning'} icon={isolation?.ok ? ShieldCheck : ShieldAlert}>
-                {isolation?.ok ? 'Cách ly đúng' : 'Chưa có phiên để kiểm tra'}
+              <Chip
+                tone={sessions.length === 0 ? 'warning' : isolation?.ok ? 'success' : 'danger'}
+                icon={isolation?.ok ? ShieldCheck : ShieldAlert}
+              >
+                {sessions.length === 0
+                  ? 'Chưa có phiên nào mở'
+                  : isolation?.ok
+                    ? 'Cách ly đúng'
+                    : 'Có phiên cần kiểm tra lại'}
               </Chip>
               <span className="text-[11px] text-faint">
-                {isolation
-                  ? `${isolation.sessions.length} phiên của Food Tool · ${isolation.foreignPorts.length} cổng lạ`
-                  : 'Bấm kiểm tra để xem chi tiết. Bản này chưa mở trình duyệt thật.'}
+                {`${sessions.length} phiên của Food Tool · ${isolation?.foreignPorts.length ?? 0} cổng lạ`}
               </span>
             </div>
+            {sessions.length > 0 && (
+              <div className="mt-3 space-y-1.5">
+                {sessions.map((session) => (
+                  <div
+                    key={session.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-white/[0.02] px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 text-[11.5px] font-medium text-text">
+                        {session.label}
+                        {!session.alive || !session.isOurs ? (
+                          <Chip tone="warning">cần mở lại</Chip>
+                        ) : (
+                          <Chip tone="success">đúng tiến trình</Chip>
+                        )}
+                      </div>
+                      <div className="mt-0.5 truncate text-[10px] text-faint" title={session.profileDir}>
+                        mã tiến trình {session.pid} · cổng {session.port} · {session.profileDir}
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outlineDanger"
+                      leftIcon={Power}
+                      loading={closingId === session.id}
+                      disabled={!session.isOurs}
+                      onClick={() => void closeSession(session.id)}
+                    >
+                      Đóng phiên
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
             {isolation?.notes.length ? (
               <ul className="mt-3 space-y-1.5">
                 {isolation.notes.map((note) => (

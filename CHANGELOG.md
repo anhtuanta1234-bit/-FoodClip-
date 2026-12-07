@@ -2,6 +2,36 @@
 
 Mọi thay đổi đáng chú ý của Food Tool được ghi ở đây. Dự án đang trong quá trình xây dựng; số phiên bản chỉ mang tính tham chiếu.
 
+## [0.2.0] — Chặng 1: trình duyệt riêng và đăng nhập
+
+### Đã có
+
+- Mở Chrome thật cho từng tài khoản bằng cổng gỡ lỗi ngẫu nhiên, đọc cổng thật từ `DevToolsActivePort`.
+- Xác minh quyền sở hữu phiên: cổng đang nghe phải thuộc đúng PID Chrome có `--user-data-dir` trùng thư mục hồ sơ của Food Tool.
+- Không kết nối và không tắt Chrome bên ngoài; chỉ báo các cổng 9222–9232 do chương trình khác giữ.
+- Danh sách phiên trong Chẩn đoán có PID, cổng, thư mục hồ sơ và nút “Đóng phiên” cho phiên đã xác minh.
+- Mở lại ứng dụng sẽ nhận lại các phiên Chrome còn sống thay vì tạo phiên trùng hoặc xoá nhầm.
+- Kiểm tra đăng nhập dựa trên dấu hiệu thật: cookie phiên Google, ô đăng nhập còn hiện trên Muse, địa chỉ cuối cùng của Flow, trạng thái do Adobe Firefly ghi.
+- Khi không đủ dấu hiệu, ứng dụng trả “chưa rõ” và mời người dùng tự xác nhận bằng nút “Tôi đã đăng nhập xong”.
+- Hộp thoại tài khoản hiện trạng thái phiên, thư mục Chrome riêng và các nút mở / kiểm tra / xác nhận / đóng phiên.
+- Kiểm thử đơn vị cho quy tắc nhận biết đăng nhập, đọc `DevToolsActivePort`, đọc `netstat` và so khớp dòng lệnh Chrome.
+- Lệnh `npm run verify:browser`: mở một Chrome lạ giữ cổng 9222, mở phiên Food Tool, kiểm tra cách ly, đóng phiên Food Tool rồi chứng minh Chrome lạ vẫn sống.
+
+### Chưa có (sẽ làm ở chặng sau)
+
+- Tải video, tách cảnh, lọc cảnh trùng, nhập Excel (chặng 2).
+- Gọi Gemini để viết prompt và kiểm tra kỹ năng (chặng 3).
+- Tự động tạo ảnh bằng Flow, tạo video bằng Firefly và Muse (chặng 4–6).
+- Bàn dựng video, giọng đọc, nhạc nền và xuất video (chặng 7–8).
+- Đóng gói bộ cài Windows kèm ffmpeg, yt-dlp (chặng 8).
+
+### Ghi chú kỹ thuật
+
+- Giao tiếp DevTools dùng WebSocket có sẵn của Node trong tiến trình chính, không thêm thư viện điều khiển trình duyệt.
+- Danh sách cookie đọc bằng `Storage.getCookies` ở cấp trình duyệt. Để nhận ra ô đăng nhập Muse, ứng dụng đọc tạm phần chữ hiển thị trên trang trong cửa sổ Chrome của chính tài khoản đó; không lưu nội dung này và không đọc mật khẩu.
+- Chrome có cổng cố định không ghi `DevToolsActivePort` trên bản đang thử, nên bài kiểm tra cách ly dò cổng 9222 trực tiếp qua `netstat` thay vì dựa vào tệp này.
+- Việc kiểm tra đăng nhập chỉ đổi cờ `logged_in` khi có dấu hiệu rõ; trạng thái “chưa rõ” giữ nguyên để người dùng tự xác nhận.
+
 ## [0.1.0] — Chặng 0: khung ứng dụng
 
 ### Đã có

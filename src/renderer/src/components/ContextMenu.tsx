@@ -3,6 +3,7 @@ import { ClipboardPaste, Copy, FolderOpen, RefreshCw, ShieldCheck } from 'lucide
 import { api } from '@/lib/bridge'
 import { toast, useUi } from '@/stores/ui'
 import { cn } from '@/lib/cn'
+import { APP_NAME, APP_VERSION } from '@shared/constants'
 
 export function ContextMenu(): JSX.Element | null {
   const menu = useUi((state) => state.contextMenu)
@@ -88,7 +89,9 @@ export function ContextMenu(): JSX.Element | null {
         onClick={() => navigate({ name: 'diagnostics' })}
       />
       <div className="my-1 h-px bg-border" />
-      <div className="px-2.5 py-1 text-[9.5px] uppercase tracking-[0.12em] text-faint/70">Food Tool · bản 0.1.0</div>
+      <div className="px-2.5 py-1 text-[9.5px] uppercase tracking-[0.12em] text-faint/70">
+        {APP_NAME} · bản {APP_VERSION}
+      </div>
     </div>
   )
 }

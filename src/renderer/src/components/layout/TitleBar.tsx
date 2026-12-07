@@ -3,6 +3,7 @@ import { Minus, Square, X, Copy } from 'lucide-react'
 import { api } from '@/lib/bridge'
 import { LogoMark } from '@/components/brand/Logo'
 import { Tooltip } from '@/components/ui/Tooltip'
+import { APP_VERSION } from '@shared/constants'
 
 export function TitleBar(): JSX.Element {
   const [maximized, setMaximized] = useState(false)
@@ -32,7 +33,7 @@ export function TitleBar(): JSX.Element {
       </div>
 
       <div className="no-drag flex h-full items-center">
-        <span className="mr-3 hidden text-[10.5px] text-faint/70 md:inline">Bản 0.1.0 · Bản thử</span>
+        <span className="mr-3 hidden text-[10.5px] text-faint/70 md:inline">Bản {APP_VERSION} · Bản thử</span>
         <button
           type="button"
           onClick={() => void api.app.minimize()}

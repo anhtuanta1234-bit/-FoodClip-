@@ -2,14 +2,14 @@
 
 Xưởng làm video đồ ăn vặt ngay trên máy Windows. Từ một link TikTok đến video dọc 9:16 hoàn chỉnh: tách cảnh, viết prompt, tạo ảnh, tạo video, lồng giọng đọc và xuất video.
 
-> **Trạng thái:** đang ở chặng 0 — khung ứng dụng, giao diện, lưu trữ và quy trình nền đã chạy được. Các bước tự động với Gemini, Flow, Firefly, Muse sẽ lần lượt được bật ở các chặng sau. Ứng dụng chưa làm gì thay bạn trong trình duyệt ở bản này.
+> **Trạng thái:** đang ở chặng 1 — đã mở được Chrome thật cho từng tài khoản, kiểm tra cách ly phiên và nhận biết đăng nhập bằng dấu hiệu thật. Các bước tự động với Gemini, Flow, Firefly, Muse sẽ lần lượt được bật ở các chặng sau. Ứng dụng chưa tự làm thay bạn trong trình duyệt ở bản này.
 
 ## Miễn phí và riêng tư
 
 - Không tài khoản Food Tool, không đăng nhập, không máy chủ giấy phép.
 - Không gửi dữ liệu, không thống kê, không quảng cáo. Toàn bộ xử lý nằm trên máy bạn.
 - Không tạo tài khoản dịch vụ, không vượt xác minh, không gỡ watermark vô hình (SynthID).
-- Chỉ dùng phiên Chrome do **bạn** tự đăng nhập. Không đọc, không sửa, không tắt Chrome bạn đang mở.
+- Chỉ dùng phiên Chrome do **bạn** tự đăng nhập. Không đọc, không sửa, không tắt cửa sổ Chrome bạn đang mở ngoài Food Tool.
 
 ## Yêu cầu
 
@@ -43,6 +43,7 @@ Lần đầu, Food Tool hỏi nơi lưu dữ liệu. Mặc định là `E:\FoodT
 | `npm test` | Chạy kiểm thử |
 | `npm run icons` | Vẽ lại biểu tượng ứng dụng từ `resources/logo.svg` |
 | `npm run verify:ui` | Mở bản dựng, chụp ảnh từng màn hình vào `.verify-shots` |
+| `npm run verify:browser` | Kiểm tra cách ly trình duyệt: một Chrome lạ giữ cổng 9222, Food Tool mở phiên riêng và không được đụng vào Chrome lạ |
 | `npm run pack` | Đóng gói bản cài Windows (sẽ hoàn thiện ở chặng cuối) |
 
 ## Dữ liệu nằm ở đâu
@@ -83,11 +84,20 @@ DuAn\<ten-du-an>\
 
 ## Cách ly trình duyệt
 
-- Mỗi tài khoản có một thư mục Chrome riêng trong `TrinhDuyet\`.
+- Mỗi tài khoản có một thư mục Chrome riêng trong `TrinhDuyet\`. Tài khoản Muse có thêm một thư mục cho từng phiên.
 - Food Tool mở Chrome bằng cổng gỡ lỗi ngẫu nhiên (`--remote-debugging-port=0`) và đọc cổng thật từ `DevToolsActivePort`.
-- Chỉ kết nối khi cổng thuộc đúng tiến trình Chrome do Food Tool vừa mở.
+- Trước khi dùng, ứng dụng đối chiếu cổng đang mở với dòng lệnh của tiến trình Chrome: đúng PID, đúng thư mục hồ sơ mới được coi là phiên của Food Tool.
+- Danh sách phiên trong Chẩn đoán hiện PID, cổng và thư mục hồ sơ. Chỉ phiên đã xác minh mới có nút “Đóng phiên”.
+- Food Tool chỉ báo các cổng gỡ lỗi thường gặp (9222–9232) đang do chương trình khác mở, tuyệt đối không kết nối và không tắt chúng.
 - Không quét, không kết nối và không tắt Chrome bên ngoài. Không dùng `taskkill /IM chrome.exe`.
 - Khi cần bạn đăng nhập hoặc xác minh, ứng dụng dừng và hiện việc cần làm thay vì đoán.
+
+## Tài khoản và đăng nhập
+
+- Bạn tự đăng nhập trong cửa sổ Chrome riêng của từng tài khoản. Food Tool không nhận, không lưu mật khẩu.
+- Nút “Kiểm tra đăng nhập” chỉ dựa trên dấu hiệu thật đọc được trong phiên: cookie phiên Google, ô đăng nhập còn hiện trên Muse, địa chỉ cuối cùng của Flow và trạng thái do chính Adobe Firefly ghi lại.
+- Không đủ dấu hiệu thì ứng dụng trả “chưa rõ” và mời bạn bấm “Tôi đã đăng nhập xong” sau khi tự nhìn cửa sổ Chrome. Không đoán bừa để tránh báo sai.
+- Xoá tài khoản sẽ xoá thư mục Chrome riêng của tài khoản đó; nếu Chrome đang mở, dữ liệu có thể còn lại cho tới khi bạn tự đóng cửa sổ.
 
 ## Giao diện
 
@@ -105,7 +115,7 @@ src/
   shared/     Kiểu dữ liệu, hằng số, kiểm tra dùng chung
   workers/    Tiến trình nền cho trình duyệt và xử lý video
 resources/    Biểu tượng, kỹ năng mặc định
-scripts/      Vẽ biểu tượng, kiểm tra giao diện
+scripts/      Vẽ biểu tượng, kiểm tra giao diện và kiểm tra cách ly trình duyệt
 tests/        Kiểm thử đơn vị
 ```
 

@@ -38,6 +38,11 @@ export const IPC = {
   accountsRemove: 'accounts:remove',
   accountsOpenLogin: 'accounts:open-login',
   accountsCheck: 'accounts:check',
+  accountsConfirmLogin: 'accounts:confirm-login',
+
+  browserSessions: 'browser:sessions',
+  browserClose: 'browser:close',
+  browserEvent: 'browser:event',
 
   queueSummary: 'queue:summary',
   queuePause: 'queue:pause',

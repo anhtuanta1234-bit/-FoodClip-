@@ -186,6 +186,16 @@ export interface AttentionItem {
   read: boolean
 }
 
+export type LoginState = 'da_dang_nhap' | 'chua_dang_nhap' | 'chua_ro'
+
+export interface LoginCheckResult {
+  state: LoginState
+  loggedIn: boolean | null
+  messageVi: string
+  url: string | null
+  checkedAt: number
+}
+
 export interface BrowserSessionInfo {
   id: string
   service: ServiceId

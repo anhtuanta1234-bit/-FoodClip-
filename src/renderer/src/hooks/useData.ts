@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import type {
   AccountCreateInput,
   AppSettings,
+  BrowserSessionInfo,
   CreateProjectInput,
   SkillSaveInput
 } from '@shared/types'
@@ -16,6 +18,7 @@ export const qk = {
   settings: ['settings'] as const,
   skills: ['skills'] as const,
   accounts: ['accounts'] as const,
+  sessions: ['browser-sessions'] as const,
   attention: ['attention'] as const,
   queue: ['queue'] as const
 }
@@ -86,6 +89,22 @@ export function useAttention() {
   return useQuery({
     queryKey: qk.attention,
     queryFn: async () => unwrap(await api.attention.list())
+  })
+}
+
+export function useBrowserSessions(enabled = true) {
+  const client = useQueryClient()
+  useEffect(() => {
+    const unsubscribe = api.browser.onChange((sessions: BrowserSessionInfo[]) => {
+      client.setQueryData(qk.sessions, sessions)
+    })
+    return unsubscribe
+  }, [client])
+  return useQuery({
+    queryKey: qk.sessions,
+    queryFn: async () => unwrap(await api.browser.sessions()),
+    enabled,
+    refetchInterval: enabled ? 5000 : false
   })
 }
 

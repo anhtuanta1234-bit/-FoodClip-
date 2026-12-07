@@ -1,6 +1,6 @@
 {
   "name": "food-tool",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Xưởng làm video đồ ăn vặt tự động",
   "main": "out/main/index.js",
   "author": "Food Tool",
@@ -17,6 +17,7 @@
     "test:watch": "vitest",
     "icons": "node scripts/generate-icons.mjs",
     "verify:ui": "node scripts/verify-ui.mjs",
+    "verify:browser": "node scripts/verify-browser.mjs",
     "pack": "npm run build && electron-builder --win nsis portable",
     "pack:dir": "npm run build && electron-builder --win dir"
   },

@@ -12,6 +12,10 @@ Thumbs.db
 .verify-shots/
 .verify-data/
 .verify-appdata/
+.verify-browser-data/
+.verify-browser-appdata/
+.verify-foreign-chrome/
+.tmp-foreign/
 .icon-tmp/
 
 # Dữ liệu người dùng không bao giờ commit

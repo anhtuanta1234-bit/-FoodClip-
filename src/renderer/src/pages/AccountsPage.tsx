@@ -1,10 +1,14 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   BadgeCheck,
+  ChevronRight,
   Compass,
   ExternalLink,
   KeyRound,
   Plus,
+  Power,
+  RefreshCw,
   ShieldCheck,
   Trash2,
   UserRound,
@@ -13,7 +17,7 @@ import {
 import { Page, PageHeader } from '@/components/layout/Page'
 import { Button, Chip, FieldLabel, Input, NumberInput, Skeleton, Switch } from '@/components/ui/primitives'
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
-import { useAccounts, useCreateAccount, useRemoveAccount } from '@/hooks/useData'
+import { qk, useAccounts, useBrowserSessions, useCreateAccount, useRemoveAccount } from '@/hooks/useData'
 import { api, errorText } from '@/lib/bridge'
 import { toast } from '@/stores/ui'
 import { SERVICES } from '@shared/constants'
@@ -22,9 +26,29 @@ import { cn } from '@/lib/cn'
 
 export function AccountsPage(): JSX.Element {
   const accounts = useAccounts()
+  const queryClient = useQueryClient()
   const [createFor, setCreateFor] = useState<ServiceId | null>(null)
   const [removeTarget, setRemoveTarget] = useState<Account | null>(null)
+  const [active, setActive] = useState<Account | null>(null)
   const list = accounts.data ?? []
+
+  const openLogin = async (account: Account, serviceName: string): Promise<void> => {
+    try {
+      const result = await api.accounts.openLogin(account.id)
+      if (!result.ok) {
+        toast({ kind: 'error', message: result.error.messageVi, detail: result.error.fixHint })
+        return
+      }
+      toast({
+        kind: 'success',
+        message: `Đang mở ${serviceName} cho “${result.data.label}”`,
+        detail: 'Đăng nhập trong cửa sổ Chrome riêng, rồi quay lại kiểm tra.'
+      })
+      void queryClient.invalidateQueries({ queryKey: qk.sessions })
+    } catch (error) {
+      toast({ kind: 'error', message: errorText(error) })
+    }
+  }
 
   return (
     <Page>
@@ -100,28 +124,40 @@ export function AccountsPage(): JSX.Element {
                     serviceAccounts.map((account) => (
                       <div
                         key={account.id}
-                        className="group flex items-center gap-2.5 rounded-lg border border-border/70 bg-white/[0.02] px-2.5 py-2"
+                        className="group flex items-center rounded-lg border border-border/70 bg-white/[0.02] transition-colors hover:border-border-strong"
                       >
-                        <span
-                          className={cn(
-                            'flex h-7 w-7 shrink-0 items-center justify-center rounded-full',
-                            account.loggedIn ? 'bg-success/15 text-success' : 'bg-white/[0.06] text-faint'
-                          )}
+                        <button
+                          type="button"
+                          onClick={() => setActive(account)}
+                          className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-left"
+                          aria-label={`Mở chi tiết tài khoản ${account.label}`}
                         >
-                          {account.loggedIn ? <BadgeCheck className="h-3.5 w-3.5" /> : <UserRound className="h-3.5 w-3.5" />}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-[11.5px] font-medium text-text">{account.label}</div>
-                          <div className="flex items-center gap-1 text-[9.5px] text-faint">
-                            {account.loggedIn ? 'đã đăng nhập' : 'chưa đăng nhập'}
-                            {account.service === 'muse' && ` · ${account.sessionCount} phiên`}
-                            {account.isPro && ' · Pro'}
-                          </div>
-                        </div>
+                          <span
+                            className={cn(
+                              'flex h-7 w-7 shrink-0 items-center justify-center rounded-full',
+                              account.loggedIn ? 'bg-success/15 text-success' : 'bg-white/[0.06] text-faint'
+                            )}
+                          >
+                            {account.loggedIn ? (
+                              <BadgeCheck className="h-3.5 w-3.5" />
+                            ) : (
+                              <UserRound className="h-3.5 w-3.5" />
+                            )}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[11.5px] font-medium text-text">{account.label}</span>
+                            <span className="flex items-center gap-1 text-[9.5px] text-faint">
+                              {account.loggedIn ? 'đã đăng nhập' : 'chưa đăng nhập'}
+                              {account.service === 'muse' && ` · ${account.sessionCount} phiên`}
+                              {account.isPro && ' · Pro'}
+                            </span>
+                          </span>
+                          <ChevronRight className="h-3 w-3 shrink-0 text-faint opacity-0 transition-opacity group-hover:opacity-100" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => setRemoveTarget(account)}
-                          className="flex h-6 w-6 items-center justify-center rounded text-faint opacity-0 transition-opacity hover:bg-danger/10 hover:text-danger group-hover:opacity-100"
+                          className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-faint opacity-0 transition-opacity hover:bg-danger/10 hover:text-danger group-hover:opacity-100"
                           aria-label={`Xoá ${account.label}`}
                         >
                           <Trash2 className="h-3 w-3" />
@@ -140,10 +176,7 @@ export function AccountsPage(): JSX.Element {
                         setCreateFor(service.id)
                         return
                       }
-                      void api.accounts.openLogin(first.id).then((result) => {
-                        if (!result.ok) toast({ kind: 'info', message: result.error.messageVi })
-                        else toast({ kind: 'success', message: `Đang mở ${service.name} cho ${result.data.label}` })
-                      })
+                      void openLogin(first, service.name)
                     }}
                     className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-white/[0.03] py-1.5 text-[10.5px] font-medium text-muted transition-colors hover:border-border-strong hover:text-text"
                   >
@@ -183,15 +216,222 @@ export function AccountsPage(): JSX.Element {
             Đăng nhập thủ công
           </div>
           <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
-            Lần đầu, bạn tự đăng nhập trong cửa sổ Chrome riêng. Food Tool chỉ nhớ phiên đó cho lần sau. Việc mở trình
-            duyệt tự động sẽ hoàn thiện ở chặng 2.
+            Lần đầu, bạn tự đăng nhập trong cửa sổ Chrome riêng. Food Tool chỉ nhớ phiên đó cho lần sau và chỉ đọc dấu hiệu
+            đăng nhập, không bao giờ nhận mật khẩu của bạn.
           </p>
         </div>
       </div>
 
       <CreateAccountDialog service={createFor} onClose={() => setCreateFor(null)} />
       <RemoveAccountDialog account={removeTarget} onClose={() => setRemoveTarget(null)} />
+      <AccountSessionDialog
+        key={active?.id ?? 'empty'}
+        account={active}
+        onClose={() => setActive(null)}
+      />
     </Page>
+  )
+}
+
+function AccountSessionDialog({ account, onClose }: { account: Account | null; onClose: () => void }): JSX.Element {
+  const queryClient = useQueryClient()
+  const sessionsQuery = useBrowserSessions(Boolean(account))
+  const [busy, setBusy] = useState<'open' | 'check' | 'confirm' | 'close' | null>(null)
+  const [hint, setHint] = useState<string | null>(null)
+  const accountSessions = (sessionsQuery.data ?? []).filter((session) => session.accountId === account?.id)
+  const session = accountSessions[0]
+
+  const refresh = async (): Promise<void> => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: qk.sessions }),
+      queryClient.invalidateQueries({ queryKey: qk.accounts }),
+      queryClient.invalidateQueries({ queryKey: qk.status })
+    ])
+  }
+
+  const runOpen = async (): Promise<void> => {
+    if (!account) return
+    setBusy('open')
+    try {
+      const result = await api.accounts.openLogin(account.id)
+      if (!result.ok) {
+        toast({ kind: 'error', message: result.error.messageVi, detail: result.error.fixHint })
+        return
+      }
+      toast({
+        kind: 'success',
+        message: `Đã mở cửa sổ Chrome cho “${account.label}”`,
+        detail: 'Đăng nhập trong cửa sổ đó, rồi quay lại bấm “Kiểm tra đăng nhập”.'
+      })
+      await refresh()
+    } catch (error) {
+      toast({ kind: 'error', message: errorText(error) })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const runCheck = async (): Promise<void> => {
+    if (!account) return
+    setBusy('check')
+    try {
+      const result = await api.accounts.check(account.id)
+      if (!result.ok) {
+        toast({ kind: 'error', message: result.error.messageVi, detail: result.error.fixHint })
+        return
+      }
+      setHint(result.data.messageVi)
+      if (result.data.state === 'da_dang_nhap') {
+        toast({ kind: 'success', message: result.data.messageVi })
+      } else if (result.data.state === 'chua_dang_nhap') {
+        toast({ kind: 'warning', message: result.data.messageVi })
+      } else {
+        toast({ kind: 'info', message: 'Chưa tự xác nhận được', detail: result.data.messageVi })
+      }
+      await refresh()
+    } catch (error) {
+      toast({ kind: 'error', message: errorText(error) })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const runConfirm = async (): Promise<void> => {
+    if (!account) return
+    setBusy('confirm')
+    try {
+      const result = await api.accounts.confirmLogin(account.id)
+      if (!result.ok) {
+        toast({ kind: 'error', message: result.error.messageVi })
+        return
+      }
+      toast({ kind: 'success', message: `Đã ghi nhận “${account.label}” đã đăng nhập` })
+      await refresh()
+    } catch (error) {
+      toast({ kind: 'error', message: errorText(error) })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const runClose = async (): Promise<void> => {
+    if (!session) return
+    setBusy('close')
+    try {
+      const result = await api.browser.close(session.id)
+      if (!result.ok) {
+        toast({ kind: 'error', message: result.error.messageVi, detail: result.error.fixHint })
+        return
+      }
+      toast({ kind: 'success', message: 'Đã đóng phiên Chrome của tài khoản này' })
+      setHint(null)
+      await refresh()
+    } catch (error) {
+      toast({ kind: 'error', message: errorText(error) })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const status = session && !session.isOurs
+    ? { tone: 'warning' as const, label: 'cần mở lại', icon: RefreshCw }
+    : account?.loggedIn
+      ? { tone: 'success' as const, label: 'đã đăng nhập', icon: BadgeCheck }
+      : { tone: 'warning' as const, label: 'chưa đăng nhập', icon: UserRound }
+
+  return (
+    <Dialog
+      open={Boolean(account)}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+      title={`Tài khoản ${account?.label ?? ''}`}
+      description="Mỗi lần mở là một cửa sổ Chrome riêng, dùng đúng thư mục của tài khoản này."
+      footer={
+        <Button variant="ghost" onClick={onClose}>
+          Đóng
+        </Button>
+      }
+    >
+      <div className="space-y-4">
+        <div className="flex items-center justify-between rounded-lg border border-border bg-white/[0.02] px-3 py-2.5">
+          <span className="text-[11.5px] text-muted">Trạng thái đăng nhập</span>
+          <Chip tone={status.tone} icon={status.icon}>
+            {status.label}
+          </Chip>
+        </div>
+
+        <div>
+          <div className="text-[11px] text-faint">Thư mục Chrome riêng</div>
+          <div
+            className="mt-1 truncate rounded-lg border border-border bg-black/20 px-3 py-2 font-mono text-[10px] text-muted"
+            title={account?.profileDir}
+          >
+            {account?.profileDir ?? '—'}
+          </div>
+        </div>
+
+        <div className="space-y-1.5 rounded-lg border border-border/70 bg-white/[0.02] px-3 py-2.5 text-[11px]">
+          <div className="flex items-center justify-between">
+            <span className="text-faint">Cửa sổ Chrome</span>
+            <span className="text-muted">
+              {session ? `đang mở · mã tiến trình ${session.pid} · cổng ${session.port}` : 'chưa mở'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-faint">Kiểm tra cách ly</span>
+            <span className={session && !session.isOurs ? 'text-warning' : 'text-muted'}>
+              {session ? (session.isOurs ? 'đúng tiến trình Food Tool' : 'không còn khớp') : 'chưa có phiên'}
+            </span>
+          </div>
+        </div>
+
+        {hint && (
+          <div className="rounded-lg border border-info/20 bg-info/[0.05] px-3 py-2.5 text-[11px] leading-relaxed text-muted">
+            {hint}
+          </div>
+        )}
+
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Button variant="primary" size="sm" leftIcon={Compass} loading={busy === 'open'} onClick={() => void runOpen()}>
+            Mở cửa sổ Chrome
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            leftIcon={RefreshCw}
+            loading={busy === 'check'}
+            onClick={() => void runCheck()}
+          >
+            Kiểm tra đăng nhập
+          </Button>
+          <Button
+            variant="success"
+            size="sm"
+            leftIcon={BadgeCheck}
+            loading={busy === 'confirm'}
+            onClick={() => void runConfirm()}
+          >
+            Tôi đã đăng nhập xong
+          </Button>
+          <Button
+            variant="outlineDanger"
+            size="sm"
+            leftIcon={Power}
+            loading={busy === 'close'}
+            disabled={!session}
+            onClick={() => void runClose()}
+          >
+            Đóng phiên
+          </Button>
+        </div>
+
+        <p className="text-[10.5px] leading-relaxed text-faint">
+          Food Tool không lưu mật khẩu và không đọc nội dung trò chuyện. Nếu chưa tự nhận ra trạng thái, bạn xác nhận bằng
+          nút “Tôi đã đăng nhập xong”.
+        </p>
+      </div>
+    </Dialog>
   )
 }
 

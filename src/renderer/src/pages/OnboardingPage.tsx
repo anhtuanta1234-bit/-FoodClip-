@@ -18,6 +18,7 @@ import { toast, useUi } from '@/stores/ui'
 import { qk, useOnboarding, useSystemStatus } from '@/hooks/useData'
 import { useQueryClient } from '@tanstack/react-query'
 import { cn } from '@/lib/cn'
+import { APP_VERSION } from '@shared/constants'
 
 const TOTAL = 4
 
@@ -113,7 +114,7 @@ export function OnboardingPage(): JSX.Element {
         </div>
         <div className="relative flex items-center gap-2 text-[10.5px] text-faint">
           <span className="h-1.5 w-1.5 rounded-full bg-success" />
-          Sẵn sàng trên Windows 10/11 · Bản 0.1.0
+          Sẵn sàng trên Windows 10/11 · Bản {APP_VERSION}
         </div>
       </aside>
 

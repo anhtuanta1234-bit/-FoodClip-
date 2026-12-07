@@ -35,6 +35,15 @@ import { getQueueState, pauseQueue, resumeQueue } from '../services/queue'
 import { workerStatus } from '../workers'
 import { logger } from '../services/logger'
 import { isPathInside, isWritableDir } from '@shared/paths-core'
+import {
+  checkIsolation,
+  checkLogin,
+  closeSession,
+  closeSessionsForAccount,
+  confirmLogin,
+  openLogin,
+  snapshotSessions
+} from '../services/chromeSession'
 
 function ok<T>(data: T): ApiResult<T> {
   return { ok: true, data }
@@ -315,21 +324,35 @@ export function registerIpc(): void {
     return renameAccount(id, label)
   })
 
-  handle<string, { label: string }>(IPC.accountsRemove, (id) => {
+  handle<string, { label: string }>(IPC.accountsRemove, async (id) => {
     requireRoot()
+    await closeSessionsForAccount(id)
     return removeAccount(id)
   })
 
-  handle<string, { label: string }>(IPC.accountsOpenLogin, () => {
-    throw new FoodToolError('NOT_IMPLEMENTED', {
-      messageVi: 'Mở trình duyệt riêng sẽ bật ở giai đoạn kế tiếp'
-    })
+  handle<string, Awaited<ReturnType<typeof openLogin>>>(IPC.accountsOpenLogin, async (id) => {
+    requireRoot()
+    return openLogin(id)
   })
 
-  handle<string, { loggedIn: boolean }>(IPC.accountsCheck, () => {
-    throw new FoodToolError('NOT_IMPLEMENTED', {
-      messageVi: 'Kiểm tra đăng nhập sẽ bật ở giai đoạn kế tiếp'
-    })
+  handle<string, Awaited<ReturnType<typeof checkLogin>>>(IPC.accountsCheck, async (id) => {
+    requireRoot()
+    return checkLogin(id)
+  })
+
+  handle<string, ReturnType<typeof confirmLogin>>(IPC.accountsConfirmLogin, (id) => {
+    requireRoot()
+    return confirmLogin(id)
+  })
+
+  handle<void, Awaited<ReturnType<typeof snapshotSessions>>>(IPC.browserSessions, async () => {
+    requireRoot()
+    return snapshotSessions()
+  })
+
+  handle<string, boolean>(IPC.browserClose, async (id) => {
+    requireRoot()
+    return closeSession(id)
   })
 
   handle<void, ReturnType<typeof getQueueState>>(IPC.queueSummary, () => {
@@ -348,17 +371,9 @@ export function registerIpc(): void {
     }
   })
 
-  handle<void, BrowserIsolationReport>(IPC.diagBrowserIsolation, () => {
+  handle<void, BrowserIsolationReport>(IPC.diagBrowserIsolation, async () => {
     requireRoot()
-    const status = getSystemStatus(true)
-    return {
-      chromePath: status.chrome.path,
-      sessions: [],
-      foreignPorts: [],
-      ok: false,
-      notes: ['Chưa có phiên trình duyệt nào. Phần kiểm tra tách biệt sẽ bật ở giai đoạn kế tiếp.'],
-      checkedAt: Date.now()
-    }
+    return checkIsolation()
   })
 
   ipcMain.handle(IPC.diagOpenLogFolder, async () => {
