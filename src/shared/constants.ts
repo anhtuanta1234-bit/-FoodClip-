@@ -1,0 +1,131 @@
+import type { AppSettings, ServiceMeta, StepMeta } from './types'
+
+export const APP_NAME = 'Food Tool'
+export const APP_TAGLINE = 'Xưởng làm video đồ ăn vặt tự động'
+export const PACKAGE_NAME = 'food-tool'
+export const APP_ID = 'com.foodtool.app'
+export const MIN_WINDOW = { width: 1280, height: 760 }
+export const DEFAULT_WINDOW = { width: 1400, height: 900 }
+
+export const POINTER_DIR_NAME = 'FoodTool'
+export const POINTER_FILE_NAME = 'goc.json'
+export const DEFAULT_DATA_ROOT = 'E:\\FoodTool'
+
+export const DATA_FOLDERS = [
+  'App',
+  'DuAn',
+  'Excel',
+  'KyNang',
+  'TrinhDuyet',
+  'Nhac',
+  'NhatKy',
+  'CauHinh',
+  'DuLieuApp',
+  'TamThoi',
+  'CongCu',
+  'SaoLuu'
+] as const
+
+export const PROJECT_FOLDERS = [
+  '01_nguon',
+  '02_canh',
+  '03_prompt_anh',
+  '04_anh',
+  '04_anh\\_tamanhxoalogo',
+  '05_prompt_video',
+  '06_video',
+  '07_giong',
+  '08_xuat',
+  '.thumbs'
+] as const
+
+export const STEPS: StepMeta[] = [
+  { id: 1, key: 'scenes', name: 'Lấy cảnh', short: 'Lấy cảnh' },
+  { id: 2, key: 'promptImage', name: 'Prompt ảnh', short: 'Prompt ảnh' },
+  { id: 3, key: 'generateImage', name: 'Tạo ảnh', short: 'Tạo ảnh' },
+  { id: 4, key: 'promptVideo', name: 'Prompt vid', short: 'Prompt vid' },
+  { id: 5, key: 'generateVideo', name: 'Tạo video', short: 'Tạo video' },
+  { id: 6, key: 'edit', name: 'Dựng & giọng', short: 'Dựng & giọng' },
+  { id: 7, key: 'export', name: 'Xuất video', short: 'Xuất video' }
+]
+
+export const SERVICES: ServiceMeta[] = [
+  { id: 'gemini', name: 'Gemini', loginUrl: 'https://gemini.google.com/app', color: '#4285F4' },
+  { id: 'flow', name: 'Google Flow', loginUrl: 'https://labs.google/fx/vi/tools/flow', color: '#FF7A1A' },
+  { id: 'muse', name: 'Muse', loginUrl: 'https://muse.ai', color: '#A78BFA' },
+  { id: 'firefly', name: 'Adobe Firefly', loginUrl: 'https://firefly.adobe.com', color: '#FF3D6E' }
+]
+
+export const STEP_STATUS = {
+  todo: 0,
+  doing: 1,
+  done: 2,
+  review: 3
+} as const
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  dataRoot: '',
+  onboardingStep: 1,
+  onboardingDone: false,
+  sceneThreshold: 0.25,
+  sceneMinDuration: 0.6,
+  duplicateThreshold: 0.9,
+  upscale2k: true,
+  cookieFile: '',
+  ytdlpPath: '',
+  chromePath: '',
+  navDelayMin: 1500,
+  navDelayMax: 3500,
+  actionTimeoutMs: 20000,
+  flowImagesPerScene: 4,
+  flowMaxTabs: 4,
+  fireflyDailyLimit: 3,
+  fireflyBrush: 16,
+  museMaxPerLane: 4,
+  museClipSeconds: 8,
+  museTimeoutMs: 600000,
+  geminiMode: 'web',
+  geminiStartCommand: 'bắt đầu phân tích',
+  keepBrowserOpen: true,
+  chromeWindowSize: '1440x920',
+  autoLaunch: false,
+  soundOnAttention: true,
+  logsDays: 14,
+  minFreeGb: 10,
+  exportDir: '',
+  hardwareEncode: 'auto'
+}
+
+export const DEFAULT_SKILLS = [
+  {
+    id: 'skill-prompt-image',
+    name: 'Biên kịch ảnh sản phẩm',
+    group: 'prompt-image',
+    groupLabel: 'Prompt ảnh',
+    file: 'bien-kich-anh-san-pham.md'
+  },
+  {
+    id: 'skill-prompt-video',
+    name: 'Đạo diễn video',
+    group: 'prompt-video',
+    groupLabel: 'Prompt video',
+    file: 'dao-dien-video.md'
+  },
+  {
+    id: 'skill-voice',
+    name: 'Biên tập lời bán hàng',
+    group: 'voice',
+    groupLabel: 'Giọng đọc',
+    file: 'bien-tap-loi-ban-hang.md'
+  }
+] as const
+
+export const SKILL_GROUPS = [
+  { id: 'prompt-image', label: 'Prompt ảnh', tone: 'info' },
+  { id: 'prompt-video', label: 'Prompt video', tone: 'accent' },
+  { id: 'voice', label: 'Giọng đọc', tone: 'success' }
+] as const
+
+export const MUSE_MAX_PER_LANE = 4
+export const FIREFLY_DAILY_LIMIT = 3
+export const FLOW_MAX_TABS = 4

@@ -1,0 +1,31 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="64" y1="40" x2="456" y2="472" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FF7A1A" />
+      <stop offset="0.55" stop-color="#FF5A2E" />
+      <stop offset="1" stop-color="#FF3D6E" />
+    </linearGradient>
+    <linearGradient id="gloss" x1="96" y1="64" x2="416" y2="448" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity="0.22" />
+      <stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <mask id="bite">
+      <rect width="512" height="512" fill="white" />
+      <circle cx="376" cy="246" r="66" fill="black" />
+    </mask>
+    <filter id="shadow" x="40" y="40" width="432" height="460" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#7A1220" flood-opacity="0.35" />
+    </filter>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="120" fill="url(#bg)" />
+  <rect x="16" y="16" width="480" height="480" rx="120" fill="url(#gloss)" />
+  <g filter="url(#shadow)" mask="url(#bite)">
+    <path d="M178 148.5C178 136.2 191.4 128.6 201.8 135L356 224C366.5 230.2 366.5 245.8 356 252L201.8 341C191.4 347.4 178 339.8 178 327.5V148.5Z" fill="white" />
+  </g>
+  <circle cx="376" cy="246" r="66" fill="#FF4A3A" />
+  <circle cx="376" cy="246" r="58" fill="#FF5A33" />
+  <circle cx="376" cy="246" r="58" fill="url(#gloss)" />
+  <path d="M400 94C406.4 122.8 419.2 135.6 448 142C419.2 148.4 406.4 161.2 400 190C393.6 161.2 380.8 148.4 352 142C380.8 135.6 393.6 122.8 400 94Z" fill="white" fill-opacity="0.95" />
+  <circle cx="392" cy="222" r="10" fill="#B3121F" fill-opacity="0.22" />
+  <circle cx="361" cy="266" r="8" fill="#B3121F" fill-opacity="0.16" />
+</svg>

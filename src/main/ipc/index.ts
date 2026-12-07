@@ -1,0 +1,392 @@
+import path from 'node:path'
+import fs from 'node:fs'
+import os from 'node:os'
+import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
+import { IPC } from '@shared/ipc'
+import type {
+  AppInfo,
+  AppSettings,
+  BrowserIsolationReport,
+  CreateProjectInput,
+  DiagReport,
+  Project,
+  SkillSaveInput,
+  AccountCreateInput,
+  ApiResult
+} from '@shared/types'
+import { FoodToolError, makeError } from '@shared/errors'
+import { getBootPaths, hasDataRoot, relaunchApp, resourcesDir, saveChosenRoot } from '../paths'
+import { getSystemStatus } from '../services/system'
+import { getAllSettings, resetSettingsGroup, setSettings } from '../services/settings'
+import {
+  createProject,
+  duplicateProject,
+  listProjects,
+  openProject,
+  removeProject,
+  renameProject,
+  setProjectStep
+} from '../services/projects'
+import { listSkills, saveSkill } from '../services/skills'
+import { validateGemUrl } from '@shared/gem'
+import { createAccount, listAccounts, removeAccount, renameAccount } from '../services/accounts'
+import { listAttention, markAttentionRead, clearAttention } from '../services/attention'
+import { getQueueState, pauseQueue, resumeQueue } from '../services/queue'
+import { workerStatus } from '../workers'
+import { logger } from '../services/logger'
+import { isPathInside, isWritableDir } from '@shared/paths-core'
+
+function ok<T>(data: T): ApiResult<T> {
+  return { ok: true, data }
+}
+
+function fail(error: unknown): ApiResult<never> {
+  if (error instanceof FoodToolError) return { ok: false, error: error.appError }
+  logger.error('ipc', 'Lỗi không xử lý được', { error: String(error) })
+  return { ok: false, error: makeError('UNKNOWN') }
+}
+
+function handle<TInput, TOutput>(
+  channel: string,
+  fn: (payload: TInput, event: IpcMainInvokeEvent) => TOutput | Promise<TOutput>
+): void {
+  ipcMain.handle(channel, async (event, payload: TInput) => {
+    try {
+      return ok(await fn(payload, event))
+    } catch (error) {
+      return fail(error)
+    }
+  })
+}
+
+function requireRoot(): void {
+  if (!hasDataRoot()) {
+    throw new FoodToolError('UNKNOWN', {
+      code: 'NO_DATA_ROOT',
+      messageVi: 'Chưa chọn nơi lưu dữ liệu',
+      fixHint: 'Chọn thư mục dữ liệu ở bước chào mừng.'
+    })
+  }
+}
+
+function appInfo(): AppInfo {
+  const boot = getBootPaths()
+  return {
+    version: app.getVersion(),
+    dataRoot: boot.dataRoot,
+    needsSetup: boot.needsSetup,
+    platform: process.platform,
+    resourcesDir: resourcesDir(),
+    userDataDir: app.getPath('userData'),
+    ffmpegBundled: fs.existsSync(path.join(resourcesDir(), 'bin', 'ffmpeg.exe')),
+    electron: process.versions.electron ?? '',
+    node: process.versions.node ?? '',
+    chrome: process.versions.chrome ?? ''
+  }
+}
+
+function diagReport(): DiagReport {
+  const status = getSystemStatus(true)
+  const settings = getAllSettings()
+  const notes: string[] = []
+  if (!status.chrome.ok) notes.push('Chưa tìm thấy Chrome. Hãy cài Chrome hoặc chọn đường dẫn trong Cài đặt.')
+  if (!status.ffmpeg.ok) notes.push('Thiếu ffmpeg. Video sẽ không tải và tách cảnh được.')
+  if (!status.ytdlp.ok) notes.push('Chưa có yt-dlp. Vào Cài đặt để tải về.')
+  if (status.ram.totalBytes < 16 * 1024 ** 3) notes.push('Máy có dưới 16 GB RAM. Nên giảm số việc chạy cùng lúc.')
+  return {
+    app: {
+      version: app.getVersion(),
+      electron: process.versions.electron ?? '',
+      node: process.versions.node ?? '',
+      chrome: process.versions.chrome ?? ''
+    },
+    dataRoot: getBootPaths().dataRoot,
+    userDataDir: app.getPath('userData'),
+    resourcesDir: resourcesDir(),
+    chrome: { ok: status.chrome.ok, path: status.chrome.path },
+    ffmpeg: status.ffmpeg,
+    ffprobe: status.ffprobe,
+    ytdlp: status.ytdlp,
+    disk: status.disk,
+    ram: status.ram,
+    cpu: status.cpu,
+    workers: workerStatus(),
+    settings,
+    notes
+  }
+}
+
+export function registerIpc(): void {
+  ipcMain.handle(IPC.appInfo, async () => ok(appInfo()))
+
+  ipcMain.handle(IPC.appReload, async (event) => {
+    event.sender.reloadIgnoringCache()
+    return ok(true)
+  })
+
+  ipcMain.handle(IPC.appRelaunch, async () => {
+    setTimeout(() => relaunchApp(), 400)
+    return ok(true)
+  })
+
+  ipcMain.handle(IPC.appMinimize, async (event) => {
+    BrowserWindow.fromWebContents(event.sender)?.minimize()
+  })
+  ipcMain.handle(IPC.appToggleMaximize, async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win) return false
+    if (win.isMaximized()) win.unmaximize()
+    else win.maximize()
+    return win.isMaximized()
+  })
+  ipcMain.handle(IPC.appClose, async (event) => {
+    BrowserWindow.fromWebContents(event.sender)?.close()
+  })
+  ipcMain.handle(IPC.appIsMaximized, async (event) => {
+    return BrowserWindow.fromWebContents(event.sender)?.isMaximized() ?? false
+  })
+
+  ipcMain.handle(IPC.appChooseDataRoot, async () => {
+    try {
+      const parent = getBootPaths().dataRoot ? path.dirname(getBootPaths().dataRoot!) : 'E:\\'
+      const result = await dialog.showOpenDialog({
+        title: 'Chọn nơi lưu dữ liệu Food Tool',
+        defaultPath: parent,
+        buttonLabel: 'Dùng thư mục này',
+        properties: ['openDirectory', 'createDirectory']
+      })
+      if (result.canceled || result.filePaths.length === 0) return ok(null)
+      const chosen = path.join(result.filePaths[0]!, 'FoodTool')
+      if (!isWritableDir(chosen)) {
+        return { ok: false, error: makeError('UNKNOWN', { messageVi: 'Thư mục này không ghi được. Hãy chọn chỗ khác.' }) }
+      }
+      saveChosenRoot(chosen)
+      return ok(chosen)
+    } catch (error) {
+      return fail(error)
+    }
+  })
+
+  ipcMain.handle(IPC.appOpenPath, async (_event, target: string) => {
+    try {
+      if (typeof target !== 'string' || !target) throw new Error('invalid path')
+      if (!hasDataRoot()) throw new Error('no root')
+      const boot = getBootPaths()
+      const resolved = path.resolve(target)
+      const root = path.resolve(boot.dataRoot!)
+      if (!isPathInside(root, resolved)) throw new Error('outside root')
+      await shell.openPath(resolved)
+      return ok(true)
+    } catch (error) {
+      return fail(error)
+    }
+  })
+
+  ipcMain.handle(IPC.appOpenExternal, async (_event, url: string) => {
+    try {
+      if (typeof url !== 'string' || !/^https:\/\//i.test(url)) throw new Error('invalid url')
+      await shell.openExternal(url)
+      return ok(true)
+    } catch (error) {
+      return fail(error)
+    }
+  })
+
+  handle<void, { step: number; done: boolean; dataRoot: string | null }>(IPC.onboardingGet, () => {
+    if (!hasDataRoot()) return { step: 1, done: false, dataRoot: null }
+    const settings = getAllSettings()
+    return { step: settings.onboardingStep, done: settings.onboardingDone, dataRoot: getBootPaths().dataRoot }
+  })
+
+  handle<number, boolean>(IPC.onboardingSetStep, (step) => {
+    requireRoot()
+    setSettings({ onboardingStep: Math.min(5, Math.max(1, Number(step) || 1)) })
+    return true
+  })
+
+  handle<void, boolean>(IPC.onboardingComplete, () => {
+    requireRoot()
+    setSettings({ onboardingDone: true, onboardingStep: 5 })
+    return true
+  })
+
+  handle<void, ReturnType<typeof listProjects>>(IPC.projectsList, () => {
+    requireRoot()
+    return listProjects()
+  })
+
+  handle<CreateProjectInput, Project>(IPC.projectsCreate, (input) => {
+    requireRoot()
+    return createProject(input)
+  })
+
+  handle<string, ReturnType<typeof openProject>>(IPC.projectsOpen, (id) => {
+    requireRoot()
+    return openProject(id)
+  })
+
+  handle<{ id: string; name: string }, Project>(IPC.projectsRename, ({ id, name }) => {
+    requireRoot()
+    return renameProject(id, name)
+  })
+
+  handle<string, Project>(IPC.projectsDuplicate, (id) => {
+    requireRoot()
+    return duplicateProject(id)
+  })
+
+  handle<string, { name: string }>(IPC.projectsRemove, (id) => {
+    requireRoot()
+    return removeProject(id)
+  })
+
+  handle<{ id: string; step: number }, Project>(IPC.projectsTouchStep, ({ id, step }) => {
+    requireRoot()
+    return setProjectStep(id, step)
+  })
+
+  handle<string, ReturnType<typeof openProject>>('projects:scenes', (id) => {
+    requireRoot()
+    return openProject(id)
+  })
+
+  ipcMain.handle(IPC.systemStatus, async () => {
+    try {
+      requireRoot()
+      return ok(getSystemStatus(true))
+    } catch (error) {
+      return fail(error)
+    }
+  })
+
+  handle<void, AppSettings>(IPC.settingsGetAll, () => {
+    requireRoot()
+    return { ...getAllSettings(), dataRoot: getBootPaths().dataRoot ?? '' }
+  })
+
+  handle<Partial<AppSettings>, AppSettings>(IPC.settingsSet, (patch) => {
+    requireRoot()
+    const saved = setSettings(patch)
+    return { ...saved, dataRoot: getBootPaths().dataRoot ?? '' }
+  })
+
+  handle<Array<keyof AppSettings>, AppSettings>(IPC.settingsResetGroup, (keys) => {
+    requireRoot()
+    const saved = resetSettingsGroup(keys)
+    return { ...saved, dataRoot: getBootPaths().dataRoot ?? '' }
+  })
+
+  handle<void, ReturnType<typeof listSkills>>(IPC.skillsList, () => {
+    requireRoot()
+    return listSkills()
+  })
+
+  handle<SkillSaveInput, ReturnType<typeof saveSkill>>(IPC.skillsSave, (input) => {
+    requireRoot()
+    return saveSkill(input)
+  })
+
+  handle<string, { status: 'ok' | 'error' | 'unknown'; messageVi: string }>(IPC.skillsCheckGem, (id) => {
+    requireRoot()
+    const skill = listSkills().find((item) => item.id === id)
+    if (!skill) throw new FoodToolError('UNKNOWN', { messageVi: 'Không tìm thấy kỹ năng này' })
+    const validation = validateGemUrl(skill.gemUrl ?? '')
+    if (!validation.ok) {
+      throw new FoodToolError('UNKNOWN', { messageVi: validation.messageVi })
+    }
+    return {
+      status: 'unknown',
+      messageVi: 'Link Gem hợp lệ. Việc kiểm tra bằng trình duyệt sẽ có ở giai đoạn kế tiếp.'
+    }
+  })
+
+  handle<void, ReturnType<typeof listAccounts>>(IPC.accountsList, () => {
+    requireRoot()
+    return listAccounts()
+  })
+
+  handle<AccountCreateInput, ReturnType<typeof createAccount>>(IPC.accountsCreate, (input) => {
+    requireRoot()
+    return createAccount(input)
+  })
+
+  handle<{ id: string; label: string }, ReturnType<typeof renameAccount>>(IPC.accountsRename, ({ id, label }) => {
+    requireRoot()
+    return renameAccount(id, label)
+  })
+
+  handle<string, { label: string }>(IPC.accountsRemove, (id) => {
+    requireRoot()
+    return removeAccount(id)
+  })
+
+  handle<string, { label: string }>(IPC.accountsOpenLogin, () => {
+    throw new FoodToolError('NOT_IMPLEMENTED', {
+      messageVi: 'Mở trình duyệt riêng sẽ bật ở giai đoạn kế tiếp'
+    })
+  })
+
+  handle<string, { loggedIn: boolean }>(IPC.accountsCheck, () => {
+    throw new FoodToolError('NOT_IMPLEMENTED', {
+      messageVi: 'Kiểm tra đăng nhập sẽ bật ở giai đoạn kế tiếp'
+    })
+  })
+
+  handle<void, ReturnType<typeof getQueueState>>(IPC.queueSummary, () => {
+    requireRoot()
+    return getQueueState()
+  })
+  handle<void, { paused: boolean }>(IPC.queuePause, () => pauseQueue())
+  handle<void, { paused: boolean }>(IPC.queueResume, () => resumeQueue())
+
+  ipcMain.handle(IPC.diagRun, async () => {
+    try {
+      requireRoot()
+      return ok(diagReport())
+    } catch (error) {
+      return fail(error)
+    }
+  })
+
+  handle<void, BrowserIsolationReport>(IPC.diagBrowserIsolation, () => {
+    requireRoot()
+    const status = getSystemStatus(true)
+    return {
+      chromePath: status.chrome.path,
+      sessions: [],
+      foreignPorts: [],
+      ok: false,
+      notes: ['Chưa có phiên trình duyệt nào. Phần kiểm tra tách biệt sẽ bật ở giai đoạn kế tiếp.'],
+      checkedAt: Date.now()
+    }
+  })
+
+  ipcMain.handle(IPC.diagOpenLogFolder, async () => {
+    try {
+      if (!hasDataRoot()) throw new Error('no root')
+      const dir = path.join(getBootPaths().dataRoot!, 'NhatKy')
+      fs.mkdirSync(dir, { recursive: true })
+      await shell.openPath(dir)
+      return ok(true)
+    } catch (error) {
+      return fail(error)
+    }
+  })
+
+  handle<void, ReturnType<typeof listAttention>>(IPC.attentionList, () => {
+    requireRoot()
+    return listAttention()
+  })
+  handle<string, boolean>(IPC.attentionMarkRead, (id) => {
+    requireRoot()
+    markAttentionRead(id)
+    return true
+  })
+  handle<void, boolean>(IPC.attentionClear, () => {
+    requireRoot()
+    clearAttention()
+    return true
+  })
+
+  logger.info('ipc', 'Đã đăng ký các kênh IPC', { platform: os.platform() })
+}

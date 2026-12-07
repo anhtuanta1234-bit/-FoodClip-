@@ -1,0 +1,328 @@
+export type StepStatus = 0 | 1 | 2 | 3
+export type ServiceId = 'gemini' | 'flow' | 'muse' | 'firefly'
+
+export interface StepMeta {
+  id: number
+  key: string
+  name: string
+  short: string
+}
+
+export interface ServiceMeta {
+  id: ServiceId
+  name: string
+  loginUrl: string
+  color: string
+}
+
+export interface ProjectSummary {
+  id: string
+  name: string
+  slug: string
+  stepCurrent: number
+  stepStatus: StepStatus[]
+  orderLocked: boolean
+  coverPath: string | null
+  coverUrl: string | null
+  folderPath: string
+  sceneCount: number
+  exportedAt: number | null
+  createdAt: number
+  updatedAt: number
+}
+
+export interface Project extends ProjectSummary {
+  productName: string | null
+  productInfo: string | null
+  caption: string | null
+  hashtags: string | null
+  sourceUrl: string | null
+  templateId: string | null
+  excelFile: string | null
+  excelRow: number | null
+  projectDir: string
+}
+
+export interface Scene {
+  id: string
+  projectId: string
+  idx: number
+  tStart: number | null
+  tEnd: number | null
+  thumbPath: string | null
+  thumbUrl: string | null
+  dupOf: string | null
+  dupCount: number
+  selected: boolean
+  promptImage: string | null
+  promptImageEdited: boolean
+  promptVideo: string | null
+  promptVideoEdited: boolean
+}
+
+export type JobStatus = 'cho' | 'xep_hang' | 'dang_chay' | 'xong' | 'loi' | 'da_huy' | 'tam_dung'
+
+export interface Job {
+  id: string
+  type: string
+  projectId: string | null
+  sceneId: string | null
+  accountId: string | null
+  laneId: string | null
+  status: JobStatus
+  progress: number
+  step: string | null
+  attempt: number
+  errorCode: string | null
+  errorMsg: string | null
+  createdAt: number
+  startedAt: number | null
+  endedAt: number | null
+}
+
+export interface Account {
+  id: string
+  service: ServiceId
+  label: string
+  loggedIn: boolean
+  isPro: boolean
+  proxy: string | null
+  quotaUsed: number
+  quotaDay: string | null
+  profileDir: string
+  sessionCount: number
+  createdAt: number
+}
+
+export interface Lane {
+  id: string
+  accountId: string
+  sessionNo: number
+  status: string
+  running: number
+  maxRunning: number
+  credits: number | null
+  cooldownUntil: number | null
+  lastError: string | null
+}
+
+export interface Skill {
+  id: string
+  name: string
+  group: string
+  gemUrl: string | null
+  accountId: string | null
+  startCommand: string
+  bodyMd: string
+  version: number
+  updatedAt: number
+  gemStatus: 'unknown' | 'ok' | 'error'
+}
+
+export interface SystemCheck {
+  ok: boolean
+  detail: string
+  version?: string | null
+}
+
+export interface ServiceHealth {
+  id: ServiceId
+  name: string
+  loggedIn: boolean
+  accountLabel: string | null
+  ok: boolean
+}
+
+export interface SystemStatus {
+  appVersion: string
+  dataRoot: string | null
+  chrome: SystemCheck & { path: string | null }
+  ffmpeg: SystemCheck
+  ffprobe: SystemCheck
+  ytdlp: SystemCheck
+  disk: { freeBytes: number; totalBytes: number; freeGb: number; low: boolean } | null
+  ram: { totalBytes: number; freeBytes: number; usedPercent: number; low: boolean }
+  cpu: { cores: number; usagePercent: number }
+  services: ServiceHealth[]
+  queue: { running: number; queued: number; paused: boolean }
+  sessions: number
+  onboardingDone: boolean
+  checkedAt: number
+}
+
+export interface SystemTick {
+  ramUsedPercent: number
+  cpuUsagePercent: number
+  diskFreeGb: number | null
+  running: number
+  queued: number
+  attention: number
+  checkedAt: number
+}
+
+export interface AppInfo {
+  version: string
+  dataRoot: string | null
+  needsSetup: boolean
+  platform: string
+  resourcesDir: string
+  userDataDir: string
+  ffmpegBundled: boolean
+  electron: string
+  node: string
+  chrome: string
+}
+
+export interface AttentionItem {
+  id: string
+  kind: string
+  title: string
+  detail: string
+  service?: ServiceId | null
+  actionLabel?: string | null
+  actionKind?: string | null
+  projectId?: string | null
+  createdAt: number
+  read: boolean
+}
+
+export interface BrowserSessionInfo {
+  id: string
+  service: ServiceId
+  label: string
+  accountId: string | null
+  laneId: string | null
+  pid: number
+  port: number
+  profileDir: string
+  openedAt: number
+  alive: boolean
+  isOurs: boolean
+  keepOpen: boolean
+}
+
+export interface ExportInfo {
+  width: number
+  height: number
+  fps: number
+  durationSeconds: number
+  estimatedBytes: number
+}
+
+export interface AppSettings {
+  dataRoot: string
+  onboardingStep: number
+  onboardingDone: boolean
+  sceneThreshold: number
+  sceneMinDuration: number
+  duplicateThreshold: number
+  upscale2k: boolean
+  cookieFile: string
+  ytdlpPath: string
+  chromePath: string
+  navDelayMin: number
+  navDelayMax: number
+  actionTimeoutMs: number
+  flowImagesPerScene: number
+  flowMaxTabs: number
+  fireflyDailyLimit: number
+  fireflyBrush: number
+  museMaxPerLane: number
+  museClipSeconds: number
+  museTimeoutMs: number
+  geminiMode: 'web' | 'api'
+  geminiStartCommand: string
+  keepBrowserOpen: boolean
+  chromeWindowSize: string
+  autoLaunch: boolean
+  soundOnAttention: boolean
+  logsDays: number
+  minFreeGb: number
+  exportDir: string
+  hardwareEncode: 'auto' | 'nvenc' | 'qsv' | 'cpu'
+}
+
+export interface AppError {
+  code: string
+  messageVi: string
+  fixHint?: string
+  actionLabel?: string
+  details?: Record<string, unknown>
+}
+
+export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: AppError }
+
+export interface CreateProjectInput {
+  name: string
+  productName?: string
+}
+
+export interface ProjectOpenResult {
+  project: Project
+  scenes: Scene[]
+}
+
+export interface SkillSaveInput {
+  id: string
+  name?: string
+  group?: string
+  gemUrl?: string | null
+  accountId?: string | null
+  startCommand?: string
+  bodyMd?: string
+}
+
+export interface AccountCreateInput {
+  service: ServiceId
+  label: string
+  sessionCount?: number
+  isPro?: boolean
+}
+
+export interface BrowserIsolationReport {
+  chromePath: string | null
+  sessions: BrowserSessionInfo[]
+  foreignPorts: number[]
+  ok: boolean
+  notes: string[]
+  checkedAt: number
+}
+
+export interface OnboardingState {
+  step: number
+  done: boolean
+  dataRoot: string | null
+}
+
+export interface DiagReport {
+  app: { version: string; electron: string; node: string; chrome: string }
+  dataRoot: string | null
+  userDataDir: string
+  resourcesDir: string
+  chrome: { ok: boolean; path: string | null }
+  ffmpeg: SystemCheck
+  ffprobe: SystemCheck
+  ytdlp: SystemCheck
+  disk: SystemStatus['disk']
+  ram: SystemStatus['ram']
+  cpu: SystemStatus['cpu']
+  workers: Array<{ name: string; status: string; pid: number | null; uptimeMs: number }>
+  settings: AppSettings
+  notes: string[]
+}
+
+export const emptyProjectSummary = (id: string, name: string): ProjectSummary => ({
+  id,
+  name,
+  slug: id,
+  stepCurrent: 1,
+  stepStatus: [0, 0, 0, 0, 0, 0, 0],
+  orderLocked: false,
+  coverPath: null,
+  coverUrl: null,
+  folderPath: '',
+  sceneCount: 0,
+  exportedAt: null,
+  createdAt: Date.now(),
+  updatedAt: Date.now()
+})

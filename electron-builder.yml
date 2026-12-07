@@ -1,0 +1,39 @@
+appId: com.foodtool.app
+productName: Food Tool
+copyright: MIT
+
+directories:
+  output: dist
+  buildResources: resources
+
+files:
+  - out/**/*
+  - package.json
+
+extraResources:
+  - from: resources/kynang-mac-dinh
+    to: kynang-mac-dinh
+  - from: resources/icon.png
+    to: icon.png
+
+win:
+  icon: resources/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Food Tool
+  artifactName: FoodTool-${version}-setup.${ext}
+
+portable:
+  artifactName: FoodTool-${version}-portable.${ext}

@@ -1,0 +1,34 @@
+node_modules/
+out/
+dist/
+release/
+.vite/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Kết quả kiểm tra giao diện và dữ liệu thử
+.verify-shots/
+.verify-data/
+.verify-appdata/
+.icon-tmp/
+
+# Dữ liệu người dùng không bao giờ commit
+DuAn/
+Excel/
+KyNang/
+TrinhDuyet/
+Nhac/
+NhatKy/
+CauHinh/
+DuLieuApp/
+TamThoi/
+CongCu/
+SaoLuu/
+App/
+
+# Bí mật
+.env
+.env.*
+*.pem

@@ -1,0 +1,59 @@
+export const IPC = {
+  appInfo: 'app:info',
+  appReload: 'app:reload',
+  appRelaunch: 'app:relaunch',
+  appChooseDataRoot: 'app:choose-data-root',
+  appOpenPath: 'app:open-path',
+  appOpenExternal: 'app:open-external',
+  appMinimize: 'app:minimize',
+  appToggleMaximize: 'app:toggle-maximize',
+  appIsMaximized: 'app:is-maximized',
+  appClose: 'app:close',
+
+  onboardingGet: 'onboarding:get',
+  onboardingSetStep: 'onboarding:set-step',
+  onboardingComplete: 'onboarding:complete',
+
+  projectsList: 'projects:list',
+  projectsCreate: 'projects:create',
+  projectsOpen: 'projects:open',
+  projectsRename: 'projects:rename',
+  projectsDuplicate: 'projects:duplicate',
+  projectsRemove: 'projects:remove',
+  projectsTouchStep: 'projects:touch-step',
+
+  systemStatus: 'system:status',
+
+  settingsGetAll: 'settings:get-all',
+  settingsSet: 'settings:set',
+  settingsResetGroup: 'settings:reset-group',
+
+  skillsList: 'skills:list',
+  skillsSave: 'skills:save',
+  skillsCheckGem: 'skills:check-gem',
+
+  accountsList: 'accounts:list',
+  accountsCreate: 'accounts:create',
+  accountsRename: 'accounts:rename',
+  accountsRemove: 'accounts:remove',
+  accountsOpenLogin: 'accounts:open-login',
+  accountsCheck: 'accounts:check',
+
+  queueSummary: 'queue:summary',
+  queuePause: 'queue:pause',
+  queueResume: 'queue:resume',
+
+  diagRun: 'diag:run',
+  diagBrowserIsolation: 'diag:browser-isolation',
+  diagOpenLogFolder: 'diag:open-log-folder',
+
+  attentionList: 'attention:list',
+  attentionMarkRead: 'attention:mark-read',
+  attentionClear: 'attention:clear',
+
+  systemTickEvent: 'system:tick',
+  jobsEvent: 'job:update',
+  attentionEvent: 'attention:new'
+} as const
+
+export type IpcChannel = (typeof IPC)[keyof typeof IPC]

@@ -1,0 +1,94 @@
+import type {
+  Account,
+  AccountCreateInput,
+  AppInfo,
+  AppSettings,
+  AttentionItem,
+  BrowserIsolationReport,
+  CreateProjectInput,
+  DiagReport,
+  Job,
+  Project,
+  ProjectOpenResult,
+  ProjectSummary,
+  Scene,
+  Skill,
+  SkillSaveInput,
+  SystemStatus,
+  SystemTick,
+  ApiResult
+} from './types'
+
+export interface GemCheckResult {
+  status: 'ok' | 'error' | 'unknown'
+  messageVi: string
+}
+
+export interface FoodToolApi {
+  app: {
+    info(): Promise<ApiResult<AppInfo>>
+    reload(): Promise<ApiResult<boolean>>
+    relaunch(): Promise<ApiResult<boolean>>
+    chooseDataRoot(): Promise<ApiResult<string | null>>
+    openPath(target: string): Promise<ApiResult<boolean>>
+    openExternal(url: string): Promise<ApiResult<boolean>>
+    minimize(): Promise<void>
+    toggleMaximize(): Promise<boolean>
+    close(): Promise<void>
+    isMaximized(): Promise<boolean>
+  }
+  onboarding: {
+    get(): Promise<ApiResult<{ step: number; done: boolean; dataRoot: string | null }>>
+    setStep(step: number): Promise<ApiResult<boolean>>
+    complete(): Promise<ApiResult<boolean>>
+  }
+  projects: {
+    list(): Promise<ApiResult<ProjectSummary[]>>
+    create(input: CreateProjectInput): Promise<ApiResult<Project>>
+    open(id: string): Promise<ApiResult<ProjectOpenResult>>
+    rename(id: string, name: string): Promise<ApiResult<Project>>
+    duplicate(id: string): Promise<ApiResult<Project>>
+    remove(id: string): Promise<ApiResult<{ name: string }>>
+    setStep(id: string, step: number): Promise<ApiResult<Project>>
+    scenes(projectId: string): Promise<ApiResult<Scene[]>>
+  }
+  system: {
+    status(): Promise<ApiResult<SystemStatus>>
+    onTick(callback: (tick: SystemTick) => void): () => void
+    onJobUpdate(callback: (job: Job) => void): () => void
+    onAttention(callback: (item: AttentionItem) => void): () => void
+  }
+  settings: {
+    getAll(): Promise<ApiResult<AppSettings>>
+    set(patch: Partial<AppSettings>): Promise<ApiResult<AppSettings>>
+    resetGroup(keys: Array<keyof AppSettings>): Promise<ApiResult<AppSettings>>
+  }
+  skills: {
+    list(): Promise<ApiResult<Skill[]>>
+    save(input: SkillSaveInput): Promise<ApiResult<Skill>>
+    checkGem(id: string): Promise<ApiResult<GemCheckResult>>
+  }
+  accounts: {
+    list(): Promise<ApiResult<Account[]>>
+    create(input: AccountCreateInput): Promise<ApiResult<Account>>
+    rename(id: string, label: string): Promise<ApiResult<Account>>
+    remove(id: string): Promise<ApiResult<{ label: string }>>
+    openLogin(id: string): Promise<ApiResult<{ label: string }>>
+    check(id: string): Promise<ApiResult<{ loggedIn: boolean }>>
+  }
+  queue: {
+    summary(): Promise<ApiResult<{ running: number; queued: number; paused: boolean }>>
+    pause(): Promise<ApiResult<{ paused: boolean }>>
+    resume(): Promise<ApiResult<{ paused: boolean }>>
+  }
+  diag: {
+    run(): Promise<ApiResult<DiagReport>>
+    browserIsolation(): Promise<ApiResult<BrowserIsolationReport>>
+    openLogFolder(): Promise<ApiResult<boolean>>
+  }
+  attention: {
+    list(): Promise<ApiResult<AttentionItem[]>>
+    markRead(id: string): Promise<ApiResult<boolean>>
+    clear(): Promise<ApiResult<boolean>>
+  }
+}

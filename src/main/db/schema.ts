@@ -1,0 +1,179 @@
+export const SCHEMA_VERSION = 1
+
+export const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS projects (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL UNIQUE,
+  step_current INTEGER NOT NULL DEFAULT 1,
+  step_status TEXT NOT NULL DEFAULT '[0,0,0,0,0,0,0]',
+  order_locked INTEGER NOT NULL DEFAULT 0,
+  product_name TEXT,
+  product_info TEXT,
+  caption TEXT,
+  hashtags TEXT,
+  source_url TEXT,
+  template_id TEXT,
+  excel_file TEXT,
+  excel_row INTEGER,
+  exported_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS scenes (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  idx INTEGER NOT NULL,
+  t_start REAL,
+  t_end REAL,
+  thumb_path TEXT,
+  dup_of TEXT,
+  dup_count INTEGER DEFAULT 0,
+  selected INTEGER DEFAULT 1,
+  prompt_image TEXT,
+  prompt_image_edited INTEGER DEFAULT 0,
+  prompt_video TEXT,
+  prompt_video_edited INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_scenes_project ON scenes(project_id, idx);
+
+CREATE TABLE IF NOT EXISTS assets (
+  id TEXT PRIMARY KEY,
+  scene_id TEXT NOT NULL REFERENCES scenes(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  path TEXT NOT NULL,
+  w INTEGER,
+  h INTEGER,
+  dur REAL,
+  chosen INTEGER DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_assets_scene ON assets(scene_id, kind);
+
+CREATE TABLE IF NOT EXISTS accounts (
+  id TEXT PRIMARY KEY,
+  service TEXT NOT NULL,
+  label TEXT NOT NULL,
+  logged_in INTEGER DEFAULT 0,
+  is_pro INTEGER DEFAULT 0,
+  proxy TEXT,
+  quota_used INTEGER DEFAULT 0,
+  quota_day TEXT,
+  profile_dir TEXT NOT NULL,
+  session_count INTEGER DEFAULT 1,
+  breaker_until INTEGER,
+  fail_streak INTEGER DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_label ON accounts(service, label);
+
+CREATE TABLE IF NOT EXISTS lanes (
+  id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  session_no INTEGER NOT NULL,
+  profile_dir TEXT NOT NULL,
+  status TEXT DEFAULT 'ranh',
+  running INTEGER DEFAULT 0,
+  max_running INTEGER DEFAULT 4,
+  credits INTEGER,
+  cooldown_until INTEGER,
+  last_error TEXT
+);
+
+CREATE TABLE IF NOT EXISTS browser_sessions (
+  id TEXT PRIMARY KEY,
+  lane_id TEXT,
+  account_id TEXT,
+  service TEXT,
+  label TEXT,
+  pid INTEGER,
+  port INTEGER,
+  profile_dir TEXT NOT NULL,
+  opened_at INTEGER,
+  keep_open INTEGER DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS jobs (
+  id TEXT PRIMARY KEY,
+  type TEXT NOT NULL,
+  project_id TEXT,
+  scene_id TEXT,
+  account_id TEXT,
+  lane_id TEXT,
+  status TEXT NOT NULL,
+  progress REAL DEFAULT 0,
+  step TEXT,
+  attempt INTEGER DEFAULT 0,
+  error_code TEXT,
+  error_msg TEXT,
+  shot_path TEXT,
+  created_at INTEGER NOT NULL,
+  started_at INTEGER,
+  ended_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, type);
+
+CREATE TABLE IF NOT EXISTS skills (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  group_name TEXT NOT NULL,
+  gem_url TEXT,
+  account_id TEXT,
+  start_command TEXT NOT NULL DEFAULT 'bắt đầu phân tích',
+  body_md TEXT NOT NULL DEFAULT '',
+  version INTEGER NOT NULL DEFAULT 1,
+  gem_status TEXT NOT NULL DEFAULT 'unknown',
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS skill_versions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  skill_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  body_md TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS templates (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  data_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS undo_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id TEXT NOT NULL,
+  command_json TEXT NOT NULL,
+  inverse_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS attention (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  detail TEXT NOT NULL,
+  service TEXT,
+  action_label TEXT,
+  action_kind TEXT,
+  project_id TEXT,
+  created_at INTEGER NOT NULL,
+  read INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value_json TEXT NOT NULL
+);
+
+CREATE TRIGGER IF NOT EXISTS trg_projects_updated
+AFTER UPDATE ON projects
+FOR EACH ROW
+WHEN NEW.updated_at = OLD.updated_at
+BEGIN
+  UPDATE projects SET updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000 WHERE id = NEW.id;
+END;
+`

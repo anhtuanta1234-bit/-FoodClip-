@@ -1,0 +1,104 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import { IPC } from '@shared/ipc'
+import type { FoodToolApi } from '@shared/api'
+import type {
+  AccountCreateInput,
+  ApiResult,
+  AppSettings,
+  AttentionItem,
+  CreateProjectInput,
+  Job,
+  ProjectOpenResult,
+  Scene,
+  SkillSaveInput,
+  SystemTick
+} from '@shared/types'
+
+const invoke = <T>(channel: string, payload?: unknown): Promise<T> => ipcRenderer.invoke(channel, payload) as Promise<T>
+
+const api: FoodToolApi = {
+  app: {
+    info: () => invoke(IPC.appInfo),
+    reload: () => invoke(IPC.appReload),
+    relaunch: () => invoke(IPC.appRelaunch),
+    chooseDataRoot: () => invoke(IPC.appChooseDataRoot),
+    openPath: (target) => invoke(IPC.appOpenPath, target),
+    openExternal: (url) => invoke(IPC.appOpenExternal, url),
+    minimize: () => invoke(IPC.appMinimize),
+    toggleMaximize: () => invoke(IPC.appToggleMaximize),
+    close: () => invoke(IPC.appClose),
+    isMaximized: () => invoke(IPC.appIsMaximized)
+  },
+  onboarding: {
+    get: () => invoke(IPC.onboardingGet),
+    setStep: (step) => invoke(IPC.onboardingSetStep, step),
+    complete: () => invoke(IPC.onboardingComplete)
+  },
+  projects: {
+    list: () => invoke(IPC.projectsList),
+    create: (input: CreateProjectInput) => invoke(IPC.projectsCreate, input),
+    open: (id) => invoke(IPC.projectsOpen, id),
+    rename: (id, name) => invoke(IPC.projectsRename, { id, name }),
+    duplicate: (id) => invoke(IPC.projectsDuplicate, id),
+    remove: (id) => invoke(IPC.projectsRemove, id),
+    setStep: (id, step) => invoke(IPC.projectsTouchStep, { id, step }),
+    scenes: (projectId) =>
+      invoke<ApiResult<ProjectOpenResult>>(IPC.projectsOpen, projectId).then((result) => {
+        if (result.ok) return { ok: true as const, data: result.data.scenes as Scene[] }
+        return result
+      })
+  },
+  system: {
+    status: () => invoke(IPC.systemStatus),
+    onTick: (callback: (tick: SystemTick) => void) => {
+      const listener = (_event: unknown, tick: SystemTick): void => callback(tick)
+      ipcRenderer.on(IPC.systemTickEvent, listener)
+      return () => ipcRenderer.removeListener(IPC.systemTickEvent, listener)
+    },
+    onJobUpdate: (callback: (job: Job) => void) => {
+      const listener = (_event: unknown, job: Job): void => callback(job)
+      ipcRenderer.on(IPC.jobsEvent, listener)
+      return () => ipcRenderer.removeListener(IPC.jobsEvent, listener)
+    },
+    onAttention: (callback: (item: AttentionItem) => void) => {
+      const listener = (_event: unknown, item: AttentionItem): void => callback(item)
+      ipcRenderer.on(IPC.attentionEvent, listener)
+      return () => ipcRenderer.removeListener(IPC.attentionEvent, listener)
+    }
+  },
+  settings: {
+    getAll: () => invoke(IPC.settingsGetAll),
+    set: (patch: Partial<AppSettings>) => invoke(IPC.settingsSet, patch),
+    resetGroup: (keys) => invoke(IPC.settingsResetGroup, keys)
+  },
+  skills: {
+    list: () => invoke(IPC.skillsList),
+    save: (input: SkillSaveInput) => invoke(IPC.skillsSave, input),
+    checkGem: (id) => invoke(IPC.skillsCheckGem, id)
+  },
+  accounts: {
+    list: () => invoke(IPC.accountsList),
+    create: (input: AccountCreateInput) => invoke(IPC.accountsCreate, input),
+    rename: (id, label) => invoke(IPC.accountsRename, { id, label }),
+    remove: (id) => invoke(IPC.accountsRemove, id),
+    openLogin: (id) => invoke(IPC.accountsOpenLogin, id),
+    check: (id) => invoke(IPC.accountsCheck, id)
+  },
+  queue: {
+    summary: () => invoke(IPC.queueSummary),
+    pause: () => invoke(IPC.queuePause),
+    resume: () => invoke(IPC.queueResume)
+  },
+  diag: {
+    run: () => invoke(IPC.diagRun),
+    browserIsolation: () => invoke(IPC.diagBrowserIsolation),
+    openLogFolder: () => invoke(IPC.diagOpenLogFolder)
+  },
+  attention: {
+    list: () => invoke(IPC.attentionList),
+    markRead: (id) => invoke(IPC.attentionMarkRead, id),
+    clear: () => invoke(IPC.attentionClear)
+  }
+}
+
+contextBridge.exposeInMainWorld('foodTool', api)
