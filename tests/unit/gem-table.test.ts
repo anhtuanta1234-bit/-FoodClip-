@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+import { foldVi, parseGemResponse, parseImageRefs } from '@shared/gem-table'
+
+describe('parseImageRefs', () => {
+  it('đọc đúng thứ tự ảnh khi có chữ "ảnh"', () => {
+    expect(parseImageRefs('ảnh 3 + ảnh 2')).toEqual([3, 2])
+    expect(parseImageRefs('Ảnh 7, ảnh 2')).toEqual([7, 2])
+  })
+
+  it('đọc được ô chỉ có số', () => {
+    expect(parseImageRefs('3 + 2')).toEqual([3, 2])
+  })
+
+  it('trả rỗng khi không đính ảnh', () => {
+    expect(parseImageRefs('không đính ảnh')).toEqual([])
+    expect(parseImageRefs('')).toEqual([])
+  })
+
+  it('bỏ số trùng nhưng giữ thứ tự', () => {
+    expect(parseImageRefs('ảnh 2 + ảnh 3 + ảnh 2')).toEqual([2, 3])
+  })
+})
+
+describe('foldVi', () => {
+  it('bỏ dấu tiếng Việt', () => {
+    expect(foldVi('Cảnh')).toBe('canh')
+    expect(foldVi('Đính ảnh')).toBe('dinh anh')
+  })
+})
+
+describe('parseGemResponse', () => {
+  it('đọc bảng markdown 3 cột', () => {
+    const text = [
+      'Đây là kết quả:',
+      '| Cảnh | Tên cảnh | Đính ảnh |',
+      '| --- | --- | --- |',
+      '| 1 | Ly trà sữa | ảnh 2 |',
+      '| 2 | Tay cầm ly | ảnh 3 + ảnh 2 |',
+      '| 3 | Cận topping | không đính ảnh |'
+    ].join('\n')
+    const result = parseGemResponse(text)
+    expect(result.tableFound).toBe(true)
+    expect(result.rows.map((row) => row.sceneNo)).toEqual([1, 2, 3])
+    expect(result.rows[1]!.images).toEqual([3, 2])
+    expect(result.rows[0]!.prompt).toBe('Ly trà sữa')
+    expect(result.rows[2]!.images).toEqual([])
+  })
+
+  it('đọc bảng có cột prompt riêng', () => {
+    const text = ['| Cảnh | Prompt | Đính ảnh |', '|---|---|---|', '| 1 | Ảnh sản phẩm trên bàn gỗ | ảnh 2 |'].join(
+      '\n'
+    )
+    const result = parseGemResponse(text)
+    expect(result.usedPromptColumn).toBe(true)
+    expect(result.rows[0]!.prompt).toBe('Ảnh sản phẩm trên bàn gỗ')
+  })
+
+  it('đọc bảng dạng tab do trình duyệt trả về', () => {
+    const text = ['Cảnh\tTên cảnh\tĐính ảnh', '1\tLy trà sữa\tảnh 2', '2\tTay cầm ly\tảnh 3 + ảnh 2'].join('\n')
+    const result = parseGemResponse(text)
+    expect(result.tableFound).toBe(true)
+    expect(result.rows).toHaveLength(2)
+    expect(result.rows[1]!.images).toEqual([3, 2])
+  })
+
+  it('đọc từng mục khi không có bảng', () => {
+    const text = [
+      'Cảnh 1: Ly trà sữa',
+      'Đính ảnh: ảnh 2',
+      'Cảnh 2: Tay cầm ly',
+      'Đính ảnh: ảnh 3 + ảnh 2'
+    ].join('\n')
+    const result = parseGemResponse(text)
+    expect(result.tableFound).toBe(false)
+    expect(result.rows.map((row) => row.sceneNo)).toEqual([1, 2])
+    expect(result.rows[1]!.images).toEqual([3, 2])
+  })
+
+  it('trả rỗng khi câu trả lời chưa có dữ liệu', () => {
+    expect(parseGemResponse('Mình chưa hiểu yêu cầu.').rows).toEqual([])
+  })
+})

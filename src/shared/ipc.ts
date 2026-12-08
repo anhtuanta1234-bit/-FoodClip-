@@ -31,6 +31,19 @@ export const IPC = {
   scenesReorder: 'scenes:reorder',
   scenesImport: 'scenes:import',
   scenesSmartSort: 'scenes:smart-sort',
+  scenesSaveGemPrompt: 'scenes:save-gem-prompt',
+
+  geminiRun: 'gemini:run',
+  geminiConfirm: 'gemini:confirm',
+  geminiEvent: 'gemini:event',
+
+  flowRun: 'flow:run',
+  flowRunAll: 'flow:run-all',
+  flowChoose: 'flow:choose',
+  flowConfirm: 'flow:confirm',
+  flowClose: 'flow:close',
+  flowReset: 'flow:reset',
+  flowEvent: 'flow:event',
 
   excelAppend: 'excel:append',
   excelUpdateStatus: 'excel:update-status',

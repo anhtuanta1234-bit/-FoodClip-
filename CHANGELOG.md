@@ -15,6 +15,21 @@ Mọi thay đổi đáng chú ý của FoodClip được ghi ở đây. Dự án
 - Nhãn phiên bản hiển thị “Phiên bản 0.3.1” thay cho “Bản 0.3.1”.
 - Dữ liệu vẫn giữ nguyên tại `E:\FoodTool`; tệp nhớ đường dẫn trên ổ C không đổi.
 
+### Bước 2: Gemini viết prompt ảnh
+
+- Mở Gem trong Chrome riêng, tải toàn bộ ảnh cảnh đúng thứ tự, gửi câu lệnh “bắt đầu làm”.
+- Đọc bảng Gem trả về (Cảnh / Tên cảnh / Đính ảnh / Prompt), ghép ảnh đính kèm đúng thứ tự và lưu prompt cho từng cảnh.
+- Màn hình Bước 2 hiển thị tiến trình, ảnh đính kèm và ô prompt sửa tay; nút xác nhận chuyển sang Bước 3.
+- Có bộ đọc bảng Gem dùng chung và 10 kiểm thử đơn vị, kể cả trường hợp cảnh 2 = ảnh 3 + ảnh 2.
+- Tự đóng tab Gemini khi đọc xong để nhẹ máy.
+
+### Bước 3: Tạo ảnh bằng Google Flow
+
+- Mỗi cảnh một tab Flow riêng, tối đa 4 tab mỗi Chrome; tự tạo dự án, tải ảnh + prompt của cảnh, tắt tác nhân mặc định, chọn 9:16, x4 rồi chạy.
+- Tự xử lý khi Flow báo “không tìm thấy dự án” bằng nút “quay lại dự án”.
+- Tải ảnh Flow về `05_anh_flow`, hiển thị 4 khung kèm % như Flow; chọn ảnh hoặc làm lại ngay trên ảnh đó.
+- Nút “Chạy tất cả”, “Đóng Chrome Flow” và xác nhận sang Bước 4.
+
 ## [0.3.0] — Chặng 2: Bước 1, Excel và sắp xếp cảnh
 
 ### Đã có

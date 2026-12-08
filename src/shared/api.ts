@@ -9,6 +9,12 @@ import type {
   CreateProjectInput,
   CreateScenesInput,
   DiagReport,
+  FlowImage,
+  FlowProgress,
+  FlowRunAllResult,
+  FlowRunInput,
+  GeminiProgress,
+  GeminiRunResult,
   Job,
   LoginCheckResult,
   Project,
@@ -76,6 +82,21 @@ export interface FoodToolApi {
     reorder(projectId: string, orderedIds: string[]): Promise<ApiResult<Scene[]>>
     importSource(input: ImportSourceInput): Promise<ApiResult<ImportSourceResult>>
     smartSort(projectId: string): Promise<ApiResult<{ scenes: Scene[]; mode: 'time' | 'gemini'; note: string }>>
+    saveGemPrompt(sceneId: string, prompt: string | null): Promise<ApiResult<Scene | null>>
+  },
+  gemini: {
+    run(projectId: string, skillId?: string | null): Promise<ApiResult<GeminiRunResult>>
+    confirm(projectId: string): Promise<ApiResult<Project>>
+    onProgress(callback: (progress: GeminiProgress) => void): () => void
+  },
+  flow: {
+    run(input: FlowRunInput): Promise<ApiResult<FlowImage[]>>
+    runAll(projectId: string): Promise<ApiResult<FlowRunAllResult>>
+    choose(sceneId: string, imageIndex: number): Promise<ApiResult<Scene | null>>
+    confirm(projectId: string): Promise<ApiResult<boolean>>
+    close(): Promise<ApiResult<boolean>>
+    reset(sceneId: string): Promise<ApiResult<boolean>>
+    onProgress(callback: (progress: FlowProgress) => void): () => void
   },
   excel: {
     append(project: ExcelRowProjectInput): Promise<ApiResult<ExcelWriteOutcome>>

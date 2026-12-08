@@ -447,12 +447,32 @@ export function saveSceneFlow(
   return row ? { ...toScene(row), productImageUrl: mediaUrlFor(row.product_image_path) } : null
 }
 
+/** Chọn một ảnh Flow làm ảnh chính thức của cảnh. */
+export function chooseSceneFlowImage(sceneId: string, imageIndex: number): Scene | null {
+  const row = getDb().get<SceneRow>('SELECT * FROM scenes WHERE id = ?', sceneId)
+  if (!row) return null
+  const images = parseFlowImages(row.flow_images).map((image, index) => ({
+    ...image,
+    chosen: index === imageIndex
+  }))
+  getDb().run('UPDATE scenes SET flow_images = ? WHERE id = ?', JSON.stringify(images), sceneId)
+  const updated = getDb().get<SceneRow>('SELECT * FROM scenes WHERE id = ?', sceneId)
+  return updated ? { ...toScene(updated), productImageUrl: mediaUrlFor(updated.product_image_path) } : null
+}
+
 /** Xoá kết quả Bước 3 của một cảnh để chạy lại. */
 export function resetSceneFlow(sceneId: string): Scene | null {
   getDb().run(
     "UPDATE scenes SET flow_status = 'chua', flow_images = NULL, flow_note = NULL WHERE id = ?",
     sceneId
   )
+  const row = getDb().get<SceneRow>('SELECT * FROM scenes WHERE id = ?', sceneId)
+  return row ? { ...toScene(row), productImageUrl: mediaUrlFor(row.product_image_path) } : null
+}
+
+/** Lưu prompt Gem do người dùng sửa tay ở Bước 2. */
+export function saveSceneGemPrompt(sceneId: string, prompt: string | null): Scene | null {
+  getDb().run('UPDATE scenes SET gem_prompt = ? WHERE id = ?', prompt, sceneId)
   const row = getDb().get<SceneRow>('SELECT * FROM scenes WHERE id = ?', sceneId)
   return row ? { ...toScene(row), productImageUrl: mediaUrlFor(row.product_image_path) } : null
 }

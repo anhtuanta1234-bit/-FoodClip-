@@ -11,6 +11,11 @@ import type {
   CreateScenesInput,
   DiagReport,
   ExcelWriteOutcome,
+  FlowImage,
+  FlowRunAllResult,
+  FlowRunInput,
+  GeminiRunInput,
+  GeminiRunResult,
   ImportSourceInput,
   Project,
   Scene,
@@ -43,8 +48,10 @@ import { workerStatus } from '../workers'
 import { logger } from '../services/logger'
 import { isPathInside, isWritableDir } from '@shared/paths-core'
 import { updateExcelRowStatus, appendProjectRow } from '../services/excel'
-import { createScenes, deleteScenes, importSourceVideo, reorderScenes, smartSortScenes, updateScene } from '../services/scenes'
+import { createScenes, deleteScenes, importSourceVideo, reorderScenes, smartSortScenes, updateScene, saveSceneGemPrompt } from '../services/scenes'
 import { markLaterStepsReview, setOrderLocked, updateProjectMeta } from '../services/projects'
+import { runGeminiStep, confirmGeminiStep } from '../services/gemini'
+import { runFlowScene, runFlowAll, confirmFlowStep, closeFlowTabs, resetFlowScene, chooseFlowImage } from '../services/flow'
 import {
   checkIsolation,
   checkLogin,
@@ -309,6 +316,53 @@ export function registerIpc(): void {
   handle<{ projectId: string }, ReturnType<typeof smartSortScenes>>(IPC.scenesSmartSort, ({ projectId }) => {
     requireRoot()
     return smartSortScenes(projectId)
+  })
+
+  handle<{ sceneId: string; prompt: string | null }, Scene | null>(IPC.scenesSaveGemPrompt, ({ sceneId, prompt }) => {
+    requireRoot()
+    return saveSceneGemPrompt(sceneId, prompt)
+  })
+
+  handle<GeminiRunInput, GeminiRunResult>(IPC.geminiRun, async ({ projectId, skillId }) => {
+    requireRoot()
+    return runGeminiStep(projectId, skillId)
+  })
+
+  handle<string, Project>(IPC.geminiConfirm, (projectId) => {
+    requireRoot()
+    return confirmGeminiStep(projectId)
+  })
+
+  handle<FlowRunInput, FlowImage[]>(IPC.flowRun, async (input) => {
+    requireRoot()
+    return runFlowScene(input)
+  })
+
+  handle<{ projectId: string }, FlowRunAllResult>(IPC.flowRunAll, async ({ projectId }) => {
+    requireRoot()
+    return runFlowAll(projectId)
+  })
+
+  handle<{ sceneId: string; imageIndex: number }, Scene | null>(IPC.flowChoose, ({ sceneId, imageIndex }) => {
+    requireRoot()
+    return chooseFlowImage(sceneId, imageIndex)
+  })
+
+  handle<string, boolean>(IPC.flowConfirm, (projectId) => {
+    requireRoot()
+    confirmFlowStep(projectId)
+    return true
+  })
+
+  handle<void, boolean>(IPC.flowClose, () => {
+    closeFlowTabs()
+    return true
+  })
+
+  handle<string, boolean>(IPC.flowReset, (sceneId) => {
+    requireRoot()
+    resetFlowScene(sceneId)
+    return true
   })
 
   handle<{ project: ExcelRowProjectInput }, ApiResult<ExcelWriteOutcome>>(IPC.excelAppend, async ({ project }) => {

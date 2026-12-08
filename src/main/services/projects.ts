@@ -346,6 +346,27 @@ export function setProjectStep(id: string, step: number, status?: StepStatus): P
   return toProject(updated)
 }
 
+/** Đánh dấu một bước đã xong và mở bước kế tiếp. Dùng cho nút xác nhận. */
+export function completeStep(id: string, step: number, nextStep: number): Project {
+  const db = getDb()
+  const row = db.get<ProjectRow>('SELECT * FROM projects WHERE id = ?', id)
+  if (!row) throw new FoodToolError('UNKNOWN', { messageVi: 'Không tìm thấy dự án này' })
+  const statuses = parseStepStatus(row.step_status)
+  const from = Math.min(7, Math.max(1, step)) - 1
+  const to = Math.min(7, Math.max(1, nextStep)) - 1
+  statuses[from] = 2
+  if (to > from && statuses[to] !== 2) statuses[to] = 1
+  const updated: ProjectRow = {
+    ...row,
+    step_current: Math.min(7, Math.max(1, nextStep)),
+    step_status: JSON.stringify(statuses),
+    updated_at: Date.now()
+  }
+  db.run('UPDATE projects SET step_current = ?, step_status = ?, updated_at = ? WHERE id = ?', updated.step_current, updated.step_status, updated.updated_at, id)
+  writeJsonAtomic(path.join(dirForRow(updated), 'project.json'), projectJson(updated))
+  return toProject(updated)
+}
+
 export function duplicateProject(id: string): Project {
   const source = getProjectById(id)
   const db = getDb()
@@ -436,13 +457,15 @@ export function updateProjectMeta(id: string, input: UpdateProjectMetaInput): Pr
   if ('productName' in input) updated.product_name = input.productName ?? null
   if ('productInfo' in input) updated.product_info = input.productInfo ?? null
   if ('sourceUrl' in input) updated.source_url = input.sourceUrl ?? null
+  if ('templateId' in input) updated.template_id = input.templateId ?? null
   db.run(
-    `UPDATE projects SET caption = ?, hashtags = ?, product_name = ?, product_info = ?, source_url = ?, updated_at = ? WHERE id = ?`,
+    `UPDATE projects SET caption = ?, hashtags = ?, product_name = ?, product_info = ?, source_url = ?, template_id = ?, updated_at = ? WHERE id = ?`,
     updated.caption,
     updated.hashtags,
     updated.product_name,
     updated.product_info,
     updated.source_url,
+    updated.template_id,
     updated.updated_at,
     id
   )

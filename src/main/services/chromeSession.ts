@@ -544,6 +544,26 @@ export function confirmLogin(accountId: string): Account {
   return getAccount(account.id)
 }
 
+/**
+ * Lấy địa chỉ WebSocket của đúng phiên Chrome đang mở. Chỉ dùng sau khi đã mở
+ * phiên bằng openAccountSession() để bảo đảm đúng thư mục dữ liệu Chrome.
+ */
+export function sessionWsEndpoint(session: BrowserSessionInfo): string {
+  const file = portFileFor(session.profileDir)
+  try {
+    const parsed = parseDevToolsActivePort(fs.readFileSync(file, 'utf8'))
+    if (parsed && parsed.port === session.port) {
+      return `ws://127.0.0.1:${parsed.port}${parsed.wsPath}`
+    }
+  } catch {
+    // rơi xuống lỗi bên dưới
+  }
+  throw new FoodToolError('SESSION_MISMATCH', {
+    messageVi: 'Không kết nối được vào cửa sổ Chrome của FoodClip',
+    fixHint: 'Đóng cửa sổ Chrome của tài khoản này rồi mở lại.'
+  })
+}
+
 export async function snapshotSessions(): Promise<BrowserSessionInfo[]> {
   if (live.size === 0) return []
   const [netstat, processes] = await Promise.all([listTcpListeners(), listChromeProcesses()])

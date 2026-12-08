@@ -9,8 +9,15 @@ import type {
   BrowserSessionInfo,
   CreateProjectInput,
   ExcelWriteOutcome,
+  FlowImage,
+  FlowProgress,
+  FlowRunAllResult,
+  FlowRunInput,
+  GeminiProgress,
+  GeminiRunResult,
   ImportSourceResult,
   Job,
+  Project,
   ProjectOpenResult,
   Scene,
   SkillSaveInput,
@@ -64,7 +71,30 @@ const api: FoodToolApi = {
     remove: (projectId, sceneIds) => invoke<ApiResult<{ removed: number }>>(IPC.scenesDelete, { projectId, sceneIds }),
     reorder: (projectId, orderedIds) => invoke<ApiResult<Scene[]>>(IPC.scenesReorder, { projectId, orderedIds }),
     importSource: (input) => invoke<ApiResult<ImportSourceResult>>(IPC.scenesImport, input),
-    smartSort: (projectId) => invoke<ApiResult<{ scenes: Scene[]; mode: 'time' | 'gemini'; note: string }>>(IPC.scenesSmartSort, { projectId })
+    smartSort: (projectId) => invoke<ApiResult<{ scenes: Scene[]; mode: 'time' | 'gemini'; note: string }>>(IPC.scenesSmartSort, { projectId }),
+    saveGemPrompt: (sceneId, prompt) => invoke<ApiResult<Scene | null>>(IPC.scenesSaveGemPrompt, { sceneId, prompt })
+  },
+  gemini: {
+    run: (projectId, skillId) => invoke<ApiResult<GeminiRunResult>>(IPC.geminiRun, { projectId, skillId }),
+    confirm: (projectId) => invoke<ApiResult<Project>>(IPC.geminiConfirm, projectId),
+    onProgress: (callback: (progress: GeminiProgress) => void) => {
+      const listener = (_event: unknown, progress: GeminiProgress): void => callback(progress)
+      ipcRenderer.on(IPC.geminiEvent, listener)
+      return () => ipcRenderer.removeListener(IPC.geminiEvent, listener)
+    }
+  },
+  flow: {
+    run: (input: FlowRunInput) => invoke<ApiResult<FlowImage[]>>(IPC.flowRun, input),
+    runAll: (projectId) => invoke<ApiResult<FlowRunAllResult>>(IPC.flowRunAll, { projectId }),
+    choose: (sceneId, imageIndex) => invoke<ApiResult<Scene | null>>(IPC.flowChoose, { sceneId, imageIndex }),
+    confirm: (projectId) => invoke<ApiResult<boolean>>(IPC.flowConfirm, projectId),
+    close: () => invoke<ApiResult<boolean>>(IPC.flowClose),
+    reset: (sceneId) => invoke<ApiResult<boolean>>(IPC.flowReset, sceneId),
+    onProgress: (callback: (progress: FlowProgress) => void) => {
+      const listener = (_event: unknown, progress: FlowProgress): void => callback(progress)
+      ipcRenderer.on(IPC.flowEvent, listener)
+      return () => ipcRenderer.removeListener(IPC.flowEvent, listener)
+    }
   },
   excel: {
     append: (project) => invoke<ApiResult<ExcelWriteOutcome>>(IPC.excelAppend, { project }),

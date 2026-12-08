@@ -25,6 +25,8 @@ import {
 } from 'lucide-react'
 import { Page } from '@/components/layout/Page'
 import { StepBar } from '@/components/layout/StepBar'
+import { Step2Panel } from '@/components/project/Step2Panel'
+import { Step3Panel } from '@/components/project/Step3Panel'
 import { Badge } from '@/components/ui/Badge'
 import { Button, Chip, EmptyState, FieldLabel, Input, ProgressBar, Skeleton, Textarea } from '@/components/ui/primitives'
 import { ConfirmDialog } from '@/components/ui/Dialog'
@@ -44,8 +46,8 @@ interface StepCopy {
 
 const STEP_COPY: Record<number, StepCopy> = {
   1: { title: 'Lấy cảnh từ video nguồn', body: 'Dán link TikTok hoặc kéo video từ máy vào đây. FoodClip sẽ tải video, tách thành từng cảnh ngắn và lưu vào dự án.' },
-  2: { title: 'Viết prompt ảnh cho từng cảnh', body: 'Gemini đọc mô tả sản phẩm và viết prompt ảnh riêng cho từng cảnh.' },
-  3: { title: 'Tạo ảnh bằng Google Flow', body: 'Ảnh được tạo trong phiên Chrome riêng của bạn.' },
+  2: { title: 'Viết prompt ảnh cho từng cảnh', body: 'Gemini nhận toàn bộ ảnh cảnh đúng thứ tự, viết prompt ảnh riêng cho từng cảnh. Bạn kiểm tra rồi xác nhận để sang Bước 3.' },
+  3: { title: 'Tạo ảnh bằng Google Flow', body: 'Mỗi cảnh chạy trong một tab Flow riêng: tải ảnh sản phẩm, chọn 9:16, tạo 4 ảnh và tải về máy để bạn chọn ảnh ưng ý.' },
   4: { title: 'Viết prompt video', body: 'Từ ảnh đã chọn, viết chuyển động máy quay và hành động cho từng cảnh.' },
   5: { title: 'Tạo video bằng Firefly và Muse', body: 'Hai dịch vụ chạy song song theo làn riêng.' },
   6: { title: 'Dựng video và lồng giọng đọc', body: 'Ghép các cảnh đã chọn, thêm nhạc và giọng đọc.' },
@@ -134,6 +136,20 @@ export function ProjectPage({ projectId, step }: { projectId: string; step: numb
             scenes={scenes}
             onChanged={() => void projectQuery.refetch()}
             onNext={() => navigate({ name: 'project', projectId, step: 2 })}
+          />
+        ) : current === 2 ? (
+          <Step2Panel
+            project={project}
+            scenes={scenes}
+            onChanged={() => void projectQuery.refetch()}
+            onNext={() => navigate({ name: 'project', projectId, step: 3 })}
+          />
+        ) : current === 3 ? (
+          <Step3Panel
+            project={project}
+            scenes={scenes}
+            onChanged={() => void projectQuery.refetch()}
+            onNext={() => navigate({ name: 'project', projectId, step: 4 })}
           />
         ) : (
           <PlaceholderStep current={current} scenes={scenes} project={project} />

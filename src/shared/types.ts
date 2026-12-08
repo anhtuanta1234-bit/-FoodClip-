@@ -97,9 +97,32 @@ export interface GeminiProgress {
   total: number
 }
 
+export interface GeminiRunInput {
+  projectId: string
+  skillId?: string | null
+}
+
+export interface GeminiSavePromptInput {
+  sceneId: string
+  prompt: string | null
+}
+
 export interface FlowRunResult {
   scene: Scene
   message: string
+}
+
+export interface FlowRunInput {
+  projectId: string
+  sceneId: string
+  rerun?: boolean
+  imageIndex?: number
+}
+
+export interface FlowRunAllResult {
+  done: number
+  failed: number
+  errors: string[]
 }
 
 export interface FlowProgress {
@@ -378,6 +401,7 @@ export interface UpdateProjectMetaInput {
   productName?: string | null
   productInfo?: string | null
   sourceUrl?: string | null
+  templateId?: string | null
   status?: string
 }
 

@@ -2,7 +2,7 @@
 
 Xưởng làm video đồ ăn vặt ngay trên máy Windows. Từ một link TikTok đến video dọc 9:16 hoàn chỉnh: tách cảnh, viết prompt, tạo ảnh, tạo video, lồng giọng đọc và xuất video.
 
-> **Trạng thái:** đang ở chặng 2 — đã có Bước 1: dán link TikTok hoặc kéo video từ máy, tách cảnh bằng ffmpeg, tự tách caption/hashtag, ghi Excel theo ngày, sắp xếp/khoá thứ tự cảnh. Các bước tự động với Gemini, Flow, Firefly, Muse sẽ lần lượt được bật ở các chặng sau.
+> **Trạng thái:** đã có Bước 1 (lấy cảnh, lưu Excel theo ngày), Bước 2 (Gemini viết prompt ảnh cho từng cảnh) và Bước 3 (Google Flow tạo 4 ảnh mỗi cảnh trong Chrome riêng). Các bước 4–7 sẽ lần lượt được bật ở các chặng sau.
 
 ## Miễn phí và riêng tư
 
@@ -29,11 +29,11 @@ npm install
 npm run dev
 ```
 
-Lần đầu, FoodClip hỏi nơi lưu dữ liệu. Mặc định là `E:\FoodTool`. Nếu máy không có ổ E, hãy chọn một thư mục trên ổ còn nhiều chỗ.
+Lần đầu, FoodClip hỏi nơi lưu dữ liệu. Mặc định là `E:\FoodClip`. Nếu máy không có ổ E, hãy chọn một thư mục trên ổ còn nhiều chỗ. Chọn ổ xong, ứng dụng tự tạo thư mục con `FoodClip`.
 
 ## Mở app từ màn hình chính
 
-Bản đóng gói nằm ở `E:\FoodClip\FoodClip.exe` và đã có lối tắt **FoodClip** trên màn hình chính. Nhấp đúp lối tắt là mở app; dữ liệu dự án vẫn nằm nguyên trong `E:\FoodTool`, không bị chuyển sang ổ C.
+Bản đóng gói nằm ở `E:\FoodClip\FoodClip.exe` và đã có lối tắt **FoodClip** trên màn hình chính. Nhấp đúp lối tắt là mở app; dữ liệu dự án cũng nằm trong `E:\FoodClip`, không bị chuyển sang ổ C.
 
 Khi cần cập nhật bản mới sau này:
 
@@ -65,35 +65,37 @@ Lệnh này dựng bản chạy, chép sang `E:\FoodClip` rồi tạo lại lố
 Mọi dữ liệu nặng nằm trong thư mục bạn chọn:
 
 ```
-E:\FoodTool\
-  App\            Tệp dùng chung của ứng dụng
-  DuAn\           Từng dự án video
-  Excel\          Bảng sản phẩm
-  KyNang\         Bản sao kỹ năng để bạn sửa
-  TrinhDuyet\     Thư mục Chrome riêng cho từng tài khoản
-  Nhac\           Nhạc nền
-  NhatKy\         Nhật ký hoạt động
-  CauHinh\        Cấu hình máy
-  DuLieuApp\      Cơ sở dữ liệu SQLite
-  TamThoi\        Tệp tạm
-  CongCu\         ffmpeg, yt-dlp
-  SaoLuu\         Bản sao lưu
+E:\FoodClip\
+  output\video\    Mỗi ngày một thư mục DD-MM-YYYY chứa dự án và Excel
+  KyNang\          Bản sao kỹ năng để bạn sửa
+  TrinhDuyet\      Thư mục Chrome riêng cho từng tài khoản
+  Nhac\            Nhạc nền
+  NhatKy\          Nhật ký hoạt động
+  CauHinh\         Cấu hình máy
+  DuLieuApp\       Cơ sở dữ liệu SQLite
+  TamThoi\         Tệp tạm
+  CongCu\          ffmpeg, yt-dlp
+  SaoLuu\          Bản sao lưu
 ```
 
-Trên ổ C chỉ có một tệp nhỏ `%APPDATA%\FoodTool\goc.json` để nhớ đường dẫn. Không có dữ liệu dự án nào trên ổ C.
+Trên ổ C chỉ có một tệp nhỏ `%APPDATA%\FoodClip\goc.json` để nhớ đường dẫn. Không có dữ liệu dự án nào trên ổ C.
 
-Mỗi dự án có cấu trúc cố định:
+Mỗi ngày máy tính có một thư mục riêng, bên trong là từng dự án và một file Excel chung của ngày:
 
 ```
-DuAn\<ten-du-an>\
-  01_nguon\        Video gốc đã tải
-  02_canh\         Ảnh xem trước từng cảnh
-  03_prompt_anh\   Prompt ảnh
-  04_anh\          Ảnh đã tạo
-  05_prompt_video\ Prompt video
-  06_video\        Clip đã tạo
-  07_giong\        Giọng đọc
-  08_xuat\         Video xuất cuối
+output\video\DD-MM-YYYY\
+  Excel DD-MM-YYYY.xlsx
+  <ten-du-an>\
+    01_nguon\        Video gốc đã tải
+    02_canh\         Ảnh xem trước từng cảnh
+    .thumbs\         Ảnh thu nhỏ để xem nhanh
+    03_prompt_anh\   Prompt ảnh
+    04_anh_san_pham\ Ảnh sản phẩm ghép cho từng cảnh
+    05_anh_flow\     Ảnh Flow tạo về
+    05_prompt_video\ Prompt video
+    06_video\        Clip đã tạo
+    07_giong\        Giọng đọc
+    08_xuat\         Video xuất cuối
 ```
 
 ## Bước 1: Lấy cảnh
@@ -102,7 +104,22 @@ DuAn\<ten-du-an>\
 - FoodClip tải/lưu video vào `01_nguon`, đọc thời lượng và tách cảnh bằng `ffmpeg`.
 - Mỗi cảnh có ảnh xem trước; bạn có thể chọn, bỏ chọn, đổi thứ tự lên/xuống, khoá thứ tự hoặc xoá cảnh.
 - Caption được tách hashtag tự động; thông tin sản phẩm được lưu cùng dự án.
-- Sau khi tách cảnh, ứng dụng ghi một dòng vào file Excel theo ngày trong `Excel\YYYYMMDD.xlsx`.
+- Sau khi tách cảnh, ứng dụng ghi một dòng vào file Excel của ngày trong `output\video\DD-MM-YYYY\Excel DD-MM-YYYY.xlsx`.
+- Mọi thông tin nhập ở Bước 1 (link, caption, hashtag, tên sản phẩm, thông tin sản phẩm) được tự lưu; thoát ra vào lại vẫn còn.
+
+## Bước 2: Gemini viết prompt ảnh
+
+- FoodClip mở Gem trong cửa sổ Chrome riêng, tải toàn bộ ảnh cảnh theo đúng thứ tự 1 → n, gửi câu lệnh “bắt đầu làm”.
+- Gem trả về bảng gồm Cảnh / Tên cảnh / Đính ảnh (và Prompt nếu có). FoodClip đọc bảng, ghép đúng ảnh đính kèm theo thứ tự Gem ghi (ví dụ cảnh 2 = ảnh 3 + ảnh 2) rồi lưu prompt vào từng cảnh.
+- Bạn xem lại prompt và ảnh đính kèm, sửa tay nếu cần (bấm ra ngoài để tự lưu), rồi bấm “Xác nhận và sang Bước 3”.
+- Xong việc, tab Gemini tự đóng để không tốn RAM/CPU.
+
+## Bước 3: Tạo ảnh bằng Google Flow
+
+- Mỗi cảnh chạy trong một tab Flow riêng, tối đa 4 tab cùng lúc. Mỗi tab tự tạo dự án mới, tải đúng ảnh sản phẩm + prompt của cảnh đó, tắt tác nhân mặc định, chọn tỉ lệ 9:16, chọn x4 rồi chạy.
+- Flow báo “không tìm thấy dự án” thì FoodClip tự bấm “quay lại dự án” rồi tiếp tục.
+- Ảnh trả về được tải ngay về `05_anh_flow` để xem nét. Bạn chọn ảnh ưng ý hoặc bấm “Làm lại” ngay trên ảnh đó (không tải lại ảnh sản phẩm).
+- Nút “Chạy tất cả” chạy mọi cảnh còn thiếu; “Đóng Chrome Flow” đóng các tab Flow khi đã xong.
 
 ## Cách ly trình duyệt
 
@@ -123,8 +140,9 @@ DuAn\<ten-du-an>\
 
 ## Giao diện
 
-- Một giao diện tối duy nhất, bố cục gọn, thẻ 2–4 cột.
+- Giao diện tối mặc định, có nút chuyển nhanh giao diện sáng/tối ở thanh bên; lựa chọn được nhớ cho lần mở sau.
 - Mọi chữ trên màn hình bằng tiếng Việt có dấu, không dùng thuật ngữ kỹ thuật.
+- Nút nào cũng có chú thích cơ chế khi rê chuột; ô bắt buộc có nhãn “bắt buộc” kèm dòng gợi ý nhỏ.
 - Phím tắt: `Ctrl+R` tải lại giao diện, `F12` mở công cụ khi chạy từ mã nguồn.
 
 ## Kiến trúc
