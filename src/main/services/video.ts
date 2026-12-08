@@ -56,6 +56,22 @@ function resolveTool(name: 'ffmpeg' | 'ffprobe' | 'yt-dlp'): string {
   return name
 }
 
+function missingTool(name: 'yt-dlp' | 'ffmpeg' | 'ffprobe'): FoodToolError {
+  return new FoodToolError('TOOL_MISSING', {
+    messageVi:
+      name === 'yt-dlp'
+        ? 'Máy chưa có công cụ tải video từ link'
+        : `Máy chưa có ${name} để xử lý video`,
+    fixHint: 'Vào Cài đặt → Công cụ để cài tự động, rồi thử lại. Hoặc kéo thả video từ máy để bỏ qua bước tải.'
+  })
+}
+
+function requireTool(name: 'yt-dlp' | 'ffmpeg' | 'ffprobe'): string {
+  const bin = resolveTool(name)
+  if (bin === name) throw missingTool(name)
+  return bin
+}
+
 function spawnSyncSafe(cmd: string, args: string[]): string {
   try {
     const r = spawnSync(cmd, args, { encoding: 'utf8', windowsHide: true, timeout: 4000 })
@@ -111,7 +127,7 @@ function translateToolError(stderr: string, stdout: string, fallbackCode: string
 }
 
 export async function downloadSourceVideo(sourceUrl: string, sourceDir: string): Promise<string> {
-  const ytdlpBin = resolveTool('yt-dlp')
+  const ytdlpBin = requireTool('yt-dlp')
   const outTemplate = path.join(sourceDir, 'source.%(ext)s')
   const args = [ytdlpBin, sourceUrl, '-f', 'bv*+ba', '--merge-output-format', 'mp4', '--no-playlist', '--newline', '-o', outTemplate]
   const result = await runProcess(args, 10 * 60 * 1000)
@@ -131,7 +147,7 @@ export async function downloadSourceVideo(sourceUrl: string, sourceDir: string):
 }
 
 export async function getVideoDuration(sourcePath: string): Promise<number> {
-  const ffprobePath = resolveTool('ffprobe')
+  const ffprobePath = requireTool('ffprobe')
   const result = await runProcess([ffprobePath, '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', sourcePath], 30_000)
   const duration = Number.parseFloat((result.stdout || '').trim())
   if (!Number.isFinite(duration) || duration <= 0) {
@@ -141,7 +157,7 @@ export async function getVideoDuration(sourcePath: string): Promise<number> {
 }
 
 export async function getVideoResolution(sourcePath: string): Promise<{ width: number; height: number } | null> {
-  const ffprobePath = resolveTool('ffprobe')
+  const ffprobePath = requireTool('ffprobe')
   const result = await runProcess(
     [ffprobePath, '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'default=noprint_wrappers=1:nokey=1', sourcePath],
     30_000
@@ -152,7 +168,7 @@ export async function getVideoResolution(sourcePath: string): Promise<{ width: n
 }
 
 export async function detectScenes(sourcePath: string, threshold: number, minDuration = 0.6): Promise<SceneSegment[]> {
-  const ffmpegPath = resolveTool('ffmpeg')
+  const ffmpegPath = requireTool('ffmpeg')
   const args = [ffmpegPath, '-i', sourcePath, '-vf', `select='gt(scene,${threshold})',showinfo`, '-f', 'null', '-']
   const result = await runProcess(args, 5 * 60 * 1000)
   const timestamps = parseFfmpegSceneLog(result.stderr)
@@ -161,7 +177,7 @@ export async function detectScenes(sourcePath: string, threshold: number, minDur
 }
 
 export async function makeThumbnail(sourcePath: string, timeSeconds: number, outPath: string): Promise<boolean> {
-  const ffmpegPath = resolveTool('ffmpeg')
+  const ffmpegPath = requireTool('ffmpeg')
   const args = [
     ffmpegPath,
     '-y',
@@ -182,7 +198,7 @@ export async function makeThumbnail(sourcePath: string, timeSeconds: number, out
 }
 
 export async function computeDHash(sourcePath: string, timeSeconds: number): Promise<string | null> {
-  const ffmpegPath = resolveTool('ffmpeg')
+  const ffmpegPath = requireTool('ffmpeg')
   const args = [
     ffmpegPath,
     '-ss',

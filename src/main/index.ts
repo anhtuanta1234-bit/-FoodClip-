@@ -12,6 +12,7 @@ import { startResourceMonitor, stopResourceMonitor } from './services/resourceMo
 import { startWorkers, stopWorkers } from './workers'
 import { startReconciliation } from './services/chromeSession'
 import { setupTray, destroyTray } from './tray'
+import { migrateProjectFolders } from './storage'
 
 registerPrivilegedSchemes()
 const boot = bootstrapPaths()
@@ -23,7 +24,6 @@ if (!gotLock) {
   app.on('second-instance', () => focusMainWindow())
 
   app.whenReady().then(() => {
-    nativeTheme.themeSource = 'dark'
     Menu.setApplicationMenu(null)
 
     if (hasDataRoot()) {
@@ -31,8 +31,11 @@ if (!gotLock) {
       try {
         openDatabase(getDataRoot(), resourcesDir())
         setSettings({ dataRoot: getDataRoot() })
+        const settings = getAllSettings()
+        nativeTheme.themeSource = settings.theme === 'light' ? 'light' : 'dark'
+        migrateProjectFolders()
         resetDailyQuotaIfNeeded()
-        cleanupOldLogs(path.join(getDataRoot(), 'NhatKy'), getAllSettings().logsDays)
+        cleanupOldLogs(path.join(getDataRoot(), 'NhatKy'), settings.logsDays)
         startReconciliation()
       } catch (error) {
         logger.error('main', 'Không mở được cơ sở dữ liệu', { error: String(error) })

@@ -4,7 +4,7 @@ import {
   BadgeCheck,
   ChevronRight,
   Compass,
-  ExternalLink,
+  Globe,
   KeyRound,
   Plus,
   Power,
@@ -17,6 +17,7 @@ import {
 import { Page, PageHeader } from '@/components/layout/Page'
 import { Button, Chip, FieldLabel, Input, NumberInput, Skeleton, Switch } from '@/components/ui/primitives'
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
+import { Tooltip } from '@/components/ui/Tooltip'
 import { qk, useAccounts, useBrowserSessions, useCreateAccount, useRemoveAccount } from '@/hooks/useData'
 import { api, errorText } from '@/lib/bridge'
 import { toast } from '@/stores/ui'
@@ -32,30 +33,42 @@ export function AccountsPage(): JSX.Element {
   const [active, setActive] = useState<Account | null>(null)
   const list = accounts.data ?? []
 
-  const openLogin = async (account: Account, serviceName: string): Promise<void> => {
-    try {
-      const result = await api.accounts.openLogin(account.id)
-      if (!result.ok) {
-        toast({ kind: 'error', message: result.error.messageVi, detail: result.error.fixHint })
-        return
-      }
-      toast({
-        kind: 'success',
-        message: `Đang mở ${serviceName} cho “${result.data.label}”`,
-        detail: 'Đăng nhập trong cửa sổ Chrome riêng, rồi quay lại kiểm tra.'
-      })
-      void queryClient.invalidateQueries({ queryKey: qk.sessions })
-    } catch (error) {
-      toast({ kind: 'error', message: errorText(error) })
+  const refresh = (): void => {
+    void queryClient.invalidateQueries({ queryKey: qk.accounts })
+    void queryClient.invalidateQueries({ queryKey: qk.sessions })
+  }
+
+  const quickLogin = async (account: Account): Promise<void> => {
+    const result = await api.accounts.openLogin(account.id)
+    if (!result.ok) {
+      toast({ kind: 'error', message: result.error.messageVi, detail: result.error.fixHint })
+      return
     }
+    toast({
+      kind: 'success',
+      message: `Đã mở Chrome cho “${account.label}”`,
+      detail: 'Đăng nhập bình thường trong cửa sổ vừa mở, rồi quay lại bấm “Kiểm tra”.'
+    })
+    refresh()
+  }
+
+  const quickCheck = async (account: Account): Promise<void> => {
+    const result = await api.accounts.check(account.id)
+    if (!result.ok) {
+      toast({ kind: 'error', message: result.error.messageVi, detail: result.error.fixHint })
+      return
+    }
+    const kind = result.data.state === 'da_dang_nhap' ? 'success' : result.data.state === 'chua_dang_nhap' ? 'warning' : 'info'
+    toast({ kind, message: result.data.messageVi })
+    refresh()
   }
 
   return (
     <Page>
       <PageHeader
-        eyebrow="Phiên trình duyệt riêng"
-        title="Tài khoản cho từng dịch vụ"
-        description="Mỗi tài khoản có một thư mục Chrome riêng, không dùng chung với Chrome bạn đang mở. FoodClip không tạo tài khoản, không vượt xác minh và không đụng vào phiên khác."
+        eyebrow="Đăng nhập một lần, dùng lại nhiều lần"
+        title="Tài khoản"
+        description="FoodClip mở một cửa sổ Chrome riêng cho từng tài khoản, không dùng chung với Chrome bạn đang mở. Bạn tự đăng nhập, FoodClip chỉ nhớ phiên đó."
         actions={
           <Chip tone="info" icon={ShieldCheck}>
             Cách ly tuyệt đối
@@ -63,10 +76,51 @@ export function AccountsPage(): JSX.Element {
         }
       />
 
+      <div className="mb-5 grid gap-3 lg:grid-cols-3">
+        <div className="card px-4 py-4 lg:col-span-2">
+          <div className="flex items-center gap-2 text-[12.5px] font-semibold text-text">
+            <KeyRound className="h-4 w-4 text-accent" />
+            Ba bước để đăng nhập
+          </div>
+          <ol className="mt-3 grid gap-2.5 sm:grid-cols-3">
+            {[
+              { step: '1', title: 'Thêm tài khoản', body: 'Đặt tên dễ nhớ cho Gmail bạn sẽ dùng.' },
+              { step: '2', title: 'Mở Chrome & đăng nhập', body: 'Bấm “Đăng nhập”, rồi đăng nhập như bình thường.' },
+              { step: '3', title: 'Kiểm tra', body: 'Quay lại bấm “Kiểm tra”. Xong là dùng được.' }
+            ].map((item) => (
+              <li key={item.step} className="rounded-lg border border-border/70 bg-white/[0.02] px-3 py-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent/15 text-[10px] font-bold text-accent">
+                    {item.step}
+                  </span>
+                  <span className="text-[11.5px] font-medium text-text">{item.title}</span>
+                </div>
+                <div className="mt-1.5 text-[10.5px] leading-relaxed text-faint">{item.body}</div>
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <div className="card border-warning/25 bg-warning/[0.05] px-4 py-4">
+          <div className="flex items-center gap-2 text-[12.5px] font-semibold text-warning">
+            <Globe className="h-4 w-4" />
+            Google báo “không an toàn”?
+          </div>
+          <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
+            Đôi khi Google chặn đăng nhập trong cửa sổ do công cụ mở. Hãy mở chi tiết tài khoản rồi bấm{' '}
+            <span className="font-medium text-text">“Mở Chrome thường để đăng nhập”</span>. Đăng nhập xong, đóng cửa sổ
+            đó và bấm “Kiểm tra”.
+          </p>
+          <p className="mt-2 text-[10.5px] leading-relaxed text-faint">
+            FoodClip không nhận mật khẩu, không đọc nội dung trò chuyện và không đụng tới Chrome bạn đang dùng.
+          </p>
+        </div>
+      </div>
+
       {accounts.isLoading ? (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {SERVICES.map((service) => (
-            <Skeleton key={service.id} className="h-[230px] rounded-card" />
+            <Skeleton key={service.id} className="h-[220px] rounded-card" />
           ))}
         </div>
       ) : accounts.error ? (
@@ -77,28 +131,28 @@ export function AccountsPage(): JSX.Element {
             const serviceAccounts = list.filter((account) => account.service === service.id)
             return (
               <div key={service.id} className="card flex flex-col overflow-hidden">
-                <div className="border-b border-border/70 px-3.5 py-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className="flex h-8 w-8 items-center justify-center rounded-[9px] border text-[11px] font-bold"
-                        style={{
-                          color: service.color,
-                          borderColor: `${service.color}44`,
-                          backgroundColor: `${service.color}14`
-                        }}
-                      >
-                        {service.name.slice(0, 2).toUpperCase()}
-                      </span>
-                      <div>
-                        <div className="text-[12.5px] font-semibold text-text">{service.name}</div>
-                        <div className="text-[10px] text-faint">
-                          {serviceAccounts.length === 0
-                            ? 'chưa có tài khoản'
-                            : `${serviceAccounts.length} tài khoản · ${serviceAccounts.filter((a) => a.loggedIn).length} đã đăng nhập`}
-                        </div>
+                <div className="flex items-center justify-between border-b border-border/70 px-3.5 py-3">
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="flex h-8 w-8 items-center justify-center rounded-[9px] border text-[11px] font-bold"
+                      style={{
+                        color: service.color,
+                        borderColor: `${service.color}44`,
+                        backgroundColor: `${service.color}14`
+                      }}
+                    >
+                      {service.name.slice(0, 2).toUpperCase()}
+                    </span>
+                    <div>
+                      <div className="text-[12.5px] font-semibold text-text">{service.name}</div>
+                      <div className="text-[10px] text-faint">
+                        {serviceAccounts.length === 0
+                          ? 'chưa có tài khoản'
+                          : `${serviceAccounts.filter((a) => a.loggedIn).length}/${serviceAccounts.length} đã đăng nhập`}
                       </div>
                     </div>
+                  </div>
+                  <Tooltip content={`Thêm tài khoản ${service.name}`}>
                     <button
                       type="button"
                       onClick={() => setCreateFor(service.id)}
@@ -107,7 +161,7 @@ export function AccountsPage(): JSX.Element {
                     >
                       <Plus className="h-3.5 w-3.5" />
                     </button>
-                  </div>
+                  </Tooltip>
                 </div>
 
                 <div className="flex-1 space-y-1.5 p-2">
@@ -115,7 +169,7 @@ export function AccountsPage(): JSX.Element {
                     <button
                       type="button"
                       onClick={() => setCreateFor(service.id)}
-                      className="flex h-[120px] w-full flex-col items-center justify-center rounded-lg border border-dashed border-border text-faint transition-colors hover:border-border-strong hover:text-muted"
+                      className="flex h-[128px] w-full flex-col items-center justify-center rounded-lg border border-dashed border-border text-faint transition-colors hover:border-border-strong hover:text-muted"
                     >
                       <UserRound className="mb-2 h-5 w-5" />
                       <span className="text-[11.5px]">Thêm tài khoản đầu tiên</span>
@@ -124,12 +178,12 @@ export function AccountsPage(): JSX.Element {
                     serviceAccounts.map((account) => (
                       <div
                         key={account.id}
-                        className="group flex items-center rounded-lg border border-border/70 bg-white/[0.02] transition-colors hover:border-border-strong"
+                        className="group rounded-lg border border-border/70 bg-white/[0.02] transition-colors hover:border-border-strong"
                       >
                         <button
                           type="button"
                           onClick={() => setActive(account)}
-                          className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-left"
+                          className="flex w-full items-center gap-2.5 px-2.5 py-2 text-left"
                           aria-label={`Mở chi tiết tài khoản ${account.label}`}
                         >
                           <span
@@ -148,42 +202,44 @@ export function AccountsPage(): JSX.Element {
                             <span className="block truncate text-[11.5px] font-medium text-text">{account.label}</span>
                             <span className="flex items-center gap-1 text-[9.5px] text-faint">
                               {account.loggedIn ? 'đã đăng nhập' : 'chưa đăng nhập'}
-                              {account.service === 'muse' && ` · ${account.sessionCount} phiên`}
                               {account.isPro && ' · Pro'}
                             </span>
                           </span>
-                          <ChevronRight className="h-3 w-3 shrink-0 text-faint opacity-0 transition-opacity group-hover:opacity-100" />
+                          <ChevronRight className="h-3 w-3 shrink-0 text-faint" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setRemoveTarget(account)}
-                          className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded text-faint opacity-0 transition-opacity hover:bg-danger/10 hover:text-danger group-hover:opacity-100"
-                          aria-label={`Xoá ${account.label}`}
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
+                        <div className="flex gap-1 border-t border-border/60 px-2 py-1.5">
+                          <Button
+                            variant="accentSoft"
+                            size="xs"
+                            leftIcon={Compass}
+                            className="flex-1"
+                            onClick={() => void quickLogin(account)}
+                          >
+                            Đăng nhập
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="xs"
+                            leftIcon={RefreshCw}
+                            className="flex-1"
+                            onClick={() => void quickCheck(account)}
+                          >
+                            Kiểm tra
+                          </Button>
+                          <Tooltip content={`Xoá ${account.label}`}>
+                            <button
+                              type="button"
+                              onClick={() => setRemoveTarget(account)}
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-faint transition-colors hover:bg-danger/10 hover:text-danger"
+                              aria-label={`Xoá ${account.label}`}
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </Tooltip>
+                        </div>
                       </div>
                     ))
                   )}
-                </div>
-
-                <div className="border-t border-border/70 px-3 py-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const first = serviceAccounts[0]
-                      if (!first) {
-                        setCreateFor(service.id)
-                        return
-                      }
-                      void openLogin(first, service.name)
-                    }}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-white/[0.03] py-1.5 text-[10.5px] font-medium text-muted transition-colors hover:border-border-strong hover:text-text"
-                  >
-                    <Compass className="h-3 w-3" />
-                    Mở để đăng nhập
-                    <ExternalLink className="h-2.5 w-2.5 opacity-60" />
-                  </button>
                 </div>
               </div>
             )
@@ -191,44 +247,21 @@ export function AccountsPage(): JSX.Element {
         </div>
       )}
 
-      <div className="mt-5 grid gap-3 lg:grid-cols-3">
-        <div className="card px-4 py-4 lg:col-span-2">
-          <div className="flex items-center gap-2 text-[12px] font-semibold text-text">
-            <KeyRound className="h-4 w-4 text-accent" />
-            FoodClip giữ tài khoản của bạn thế nào
-          </div>
-          <div className="mt-3 grid gap-2 sm:grid-cols-3">
-            {[
-              { title: 'Thư mục riêng', body: 'Mỗi tài khoản một thư mục Chrome riêng trong ổ dữ liệu.' },
-              { title: 'Không dùng cổng lạ', body: 'Chỉ kết nối trình duyệt do chính FoodClip mở.' },
-              { title: 'Không xoá dữ liệu', body: 'Không bao giờ đụng tới Chrome bạn đang dùng.' }
-            ].map((item) => (
-              <div key={item.title} className="rounded-lg border border-border/70 bg-white/[0.02] px-3 py-2.5">
-                <div className="text-[11.5px] font-medium text-text">{item.title}</div>
-                <div className="mt-1 text-[10.5px] leading-relaxed text-faint">{item.body}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="card border-warning/20 bg-warning/[0.04] px-4 py-4">
-          <div className="flex items-center gap-2 text-[12px] font-semibold text-warning">
-            <Users className="h-4 w-4" />
-            Đăng nhập thủ công
-          </div>
-          <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
-            Lần đầu, bạn tự đăng nhập trong cửa sổ Chrome riêng. FoodClip chỉ nhớ phiên đó cho lần sau và chỉ đọc dấu hiệu
-            đăng nhập, không bao giờ nhận mật khẩu của bạn.
-          </p>
-        </div>
+      <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-border/60 bg-white/[0.015] px-4 py-3 text-[10.5px] text-faint">
+        <span className="flex items-center gap-1.5">
+          <Users className="h-3.5 w-3.5" /> Mỗi tài khoản một thư mục Chrome riêng
+        </span>
+        <span className="flex items-center gap-1.5">
+          <Power className="h-3.5 w-3.5" /> Đóng Chrome khi làm xong để tiết kiệm RAM
+        </span>
+        <span className="flex items-center gap-1.5">
+          <ShieldCheck className="h-3.5 w-3.5" /> Không lưu mật khẩu
+        </span>
       </div>
 
       <CreateAccountDialog service={createFor} onClose={() => setCreateFor(null)} />
       <RemoveAccountDialog account={removeTarget} onClose={() => setRemoveTarget(null)} />
-      <AccountSessionDialog
-        key={active?.id ?? 'empty'}
-        account={active}
-        onClose={() => setActive(null)}
-      />
+      <AccountSessionDialog key={active?.id ?? 'empty'} account={active} onClose={() => setActive(null)} />
     </Page>
   )
 }
@@ -236,7 +269,7 @@ export function AccountsPage(): JSX.Element {
 function AccountSessionDialog({ account, onClose }: { account: Account | null; onClose: () => void }): JSX.Element {
   const queryClient = useQueryClient()
   const sessionsQuery = useBrowserSessions(Boolean(account))
-  const [busy, setBusy] = useState<'open' | 'check' | 'confirm' | 'close' | null>(null)
+  const [busy, setBusy] = useState<'open' | 'plain' | 'check' | 'confirm' | 'close' | null>(null)
   const [hint, setHint] = useState<string | null>(null)
   const accountSessions = (sessionsQuery.data ?? []).filter((session) => session.accountId === account?.id)
   const session = accountSessions[0]
@@ -262,6 +295,28 @@ function AccountSessionDialog({ account, onClose }: { account: Account | null; o
         kind: 'success',
         message: `Đã mở cửa sổ Chrome cho “${account.label}”`,
         detail: 'Đăng nhập trong cửa sổ đó, rồi quay lại bấm “Kiểm tra đăng nhập”.'
+      })
+      await refresh()
+    } catch (error) {
+      toast({ kind: 'error', message: errorText(error) })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const runPlain = async (): Promise<void> => {
+    if (!account) return
+    setBusy('plain')
+    try {
+      const result = await api.accounts.openPlain(account.id)
+      if (!result.ok) {
+        toast({ kind: 'error', message: result.error.messageVi, detail: result.error.fixHint })
+        return
+      }
+      toast({
+        kind: 'success',
+        message: 'Đã mở Chrome thường để đăng nhập',
+        detail: 'Đăng nhập xong, đóng cửa sổ đó rồi bấm “Kiểm tra đăng nhập”. Cách này tránh lỗi Google báo trình duyệt không an toàn.'
       })
       await refresh()
     } catch (error) {
@@ -361,40 +416,27 @@ function AccountSessionDialog({ account, onClose }: { account: Account | null; o
           </Chip>
         </div>
 
-        <div>
-          <div className="text-[11px] text-faint">Thư mục Chrome riêng</div>
-          <div
-            className="mt-1 truncate rounded-lg border border-border bg-black/20 px-3 py-2 font-mono text-[10px] text-muted"
-            title={account?.profileDir}
-          >
-            {account?.profileDir ?? '—'}
-          </div>
-        </div>
-
-        <div className="space-y-1.5 rounded-lg border border-border/70 bg-white/[0.02] px-3 py-2.5 text-[11px]">
+        <div className="rounded-lg border border-border/70 bg-white/[0.02] px-3 py-2.5 text-[11px]">
           <div className="flex items-center justify-between">
             <span className="text-faint">Cửa sổ Chrome</span>
             <span className="text-muted">
-              {session ? `đang mở · mã tiến trình ${session.pid} · cổng ${session.port}` : 'chưa mở'}
+              {session ? `đang mở · cổng ${session.port}` : 'chưa mở'}
             </span>
           </div>
-          <div className="flex items-center justify-between">
-            <span className="text-faint">Kiểm tra cách ly</span>
-            <span className={session && !session.isOurs ? 'text-warning' : 'text-muted'}>
-              {session ? (session.isOurs ? 'đúng tiến trình FoodClip' : 'không còn khớp') : 'chưa có phiên'}
+          <div className="mt-1.5 flex items-center justify-between">
+            <span className="text-faint">Thư mục riêng</span>
+            <span className="max-w-[70%] truncate font-mono text-[10px] text-muted" title={account?.profileDir}>
+              {account?.profileDir ?? '—'}
             </span>
           </div>
         </div>
 
-        {hint && (
-          <div className="rounded-lg border border-info/20 bg-info/[0.05] px-3 py-2.5 text-[11px] leading-relaxed text-muted">
-            {hint}
-          </div>
-        )}
-
         <div className="grid gap-2 sm:grid-cols-2">
           <Button variant="primary" size="sm" leftIcon={Compass} loading={busy === 'open'} onClick={() => void runOpen()}>
-            Mở cửa sổ Chrome
+            Mở Chrome để đăng nhập
+          </Button>
+          <Button variant="secondary" size="sm" leftIcon={Globe} loading={busy === 'plain'} onClick={() => void runPlain()}>
+            Mở Chrome thường
           </Button>
           <Button
             variant="secondary"
@@ -414,17 +456,29 @@ function AccountSessionDialog({ account, onClose }: { account: Account | null; o
           >
             Tôi đã đăng nhập xong
           </Button>
-          <Button
-            variant="outlineDanger"
-            size="sm"
-            leftIcon={Power}
-            loading={busy === 'close'}
-            disabled={!session}
-            onClick={() => void runClose()}
-          >
-            Đóng phiên
-          </Button>
         </div>
+
+        {hint && (
+          <div className="rounded-lg border border-info/20 bg-info/[0.05] px-3 py-2.5 text-[11px] leading-relaxed text-muted">
+            {hint}
+          </div>
+        )}
+
+        <div className="rounded-lg border border-warning/20 bg-warning/[0.04] px-3 py-2.5 text-[10.5px] leading-relaxed text-muted">
+          Nếu Google báo <span className="font-medium text-text">“Trình duyệt này có thể không an toàn”</span>: bấm “Mở
+          Chrome thường”, đăng nhập, đóng cửa sổ đó rồi bấm “Kiểm tra đăng nhập”.
+        </div>
+
+        <Button
+          variant="outlineDanger"
+          size="sm"
+          leftIcon={Power}
+          loading={busy === 'close'}
+          disabled={!session}
+          onClick={() => void runClose()}
+        >
+          Đóng phiên Chrome
+        </Button>
 
         <p className="text-[10.5px] leading-relaxed text-faint">
           FoodClip không lưu mật khẩu và không đọc nội dung trò chuyện. Nếu chưa tự nhận ra trạng thái, bạn xác nhận bằng

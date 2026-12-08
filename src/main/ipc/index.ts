@@ -15,6 +15,7 @@ import type {
   Project,
   Scene,
   ScenePatch,
+  SkillCreateInput,
   SkillSaveInput,
   AccountCreateInput,
   ApiResult,
@@ -33,7 +34,7 @@ import {
   renameProject,
   setProjectStep
 } from '../services/projects'
-import { listSkills, saveSkill } from '../services/skills'
+import { createSkill, listSkills, saveSkill } from '../services/skills'
 import { validateGemUrl } from '@shared/gem'
 import { createAccount, listAccounts, removeAccount, renameAccount } from '../services/accounts'
 import { listAttention, markAttentionRead, clearAttention } from '../services/attention'
@@ -51,6 +52,7 @@ import {
   closeSessionsForAccount,
   confirmLogin,
   openLogin,
+  openPlainLogin,
   snapshotSessions
 } from '../services/chromeSession'
 import type { ExcelRowProjectInput } from '@shared/types'
@@ -175,7 +177,7 @@ export function registerIpc(): void {
         properties: ['openDirectory', 'createDirectory']
       })
       if (result.canceled || result.filePaths.length === 0) return ok(null)
-      const chosen = path.join(result.filePaths[0]!, 'FoodTool')
+      const chosen = path.join(result.filePaths[0]!, 'FoodClip')
       if (!isWritableDir(chosen)) {
         return { ok: false, error: makeError('UNKNOWN', { messageVi: 'Thư mục này không ghi được. Hãy chọn chỗ khác.' }) }
       }
@@ -363,6 +365,11 @@ export function registerIpc(): void {
     return listSkills()
   })
 
+  handle<SkillCreateInput, ReturnType<typeof createSkill>>(IPC.skillsCreate, (input) => {
+    requireRoot()
+    return createSkill(input)
+  })
+
   handle<SkillSaveInput, ReturnType<typeof saveSkill>>(IPC.skillsSave, (input) => {
     requireRoot()
     return saveSkill(input)
@@ -406,6 +413,11 @@ export function registerIpc(): void {
   handle<string, Awaited<ReturnType<typeof openLogin>>>(IPC.accountsOpenLogin, async (id) => {
     requireRoot()
     return openLogin(id)
+  })
+
+  handle<string, Awaited<ReturnType<typeof openPlainLogin>>>(IPC.accountsOpenPlain, async (id) => {
+    requireRoot()
+    return openPlainLogin(id)
   })
 
   handle<string, Awaited<ReturnType<typeof checkLogin>>>(IPC.accountsCheck, async (id) => {

@@ -9,14 +9,19 @@ export const APP_VERSION = '0.3.1'
 export const MIN_WINDOW = { width: 1280, height: 760 }
 export const DEFAULT_WINDOW = { width: 1400, height: 900 }
 
-export const POINTER_DIR_NAME = 'FoodTool'
+export const POINTER_DIR_NAME = 'FoodClip'
+export const LEGACY_POINTER_DIR_NAME = 'FoodTool'
 export const POINTER_FILE_NAME = 'goc.json'
-export const DEFAULT_DATA_ROOT = 'E:\\FoodTool'
+export const DEFAULT_DATA_ROOT = 'E:\\FoodClip'
+export const LEGACY_DATA_ROOT = 'E:\\FoodTool'
+
+/** Thư mục gốc chứa toàn bộ video/dự án: <nơi lưu>/output/video/<ngày>/... */
+export const OUTPUT_FOLDER = 'output'
+export const VIDEO_OUTPUT_PARTS = ['output', 'video'] as const
 
 export const DATA_FOLDERS = [
   'App',
-  'DuAn',
-  'Excel',
+  'output',
   'KyNang',
   'TrinhDuyet',
   'Nhac',
@@ -28,13 +33,18 @@ export const DATA_FOLDERS = [
   'SaoLuu'
 ] as const
 
+/** Thư mục của bố cục cũ, chỉ dùng để gộp dữ liệu sang bố cục mới. */
+export const LEGACY_DATA_FOLDERS = ['DuAn', 'Excel'] as const
+
 export const PROJECT_FOLDERS = [
   '01_nguon',
   '02_canh',
   '03_prompt_anh',
   '04_anh',
   '04_anh\\_tamanhxoalogo',
+  '04_anh_san_pham',
   '05_prompt_video',
+  '05_anh_flow',
   '06_video',
   '07_giong',
   '08_xuat',
@@ -87,7 +97,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   museClipSeconds: 8,
   museTimeoutMs: 600000,
   geminiMode: 'web',
-  geminiStartCommand: 'bắt đầu phân tích',
+  geminiStartCommand: 'bắt đầu làm',
   keepBrowserOpen: true,
   chromeWindowSize: '1440x920',
   autoLaunch: false,
@@ -95,7 +105,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   logsDays: 14,
   minFreeGb: 10,
   exportDir: '',
-  hardwareEncode: 'auto'
+  hardwareEncode: 'auto',
+  theme: 'dark',
+  gemUrl: '',
+  flowUrl: 'https://labs.google/fx/vi/tools/flow'
 }
 
 export const DEFAULT_SKILLS = [

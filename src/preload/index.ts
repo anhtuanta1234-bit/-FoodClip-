@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { IPC } from '@shared/ipc'
 import type { FoodToolApi } from '@shared/api'
 import type {
@@ -14,6 +14,7 @@ import type {
   ProjectOpenResult,
   Scene,
   SkillSaveInput,
+  SkillCreateInput,
   SystemTick
 } from '@shared/types'
 
@@ -31,6 +32,9 @@ const api: FoodToolApi = {
     toggleMaximize: () => invoke(IPC.appToggleMaximize),
     close: () => invoke(IPC.appClose),
     isMaximized: () => invoke(IPC.appIsMaximized)
+  },
+  files: {
+    pathForFile: (file) => webUtils.getPathForFile(file as Parameters<typeof webUtils.getPathForFile>[0])
   },
   onboarding: {
     get: () => invoke(IPC.onboardingGet),
@@ -91,6 +95,7 @@ const api: FoodToolApi = {
   },
   skills: {
     list: () => invoke(IPC.skillsList),
+    create: (input: SkillCreateInput) => invoke(IPC.skillsCreate, input),
     save: (input: SkillSaveInput) => invoke(IPC.skillsSave, input),
     checkGem: (id) => invoke(IPC.skillsCheckGem, id)
   },
@@ -100,6 +105,7 @@ const api: FoodToolApi = {
     rename: (id, label) => invoke(IPC.accountsRename, { id, label }),
     remove: (id) => invoke(IPC.accountsRemove, id),
     openLogin: (id) => invoke(IPC.accountsOpenLogin, id),
+    openPlain: (id) => invoke(IPC.accountsOpenPlain, id),
     check: (id) => invoke(IPC.accountsCheck, id),
     confirmLogin: (id) => invoke(IPC.accountsConfirmLogin, id)
   },

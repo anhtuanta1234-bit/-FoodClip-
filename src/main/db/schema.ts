@@ -1,4 +1,21 @@
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
+
+/**
+ * Các cột được thêm sau phiên bản đầu. Mỗi lần mở app sẽ kiểm tra bảng thật
+ * (PRAGMA table_info) rồi chỉ thêm cột còn thiếu, nên dữ liệu cũ không mất.
+ */
+export const COLUMN_MIGRATIONS: Array<{ table: string; column: string; ddl: string }> = [
+  { table: 'projects', column: 'rel_dir', ddl: 'ALTER TABLE projects ADD COLUMN rel_dir TEXT' },
+  { table: 'projects', column: 'day_key', ddl: 'ALTER TABLE projects ADD COLUMN day_key TEXT' },
+  { table: 'projects', column: 'gem_state', ddl: "ALTER TABLE projects ADD COLUMN gem_state TEXT NOT NULL DEFAULT 'chua'" },
+  { table: 'projects', column: 'gem_message', ddl: 'ALTER TABLE projects ADD COLUMN gem_message TEXT' },
+  { table: 'scenes', column: 'gem_prompt', ddl: 'ALTER TABLE scenes ADD COLUMN gem_prompt TEXT' },
+  { table: 'scenes', column: 'gem_images', ddl: 'ALTER TABLE scenes ADD COLUMN gem_images TEXT' },
+  { table: 'scenes', column: 'product_image_path', ddl: 'ALTER TABLE scenes ADD COLUMN product_image_path TEXT' },
+  { table: 'scenes', column: 'flow_status', ddl: "ALTER TABLE scenes ADD COLUMN flow_status TEXT NOT NULL DEFAULT 'chua'" },
+  { table: 'scenes', column: 'flow_images', ddl: 'ALTER TABLE scenes ADD COLUMN flow_images TEXT' },
+  { table: 'scenes', column: 'flow_note', ddl: 'ALTER TABLE scenes ADD COLUMN flow_note TEXT' }
+]
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS projects (
@@ -18,7 +35,11 @@ CREATE TABLE IF NOT EXISTS projects (
   excel_row INTEGER,
   exported_at INTEGER,
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  rel_dir TEXT,
+  day_key TEXT,
+  gem_state TEXT NOT NULL DEFAULT 'chua',
+  gem_message TEXT
 );
 
 CREATE TABLE IF NOT EXISTS scenes (
@@ -34,7 +55,13 @@ CREATE TABLE IF NOT EXISTS scenes (
   prompt_image TEXT,
   prompt_image_edited INTEGER DEFAULT 0,
   prompt_video TEXT,
-  prompt_video_edited INTEGER DEFAULT 0
+  prompt_video_edited INTEGER DEFAULT 0,
+  gem_prompt TEXT,
+  gem_images TEXT,
+  product_image_path TEXT,
+  flow_status TEXT NOT NULL DEFAULT 'chua',
+  flow_images TEXT,
+  flow_note TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_scenes_project ON scenes(project_id, idx);
 

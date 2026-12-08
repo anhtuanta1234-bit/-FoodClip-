@@ -129,9 +129,13 @@ export function FieldLabel({
 }): JSX.Element {
   return (
     <div className="mb-1.5 flex items-baseline justify-between gap-3">
-      <label htmlFor={htmlFor} className="text-[12px] font-medium text-muted">
+      <label htmlFor={htmlFor} className="flex items-center gap-1.5 text-[12px] font-medium text-muted">
         {children}
-        {required && <span className="ml-1 text-accent">*</span>}
+        {required && (
+          <span className="rounded-full border border-accent/35 bg-accent/[0.10] px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-wide text-accent">
+            bắt buộc
+          </span>
+        )}
       </label>
       {hint && <span className="text-[11px] text-faint">{hint}</span>}
     </div>

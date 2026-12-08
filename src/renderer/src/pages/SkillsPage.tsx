@@ -5,14 +5,15 @@ import {
   ClipboardPaste,
   FileText,
   Link2,
+  Plus,
   Save,
   Sparkles,
   TriangleAlert
 } from 'lucide-react'
 import { Page, PageHeader } from '@/components/layout/Page'
-import { Button, Chip, FieldLabel, Input, Skeleton, Textarea } from '@/components/ui/primitives'
+import { Button, Chip, FieldLabel, Input, Select, Skeleton, Textarea } from '@/components/ui/primitives'
 import { Dialog } from '@/components/ui/Dialog'
-import { useSaveSkill, useSkills } from '@/hooks/useData'
+import { useCreateSkill, useSaveSkill, useSkills } from '@/hooks/useData'
 import { api, errorText } from '@/lib/bridge'
 import { formatRelative } from '@/lib/format'
 import { toast } from '@/stores/ui'
@@ -23,6 +24,7 @@ import { cn } from '@/lib/cn'
 export function SkillsPage(): JSX.Element {
   const skills = useSkills()
   const [editing, setEditing] = useState<Skill | null>(null)
+  const [creating, setCreating] = useState(false)
   const list = skills.data ?? []
 
   return (
@@ -32,19 +34,24 @@ export function SkillsPage(): JSX.Element {
         title="Kỹ năng tạo prompt"
         description="Đây là phần “não” của FoodClip. Bạn viết một lần, mọi dự án dùng lại. Có thể sửa, quay lại phiên bản cũ và gắn link Gem riêng."
         actions={
-          <Button
-            variant="secondary"
-            leftIcon={BookMarked}
-            onClick={() =>
-              toast({
-                kind: 'info',
-                message: 'Bộ kỹ năng mẫu đã được cài sẵn',
-                detail: 'Bấm vào một thẻ để đọc và sửa nội dung.'
-              })
-            }
-          >
-            Bộ mẫu có sẵn
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              leftIcon={BookMarked}
+              onClick={() =>
+                toast({
+                  kind: 'info',
+                  message: 'Bộ kỹ năng mẫu đã được cài sẵn',
+                  detail: 'Bấm vào một thẻ để đọc và sửa nội dung.'
+                })
+              }
+            >
+              Bộ mẫu có sẵn
+            </Button>
+            <Button variant="primary" leftIcon={Plus} onClick={() => setCreating(true)}>
+              Thêm kỹ năng
+            </Button>
+          </div>
         }
       />
 
@@ -79,14 +86,111 @@ export function SkillsPage(): JSX.Element {
         <div className="flex items-start gap-2.5">
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-accent/80" />
           <p className="text-[11.5px] leading-relaxed text-muted">
-            Kỹ năng chỉ là lời hướng dẫn cho Gem. Bạn có thể dùng cùng một kỹ năng cho nhiều dự án. Khi sửa nội dung, Food
-            Tool giữ lại phiên bản cũ để bạn quay lại nếu cần.
+            Kỹ năng chỉ là lời hướng dẫn cho Gem. Bạn có thể dùng cùng một kỹ năng cho nhiều dự án. Khi sửa nội dung, FoodClip
+            giữ lại phiên bản cũ để bạn quay lại nếu cần.
           </p>
         </div>
       </div>
 
       <SkillEditor skill={editing} onClose={() => setEditing(null)} />
+      <CreateSkillDialog
+        open={creating}
+        onClose={() => setCreating(false)}
+        onCreated={(skill) => {
+          setCreating(false)
+          setEditing(skill)
+        }}
+      />
     </Page>
+  )
+}
+
+function CreateSkillDialog({
+  open,
+  onClose,
+  onCreated
+}: {
+  open: boolean
+  onClose: () => void
+  onCreated: (skill: Skill) => void
+}): JSX.Element {
+  const create = useCreateSkill()
+  const [name, setName] = useState('')
+  const [group, setGroup] = useState<string>(SKILL_GROUPS[0].id)
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = async (): Promise<void> => {
+    if (name.trim().length < 3) {
+      setError('Tên kỹ năng cần ít nhất 3 ký tự')
+      return
+    }
+    setError(null)
+    try {
+      const skill = await create.mutateAsync({ name: name.trim(), group })
+      toast({ kind: 'success', message: `Đã tạo kỹ năng “${skill.name}”`, detail: 'Viết nội dung hướng dẫn cho Gem ngay bây giờ.' })
+      setName('')
+      onCreated(skill)
+    } catch (err) {
+      setError(errorText(err))
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) {
+          setName('')
+          setError(null)
+          onClose()
+        }
+      }}
+      title="Thêm kỹ năng mới"
+      description="Mỗi kỹ năng là một bộ hướng dẫn gửi cho Gem. Bạn có thể tạo nhiều kỹ năng cho từng kiểu sản phẩm."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Để sau
+          </Button>
+          <Button variant="primary" leftIcon={Plus} loading={create.isPending} onClick={() => void submit()}>
+            Tạo kỹ năng
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div>
+          <FieldLabel required>Tên kỹ năng</FieldLabel>
+          <Input
+            autoFocus
+            value={name}
+            invalid={Boolean(error)}
+            placeholder="Ví dụ: Prompt ảnh đồ ăn đường phố"
+            onChange={(event) => {
+              setName(event.target.value)
+              setError(null)
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') void submit()
+            }}
+          />
+          {error && <p className="mt-1.5 text-[11.5px] text-danger">{error}</p>}
+        </div>
+        <div>
+          <FieldLabel>Nhóm kỹ năng</FieldLabel>
+          <Select value={group} onChange={(event) => setGroup(event.target.value)}>
+            {SKILL_GROUPS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </Select>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-faint">
+            Nhóm giúp bạn tìm nhanh khi có nhiều kỹ năng. Có thể đổi lại khi sửa.
+          </p>
+        </div>
+      </div>
+    </Dialog>
   )
 }
 

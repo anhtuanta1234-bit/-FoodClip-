@@ -1,4 +1,5 @@
-import type { Skill, SkillSaveInput } from '@shared/types'
+import type { Skill, SkillCreateInput, SkillSaveInput } from '@shared/types'
+import { randomUUID } from 'node:crypto'
 import { makeError, FoodToolError } from '@shared/errors'
 import { validateGemUrl } from '@shared/gem'
 import { getDb } from '../db'
@@ -41,6 +42,31 @@ export function getSkill(id: string): Skill {
   const row = getDb().get<SkillRow>('SELECT * FROM skills WHERE id = ?', id)
   if (!row) throw new FoodToolError('UNKNOWN', { messageVi: 'Không tìm thấy kỹ năng này' })
   return toSkill(row)
+}
+
+export function createSkill(input: SkillCreateInput): Skill {
+  const name = input.name.trim()
+  if (name.length < 3) {
+    throw new FoodToolError('UNKNOWN', { messageVi: 'Tên kỹ năng cần ít nhất 3 ký tự' })
+  }
+  const duplicate = getDb().get<{ id: string }>('SELECT id FROM skills WHERE lower(name) = lower(?)', name)
+  if (duplicate) {
+    throw new FoodToolError('DUPLICATE_NAME', { messageVi: 'Đã có kỹ năng trùng tên này' })
+  }
+  const id = randomUUID()
+  const now = Date.now()
+  const group = input.group?.trim() || 'prompt-image'
+  getDb().run(
+    `INSERT INTO skills (id, name, group_name, gem_url, account_id, start_command, body_md, version, gem_status, updated_at)
+     VALUES (?, ?, ?, NULL, NULL, ?, ?, 1, 'unknown', ?)`,
+    id,
+    name,
+    group,
+    'bắt đầu làm',
+    `# ${name}\n\nViết hướng dẫn cho Gem ở đây. Càng rõ ràng, prompt trả về càng đúng ý.\n`,
+    now
+  )
+  return getSkill(id)
 }
 
 export function saveSkill(input: SkillSaveInput): Skill {

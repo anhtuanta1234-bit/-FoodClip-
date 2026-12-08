@@ -1,4 +1,4 @@
-import { Bell, Pause, Play } from 'lucide-react'
+import { Bell, Moon, Pause, Play, Sun } from 'lucide-react'
 import { useUi } from '@/stores/ui'
 import { useTickStore } from '@/stores/tick'
 import { useAttention, useQueueState } from '@/hooks/useData'
@@ -22,6 +22,8 @@ export function TopBar(): JSX.Element {
   const tick = useTickStore((state) => state.tick)
   const attention = useAttention()
   const queue = useQueueState()
+  const theme = useUi((state) => state.theme)
+  const toggleTheme = useUi((state) => state.toggleTheme)
 
   const unread = (attention.data ?? []).filter((item) => !item.read).length
   const running = tick?.running ?? queue.data?.running ?? 0
@@ -68,6 +70,17 @@ export function TopBar(): JSX.Element {
             </button>
           </Tooltip>
         </div>
+
+        <Tooltip content={theme === 'light' ? 'Chuyển giao diện tối' : 'Chuyển giao diện sáng'} side="bottom">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-white/[0.06] hover:text-text"
+            aria-label={theme === 'light' ? 'Chuyển giao diện tối' : 'Chuyển giao diện sáng'}
+          >
+            {theme === 'light' ? <Moon className="h-[17px] w-[17px]" /> : <Sun className="h-[17px] w-[17px]" />}
+          </button>
+        </Tooltip>
 
         <Tooltip content={unread > 0 ? `${unread} việc cần bạn xem` : 'Không có việc cần xem'} side="bottom">
           <button

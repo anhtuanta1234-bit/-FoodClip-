@@ -42,6 +42,7 @@ export const IPC = {
   settingsResetGroup: 'settings:reset-group',
 
   skillsList: 'skills:list',
+  skillsCreate: 'skills:create',
   skillsSave: 'skills:save',
   skillsCheckGem: 'skills:check-gem',
 
@@ -50,6 +51,7 @@ export const IPC = {
   accountsRename: 'accounts:rename',
   accountsRemove: 'accounts:remove',
   accountsOpenLogin: 'accounts:open-login',
+  accountsOpenPlain: 'accounts:open-plain',
   accountsCheck: 'accounts:check',
   accountsConfirmLogin: 'accounts:confirm-login',
 

@@ -209,6 +209,7 @@ async function launchSession(account: Account, profileDir: string, laneId: strin
     '--remote-debugging-port=0',
     '--no-first-run',
     '--no-default-browser-check',
+    '--disable-blink-features=AutomationControlled',
     '--lang=vi',
     `--window-size=${chromeWindowSize()}`,
     loginUrlFor(account.service)
@@ -370,6 +371,50 @@ export async function openLogin(accountId: string): Promise<{ label: string; ses
   const account = getAccount(accountId)
   const session = await openAccountSession(account.id)
   return { label: account.label, session }
+}
+
+/**
+ * Mở Chrome "thường" (không bật cổng gỡ lỗi) cho bước đăng nhập Google.
+ * Google thường chặn đăng nhập khi phát hiện trình duyệt bị điều khiển; mở
+ * bằng cửa sổ thường rồi đóng lại, sau đó FoodClip mở lại để kiểm tra phiên.
+ */
+export async function openPlainLogin(accountId: string): Promise<{ label: string; profileDir: string }> {
+  const account = getAccount(accountId)
+  const profile = profileForAccount(account)
+
+  for (const [id, entry] of live) {
+    if (entry.info.profileDir.toLowerCase() !== profile.profileDir.toLowerCase()) continue
+    await closeSession(id).catch(() => undefined)
+  }
+
+  const chrome = chromePath()
+  fs.mkdirSync(profile.profileDir, { recursive: true })
+  const child = spawn(
+    chrome,
+    [
+      `--user-data-dir=${profile.profileDir}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-blink-features=AutomationControlled',
+      '--lang=vi',
+      `--window-size=${chromeWindowSize()}`,
+      loginUrlFor(account.service)
+    ],
+    { stdio: 'ignore', windowsHide: false }
+  )
+  let spawnError: Error | null = null
+  child.on('error', (error) => {
+    spawnError = error
+  })
+  await delay(1200)
+  if (spawnError) {
+    throw new FoodToolError('UNKNOWN', {
+      messageVi: 'Không mở được Google Chrome',
+      fixHint: 'Kiểm tra đường dẫn Chrome trong Cài đặt rồi thử lại.'
+    })
+  }
+  logger.info('chrome', `Mở Chrome thường để đăng nhập “${account.label}”`, { profileDir: profile.profileDir })
+  return { label: account.label, profileDir: profile.profileDir }
 }
 
 async function readProbe(port: number, wsPath: string, service: ServiceId): Promise<LoginProbeData> {

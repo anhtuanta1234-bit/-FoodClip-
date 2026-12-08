@@ -17,6 +17,7 @@ import type {
   Scene,
   ScenePatch,
   Skill,
+  SkillCreateInput,
   SkillSaveInput,
   SystemStatus,
   SystemTick,
@@ -45,6 +46,10 @@ export interface FoodToolApi {
     toggleMaximize(): Promise<boolean>
     close(): Promise<void>
     isMaximized(): Promise<boolean>
+  }
+  files: {
+    /** Đường dẫn thật của file người dùng kéo thả hoặc chọn từ máy. */
+    pathForFile(file: unknown): string
   }
   onboarding: {
     get(): Promise<ApiResult<{ step: number; done: boolean; dataRoot: string | null }>>
@@ -89,6 +94,7 @@ export interface FoodToolApi {
   }
   skills: {
     list(): Promise<ApiResult<Skill[]>>
+    create(input: SkillCreateInput): Promise<ApiResult<Skill>>
     save(input: SkillSaveInput): Promise<ApiResult<Skill>>
     checkGem(id: string): Promise<ApiResult<GemCheckResult>>
   }
@@ -98,6 +104,7 @@ export interface FoodToolApi {
     rename(id: string, label: string): Promise<ApiResult<Account>>
     remove(id: string): Promise<ApiResult<{ label: string }>>
     openLogin(id: string): Promise<ApiResult<{ label: string; session: BrowserSessionInfo }>>
+    openPlain(id: string): Promise<ApiResult<{ label: string; profileDir: string }>>
     check(id: string): Promise<ApiResult<LoginCheckResult>>
     confirmLogin(id: string): Promise<ApiResult<Account>>
   }

@@ -132,11 +132,16 @@ async function main() {
     await page.getByText('Lấy cảnh từ video nguồn', { exact: false }).first().waitFor({ timeout: 12000 })
     await shot('12-du-an-moi')
 
-    const projects = fs.existsSync(path.join(dataRoot, 'DuAn')) ? fs.readdirSync(path.join(dataRoot, 'DuAn')) : []
-    if (!projects.some((name) => name.startsWith('du-an-kiem-tra'))) {
+    const now = new Date()
+    const dayKey = `${String(now.getDate()).padStart(2, '0')}-${String(now.getMonth() + 1).padStart(2, '0')}-${now.getFullYear()}`
+    const dayDir = path.join(dataRoot, 'output', 'video', dayKey)
+    const projects = fs.existsSync(dayDir)
+      ? fs.readdirSync(dayDir).filter((name) => fs.statSync(path.join(dayDir, name)).isDirectory())
+      : []
+    if (!projects.some((name) => name === 'Dự án kiểm tra')) {
       throw new Error(`Không thấy thư mục dự án mới. Hiện có: ${projects.join(', ') || '(trống)'}`)
     }
-    const files = fs.readdirSync(path.join(dataRoot, 'DuAn', projects[0]))
+    const files = fs.readdirSync(path.join(dayDir, 'Dự án kiểm tra'))
     for (const folder of ['01_nguon', '02_canh', '08_xuat']) {
       if (!files.includes(folder)) throw new Error(`Dự án thiếu thư mục ${folder}`)
     }

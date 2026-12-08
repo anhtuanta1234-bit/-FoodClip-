@@ -1,7 +1,7 @@
 import path from 'node:path'
 import fs from 'node:fs'
 import { Database } from './database'
-import { SCHEMA_SQL } from './schema'
+import { COLUMN_MIGRATIONS, SCHEMA_SQL, SCHEMA_VERSION } from './schema'
 import { DEFAULT_SKILLS } from '@shared/constants'
 
 let db: Database | null = null
@@ -16,10 +16,19 @@ export function openDatabase(dataRoot: string, resourcesDir: string): Database {
   fs.mkdirSync(path.dirname(dbFile), { recursive: true })
   db = new Database(dbFile)
   db.exec(SCHEMA_SQL)
-  db.exec('PRAGMA user_version = 1')
+  applyColumnMigrations(db)
+  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
   resetInterruptedJobs(db)
   seedSkills(db, resourcesDir)
   return db
+}
+
+function applyColumnMigrations(database: Database): void {
+  for (const migration of COLUMN_MIGRATIONS) {
+    const columns = database.all<{ name: string }>(`PRAGMA table_info(${migration.table})`)
+    if (columns.some((column) => column.name === migration.column)) continue
+    database.exec(migration.ddl)
+  }
 }
 
 export function closeDatabase(): void {

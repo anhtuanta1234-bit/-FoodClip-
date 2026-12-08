@@ -32,6 +32,8 @@ export interface ProjectSummary {
 }
 
 export interface Project extends ProjectSummary {
+  dayKey: string
+  relDir: string
   productName: string | null
   productInfo: string | null
   caption: string | null
@@ -43,6 +45,18 @@ export interface Project extends ProjectSummary {
   projectDir: string
   sourcePath: string | null
   sourceUrlMedia: string | null
+  gemState: GeminiState
+  gemMessage: string | null
+}
+
+export type GeminiState = 'chua' | 'dang_chay' | 'cho_xac_nhan' | 'xong' | 'loi'
+export type FlowStatus = 'chua' | 'dang_chay' | 'xong' | 'loi'
+
+export interface FlowImage {
+  path: string | null
+  url: string | null
+  percent: number | null
+  chosen: boolean
 }
 
 export interface Scene {
@@ -60,6 +74,41 @@ export interface Scene {
   promptImageEdited: boolean
   promptVideo: string | null
   promptVideoEdited: boolean
+  gemPrompt: string | null
+  gemImages: number[]
+  productImagePath: string | null
+  productImageUrl: string | null
+  flowStatus: FlowStatus
+  flowImages: FlowImage[]
+  flowNote: string | null
+}
+
+export interface GeminiRunResult {
+  project: Project
+  scenes: Scene[]
+  message: string
+}
+
+export interface GeminiProgress {
+  projectId: string
+  state: GeminiState
+  message: string
+  sceneIndex: number
+  total: number
+}
+
+export interface FlowRunResult {
+  scene: Scene
+  message: string
+}
+
+export interface FlowProgress {
+  projectId: string
+  sceneId: string
+  status: FlowStatus
+  message: string
+  images: FlowImage[]
+  percent: number | null
 }
 
 export interface ScenePatch {
@@ -300,6 +349,9 @@ export interface AppSettings {
   minFreeGb: number
   exportDir: string
   hardwareEncode: 'auto' | 'nvenc' | 'qsv' | 'cpu'
+  theme: 'dark' | 'light'
+  gemUrl: string
+  flowUrl: string
 }
 
 export interface AppError {
@@ -315,6 +367,9 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: AppError 
 export interface CreateProjectInput {
   name: string
   productName?: string
+  productInfo?: string
+  caption?: string
+  hashtags?: string
 }
 
 export interface UpdateProjectMetaInput {
@@ -327,6 +382,7 @@ export interface UpdateProjectMetaInput {
 }
 
 export interface ExcelRowProjectInput {
+  projectId?: string | null
   name: string
   sourceUrl: string | null
   caption: string | null
@@ -354,6 +410,11 @@ export type ExcelWriteOutcome = ExcelWriteSuccess | ExcelWriteFailure
 export interface ProjectOpenResult {
   project: Project
   scenes: Scene[]
+}
+
+export interface SkillCreateInput {
+  name: string
+  group?: string
 }
 
 export interface SkillSaveInput {

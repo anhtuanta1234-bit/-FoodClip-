@@ -1,8 +1,17 @@
+import { downloadSourceVideo, detectScenes, getVideoDuration, getVideoResolution, makeThumbnail, computeDHash } from './video'
+import { appendProjectRow } from './excel'
+import { mediaUrlFor } from '../protocol'
+import { updateProjectMeta, getProjectById } from './projects'
+import type { ImportSourceInput, ImportSourceResult } from '@shared/types'
+import { FoodToolError } from '@shared/errors'
+import { logger } from './logger'
+import { splitCaption, groupDuplicates } from '@shared/scene-utils'
 import fs from 'node:fs'
 import path from 'node:path'
 import { getDb } from '../db'
-import { getBootPaths } from '../paths'
-import type { Scene, ScenePatch, CreateScenesInput } from '@shared/types'
+import { getBootPaths, getDataRoot } from '../paths'
+import type { Scene, ScenePatch, CreateScenesInput, FlowImage, FlowStatus } from '@shared/types'
+import { projectDirFromRel } from '../storage'
 
 export interface SceneFrame {
   tStart: number
@@ -27,9 +36,47 @@ interface SceneRow {
   prompt_image_edited: number
   prompt_video: string | null
   prompt_video_edited: number
+  gem_prompt: string | null
+  gem_images: string | null
+  product_image_path: string | null
+  flow_status: string | null
+  flow_images: string | null
+  flow_note: string | null
+}
+
+function parseImageList(raw: string | null): number[] {
+  if (!raw) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.map((value) => Number(value)).filter((value) => Number.isFinite(value) && value > 0)
+  } catch {
+    return []
+  }
+}
+
+function parseFlowImages(raw: string | null): FlowImage[] {
+  if (!raw) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+      .map((item) => ({
+        path: typeof item.path === 'string' ? item.path : null,
+        url: typeof item.url === 'string' ? item.url : null,
+        percent: typeof item.percent === 'number' ? item.percent : null,
+        chosen: Boolean(item.chosen)
+      }))
+  } catch {
+    return []
+  }
 }
 
 function toScene(row: SceneRow): Scene {
+  const flowStatus = row.flow_status === 'dang_chay' || row.flow_status === 'xong' || row.flow_status === 'loi'
+    ? (row.flow_status as FlowStatus)
+    : 'chua'
   return {
     id: row.id,
     projectId: row.project_id,
@@ -44,14 +91,15 @@ function toScene(row: SceneRow): Scene {
     promptImage: row.prompt_image,
     promptImageEdited: row.prompt_image_edited === 1,
     promptVideo: row.prompt_video,
-    promptVideoEdited: row.prompt_video_edited === 1
+    promptVideoEdited: row.prompt_video_edited === 1,
+    gemPrompt: row.gem_prompt,
+    gemImages: parseImageList(row.gem_images),
+    productImagePath: row.product_image_path,
+    productImageUrl: null,
+    flowStatus,
+    flowImages: parseFlowImages(row.flow_images),
+    flowNote: row.flow_note
   }
-}
-
-function projectDir(slug: string): string {
-  const root = getBootPaths().dataRoot
-  if (!root) throw new Error('Chưa chọn thư mục dữ liệu')
-  return path.join(root, 'DuAn', slug)
 }
 
 export function listScenes(projectId: string): Scene[] {
@@ -93,7 +141,14 @@ export function createScenes(projectId: string, payload: CreateScenesInput): Sce
         promptImage: null,
         promptImageEdited: false,
         promptVideo: null,
-        promptVideoEdited: false
+        promptVideoEdited: false,
+        gemPrompt: null,
+        gemImages: [],
+        productImagePath: null,
+        productImageUrl: null,
+        flowStatus: 'chua',
+        flowImages: [],
+        flowNote: null
       })
     })
     db.run(
@@ -169,7 +224,8 @@ export function reindexScenes(projectId: string): void {
 }
 
 export function sceneFolder(slug: string): string {
-  const dir = projectDir(slug)
+  const row = getDb().get<{ rel_dir: string | null }>('SELECT rel_dir FROM projects WHERE slug = ?', slug)
+  const dir = row?.rel_dir ? projectDirFromRel(row.rel_dir) : path.join(getDataRoot(), 'DuAn', slug)
   fs.mkdirSync(dir, { recursive: true })
   return dir
 }
@@ -191,15 +247,6 @@ export function smartSortScenes(projectId: string): { scenes: Scene[]; mode: 'ti
   }
 }
 
-import { downloadSourceVideo, detectScenes, getVideoDuration, getVideoResolution, makeThumbnail, computeDHash } from './video'
-import { appendProjectRow } from './excel'
-import { mediaUrlFor } from '../protocol'
-import { updateProjectMeta, getProjectById } from './projects'
-import type { ImportSourceInput, ImportSourceResult } from '@shared/types'
-import { FoodToolError } from '@shared/errors'
-import { logger } from './logger'
-import { splitCaption, groupDuplicates } from '@shared/scene-utils'
-
 function ensureDir(dir: string): void {
   fs.mkdirSync(dir, { recursive: true })
 }
@@ -211,7 +258,7 @@ function safeCopyFile(source: string, target: string): void {
 
 export async function importSourceVideo(input: ImportSourceInput): Promise<ImportSourceResult> {
   const project = getProjectById(input.projectId)
-  const dir = projectDir(project.slug)
+  const dir = project.projectDir
   const sourceDir = path.join(dir, '01_nguon')
   const scenesDir = path.join(dir, '02_canh')
   const thumbsDir = path.join(dir, '.thumbs')
@@ -328,6 +375,7 @@ export async function importSourceVideo(input: ImportSourceInput): Promise<Impor
   let excelWarning = null
   try {
     const excel = await appendProjectRow({
+      projectId: project.id,
       name: updatedProject.name,
       sourceUrl: updatedProject.sourceUrl,
       caption: updatedProject.caption,
@@ -364,4 +412,53 @@ export async function importSourceVideo(input: ImportSourceInput): Promise<Impor
     warning,
     excelWarning
   }
+}
+
+/** Lưu kết quả Bước 2 (Gem) cho một cảnh. */
+export function saveSceneGem(sceneId: string, prompt: string | null, images: number[]): void {
+  getDb().run(
+    'UPDATE scenes SET gem_prompt = ?, gem_images = ? WHERE id = ?',
+    prompt,
+    JSON.stringify(images),
+    sceneId
+  )
+}
+
+export function setSceneProductImage(sceneId: string, filePath: string | null): Scene | null {
+  getDb().run('UPDATE scenes SET product_image_path = ? WHERE id = ?', filePath, sceneId)
+  const row = getDb().get<SceneRow>('SELECT * FROM scenes WHERE id = ?', sceneId)
+  return row ? { ...toScene(row), productImageUrl: mediaUrlFor(row.product_image_path) } : null
+}
+
+export function saveSceneFlow(
+  sceneId: string,
+  status: FlowStatus,
+  images: FlowImage[],
+  note: string | null
+): Scene | null {
+  getDb().run(
+    'UPDATE scenes SET flow_status = ?, flow_images = ?, flow_note = ? WHERE id = ?',
+    status,
+    JSON.stringify(images),
+    note,
+    sceneId
+  )
+  const row = getDb().get<SceneRow>('SELECT * FROM scenes WHERE id = ?', sceneId)
+  return row ? { ...toScene(row), productImageUrl: mediaUrlFor(row.product_image_path) } : null
+}
+
+/** Xoá kết quả Bước 3 của một cảnh để chạy lại. */
+export function resetSceneFlow(sceneId: string): Scene | null {
+  getDb().run(
+    "UPDATE scenes SET flow_status = 'chua', flow_images = NULL, flow_note = NULL WHERE id = ?",
+    sceneId
+  )
+  const row = getDb().get<SceneRow>('SELECT * FROM scenes WHERE id = ?', sceneId)
+  return row ? { ...toScene(row), productImageUrl: mediaUrlFor(row.product_image_path) } : null
+}
+
+export function projectScenes(projectId: string): Scene[] {
+  return getDb()
+    .all<SceneRow>('SELECT * FROM scenes WHERE project_id = ? ORDER BY idx ASC', projectId)
+    .map((row) => ({ ...toScene(row), productImageUrl: mediaUrlFor(row.product_image_path) }))
 }

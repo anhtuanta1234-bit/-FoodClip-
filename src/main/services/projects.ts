@@ -7,7 +7,9 @@ import { ensureProjectFolders, getDataRoot } from '../paths'
 import { writeJsonAtomic } from '../path-utils'
 import { mediaUrlFor } from '../protocol'
 import { assertInside, uniqueSlug, validateProjectName } from '@shared/paths-core'
+import { dayFolderName } from '@shared/excel-utils'
 import { getDb } from '../db'
+import { dayDirFor, pickProjectFolder, projectDirFromRel } from '../storage'
 import type { UpdateProjectMetaInput } from '@shared/types'
 
 interface ProjectRow {
@@ -28,6 +30,10 @@ interface ProjectRow {
   exported_at: number | null
   created_at: number
   updated_at: number
+  rel_dir: string | null
+  day_key: string | null
+  gem_state: string | null
+  gem_message: string | null
 }
 
 interface SceneRow {
@@ -44,6 +50,12 @@ interface SceneRow {
   prompt_image_edited: number
   prompt_video: string | null
   prompt_video_edited: number
+  gem_prompt: string | null
+  gem_images: string | null
+  product_image_path: string | null
+  flow_status: string | null
+  flow_images: string | null
+  flow_note: string | null
 }
 
 function parseStepStatus(raw: string): StepStatus[] {
@@ -58,12 +70,13 @@ function parseStepStatus(raw: string): StepStatus[] {
   return [0, 0, 0, 0, 0, 0, 0]
 }
 
-function projectDir(slug: string): string {
-  return path.join(getDataRoot(), 'DuAn', slug)
+function dirForRow(row: Pick<ProjectRow, 'rel_dir' | 'slug'>): string {
+  if (row.rel_dir) return projectDirFromRel(row.rel_dir)
+  return path.join(getDataRoot(), 'DuAn', row.slug)
 }
 
-function findCover(slug: string): string | null {
-  const dir = projectDir(slug)
+function findCover(slug: string, relDir: string | null): string | null {
+  const dir = relDir ? projectDirFromRel(relDir) : path.join(getDataRoot(), 'DuAn', slug)
   const candidates = [
     path.join(dir, '.thumbs', 'canh_01.webp'),
     path.join(dir, '02_canh', 'canh_01.png'),
@@ -77,7 +90,7 @@ function sceneCount(projectId: string): number {
 }
 
 function toSummary(row: ProjectRow): ProjectSummary {
-  const cover = findCover(row.slug)
+  const cover = findCover(row.slug, row.rel_dir)
   return {
     id: row.id,
     name: row.name,
@@ -87,7 +100,7 @@ function toSummary(row: ProjectRow): ProjectSummary {
     orderLocked: Boolean(row.order_locked),
     coverPath: cover,
     coverUrl: mediaUrlFor(cover),
-    folderPath: projectDir(row.slug),
+    folderPath: dirForRow(row),
     sceneCount: sceneCount(row.id),
     exportedAt: row.exported_at,
     createdAt: row.created_at,
@@ -95,18 +108,21 @@ function toSummary(row: ProjectRow): ProjectSummary {
   }
 }
 
-function findSourceFile(slug: string): string | null {
-  const dir = path.join(projectDir(slug), '01_nguon')
-  if (!fs.existsSync(dir)) return null
-  const files = fs.readdirSync(dir).filter((name) => name.toLowerCase().startsWith('source.'))
+function findSourceFile(dir: string): string | null {
+  const sourceDir = path.join(dir, '01_nguon')
+  if (!fs.existsSync(sourceDir)) return null
+  const files = fs.readdirSync(sourceDir).filter((name) => name.toLowerCase().startsWith('source.'))
   const file = files[0]
-  return file ? path.join(dir, file) : null
+  return file ? path.join(sourceDir, file) : null
 }
 
 function toProject(row: ProjectRow): Project {
-  const sourcePath = findSourceFile(row.slug)
+  const dir = dirForRow(row)
+  const sourcePath = findSourceFile(dir)
   return {
     ...toSummary(row),
+    dayKey: row.day_key ?? dayFolderName(new Date(row.created_at)),
+    relDir: row.rel_dir ?? '',
     productName: row.product_name,
     productInfo: row.product_info,
     caption: row.caption,
@@ -115,13 +131,42 @@ function toProject(row: ProjectRow): Project {
     templateId: row.template_id,
     excelFile: row.excel_file,
     excelRow: row.excel_row,
-    projectDir: projectDir(row.slug),
+    projectDir: dir,
     sourcePath,
-    sourceUrlMedia: mediaUrlFor(sourcePath)
+    sourceUrlMedia: mediaUrlFor(sourcePath),
+    gemState: (row.gem_state as Project['gemState']) ?? 'chua',
+    gemMessage: row.gem_message
   }
 }
 
 function toScene(row: SceneRow): Scene {
+  let gemImages: number[] = []
+  try {
+    const parsed: unknown = row.gem_images ? JSON.parse(row.gem_images) : []
+    if (Array.isArray(parsed)) gemImages = parsed.map((value) => Number(value)).filter((value) => Number.isFinite(value))
+  } catch {
+    gemImages = []
+  }
+  let flowImages: Scene['flowImages'] = []
+  try {
+    const parsed: unknown = row.flow_images ? JSON.parse(row.flow_images) : []
+    if (Array.isArray(parsed)) {
+      flowImages = parsed
+        .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+        .map((item) => ({
+          path: typeof item.path === 'string' ? item.path : null,
+          url: typeof item.url === 'string' ? item.url : null,
+          percent: typeof item.percent === 'number' ? item.percent : null,
+          chosen: Boolean(item.chosen)
+        }))
+    }
+  } catch {
+    flowImages = []
+  }
+  const flowStatus =
+    row.flow_status === 'dang_chay' || row.flow_status === 'xong' || row.flow_status === 'loi'
+      ? row.flow_status
+      : 'chua'
   return {
     id: row.id,
     projectId: row.project_id,
@@ -136,7 +181,14 @@ function toScene(row: SceneRow): Scene {
     promptImage: row.prompt_image,
     promptImageEdited: Boolean(row.prompt_image_edited),
     promptVideo: row.prompt_video,
-    promptVideoEdited: Boolean(row.prompt_video_edited)
+    promptVideoEdited: Boolean(row.prompt_video_edited),
+    gemPrompt: row.gem_prompt,
+    gemImages,
+    productImagePath: row.product_image_path,
+    productImageUrl: mediaUrlFor(row.product_image_path),
+    flowStatus,
+    flowImages,
+    flowNote: row.flow_note
   }
 }
 
@@ -170,9 +222,13 @@ export function createProject(input: CreateProjectInput): Project {
   }
   const id = randomUUID()
   const now = Date.now()
-  const dir = projectDir(slug)
+  const dayKey = dayFolderName(new Date(now))
+  const dayDir = dayDirFor(now)
+  fs.mkdirSync(dayDir, { recursive: true })
+  const dir = pickProjectFolder(dayDir, validation.value, id)
   fs.mkdirSync(dir, { recursive: true })
   ensureProjectFolders(dir)
+  const relDir = path.relative(getDataRoot(), dir)
   const row: ProjectRow = {
     id,
     name: validation.value,
@@ -181,27 +237,36 @@ export function createProject(input: CreateProjectInput): Project {
     step_status: '[1,0,0,0,0,0,0]',
     order_locked: 0,
     product_name: input.productName ?? null,
-    product_info: null,
-    caption: null,
-    hashtags: null,
+    product_info: input.productInfo ?? null,
+    caption: input.caption ?? null,
+    hashtags: input.hashtags ?? null,
     source_url: null,
     template_id: null,
     excel_file: null,
     excel_row: null,
     exported_at: null,
     created_at: now,
-    updated_at: now
+    updated_at: now,
+    rel_dir: relDir,
+    day_key: dayKey,
+    gem_state: 'chua',
+    gem_message: null
   }
   db.run(
-    `INSERT INTO projects (id, name, slug, step_current, step_status, order_locked, product_name, created_at, updated_at)
-     VALUES (?, ?, ?, 1, ?, 0, ?, ?, ?)`,
+    `INSERT INTO projects (id, name, slug, step_current, step_status, order_locked, product_name, product_info, caption, hashtags, created_at, updated_at, rel_dir, day_key, gem_state)
+     VALUES (?, ?, ?, 1, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, 'chua')`,
     row.id,
     row.name,
     row.slug,
     row.step_status,
     row.product_name,
+    row.product_info,
+    row.caption,
+    row.hashtags,
     row.created_at,
-    row.updated_at
+    row.updated_at,
+    row.rel_dir,
+    row.day_key
   )
   writeJsonAtomic(path.join(dir, 'project.json'), projectJson(row))
   return toProject(row)
@@ -212,6 +277,8 @@ function projectJson(row: ProjectRow): Record<string, unknown> {
     id: row.id,
     name: row.name,
     slug: row.slug,
+    dayKey: row.day_key,
+    relDir: row.rel_dir,
     stepCurrent: row.step_current,
     stepStatus: parseStepStatus(row.step_status),
     orderLocked: Boolean(row.order_locked),
@@ -245,9 +312,20 @@ export function renameProject(id: string, name: string): Project {
     id
   )
   if (duplicate) throw new FoodToolError('DUPLICATE_NAME')
-  db.run('UPDATE projects SET name = ?, updated_at = ? WHERE id = ?', validation.value, Date.now(), id)
-  const updated = { ...current, name: validation.value, updated_at: Date.now() }
-  writeJsonAtomic(path.join(projectDir(current.slug), 'project.json'), projectJson(updated))
+  const currentDir = dirForRow(current)
+  const targetDir = pickProjectFolder(path.dirname(currentDir), validation.value, id)
+  let relDir = current.rel_dir
+  if (path.resolve(targetDir) !== path.resolve(currentDir)) {
+    try {
+      fs.renameSync(currentDir, targetDir)
+      relDir = path.relative(getDataRoot(), targetDir)
+    } catch {
+      // Không đổi được tên thư mục (file đang mở) thì vẫn đổi tên dự án.
+    }
+  }
+  db.run('UPDATE projects SET name = ?, rel_dir = ?, updated_at = ? WHERE id = ?', validation.value, relDir, Date.now(), id)
+  const updated = { ...current, name: validation.value, rel_dir: relDir, updated_at: Date.now() }
+  writeJsonAtomic(path.join(dirForRow(updated), 'project.json'), projectJson(updated))
   return toProject(updated)
 }
 
@@ -264,7 +342,7 @@ export function setProjectStep(id: string, step: number, status?: StepStatus): P
     updated_at: Date.now()
   }
   db.run('UPDATE projects SET step_current = ?, step_status = ?, updated_at = ? WHERE id = ?', step, updated.step_status, updated.updated_at, id)
-  writeJsonAtomic(path.join(projectDir(row.slug), 'project.json'), projectJson(updated))
+  writeJsonAtomic(path.join(dirForRow(updated), 'project.json'), projectJson(updated))
   return toProject(updated)
 }
 
@@ -276,8 +354,11 @@ export function duplicateProject(id: string): Project {
   const slug = uniqueSlug(newName, existing.map((row) => row.slug))
   const newId = randomUUID()
   const now = Date.now()
-  const srcDir = projectDir(source.slug)
-  const destDir = projectDir(slug)
+  const srcDir = source.projectDir
+  const dayKey = dayFolderName(new Date(now))
+  const dayDir = dayDirFor(now)
+  fs.mkdirSync(dayDir, { recursive: true })
+  const destDir = pickProjectFolder(dayDir, newName, newId)
   fs.cpSync(srcDir, destDir, { recursive: true })
   const newRow: ProjectRow = {
     id: newId,
@@ -296,11 +377,15 @@ export function duplicateProject(id: string): Project {
     excel_row: null,
     exported_at: null,
     created_at: now,
-    updated_at: now
+    updated_at: now,
+    rel_dir: path.relative(getDataRoot(), destDir),
+    day_key: dayKey,
+    gem_state: 'chua',
+    gem_message: null
   }
   db.run(
-    `INSERT INTO projects (id, name, slug, step_current, step_status, order_locked, product_name, product_info, caption, hashtags, source_url, template_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO projects (id, name, slug, step_current, step_status, order_locked, product_name, product_info, caption, hashtags, source_url, template_id, created_at, updated_at, rel_dir, day_key, gem_state)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'chua')`,
     newRow.id,
     newRow.name,
     newRow.slug,
@@ -314,7 +399,9 @@ export function duplicateProject(id: string): Project {
     newRow.source_url,
     newRow.template_id,
     newRow.created_at,
-    newRow.updated_at
+    newRow.updated_at,
+    newRow.rel_dir,
+    newRow.day_key
   )
   writeJsonAtomic(path.join(destDir, 'project.json'), projectJson(newRow))
   return toProject(newRow)
@@ -323,7 +410,7 @@ export function duplicateProject(id: string): Project {
 export function removeProject(id: string): { name: string } {
   const row = getDb().get<ProjectRow>('SELECT * FROM projects WHERE id = ?', id)
   if (!row) throw new FoodToolError('UNKNOWN', { messageVi: 'Không tìm thấy dự án này' })
-  const dir = assertInside(getDataRoot(), projectDir(row.slug), 'Thư mục dự án')
+  const dir = assertInside(getDataRoot(), dirForRow(row), 'Thư mục dự án')
   getDb().run('DELETE FROM projects WHERE id = ?', id)
   try {
     fs.rmSync(dir, { recursive: true, force: true })
@@ -336,41 +423,41 @@ export function removeProject(id: string): { name: string } {
 export function getProjectFolder(id: string): string {
   const row = getDb().get<ProjectRow>('SELECT * FROM projects WHERE id = ?', id)
   if (!row) throw new FoodToolError('UNKNOWN', { messageVi: 'Không tìm thấy dự án này' })
-  return assertInside(getDataRoot(), projectDir(row.slug), 'Thư mục dự án')
+  return assertInside(getDataRoot(), dirForRow(row), 'Thư mục dự án')
 }
 
 export function updateProjectMeta(id: string, input: UpdateProjectMetaInput): Project {
   const db = getDb()
   const row = db.get<ProjectRow>('SELECT * FROM projects WHERE id = ?', id)
   if (!row) throw new FoodToolError('UNKNOWN', { messageVi: 'Không tìm thấy dự án này' })
+  const updated: ProjectRow = { ...row, updated_at: Date.now() }
+  if ('caption' in input) updated.caption = input.caption ?? null
+  if ('hashtags' in input) updated.hashtags = input.hashtags ?? null
+  if ('productName' in input) updated.product_name = input.productName ?? null
+  if ('productInfo' in input) updated.product_info = input.productInfo ?? null
+  if ('sourceUrl' in input) updated.source_url = input.sourceUrl ?? null
   db.run(
-    `UPDATE projects SET
-      caption = ?,
-      hashtags = ?,
-      product_name = ?,
-      product_info = ?,
-      source_url = ?,
-      updated_at = ?
-     WHERE id = ?`,
-    input.caption ?? null,
-    input.hashtags ?? null,
-    input.productName ?? null,
-    input.productInfo ?? null,
-    input.sourceUrl ?? null,
+    `UPDATE projects SET caption = ?, hashtags = ?, product_name = ?, product_info = ?, source_url = ?, updated_at = ? WHERE id = ?`,
+    updated.caption,
+    updated.hashtags,
+    updated.product_name,
+    updated.product_info,
+    updated.source_url,
+    updated.updated_at,
+    id
+  )
+  writeJsonAtomic(path.join(dirForRow(updated), 'project.json'), projectJson(updated))
+  return toProject(updated)
+}
+
+export function setGemState(id: string, state: Project['gemState'], message: string | null): void {
+  getDb().run(
+    'UPDATE projects SET gem_state = ?, gem_message = ?, updated_at = ? WHERE id = ?',
+    state,
+    message,
     Date.now(),
     id
   )
-  const updated: ProjectRow = {
-    ...row,
-    caption: input.caption ?? null,
-    hashtags: input.hashtags ?? null,
-    product_name: input.productName ?? null,
-    product_info: input.productInfo ?? null,
-    source_url: input.sourceUrl ?? null,
-    updated_at: Date.now()
-  }
-  writeJsonAtomic(path.join(projectDir(row.slug), 'project.json'), projectJson(updated))
-  return toProject(updated)
 }
 
 export function setOrderLocked(id: string, locked: boolean): Project {
@@ -379,7 +466,7 @@ export function setOrderLocked(id: string, locked: boolean): Project {
   if (!row) throw new FoodToolError('UNKNOWN', { messageVi: 'Không tìm thấy dự án này' })
   const updated: ProjectRow = { ...row, order_locked: locked ? 1 : 0, updated_at: Date.now() }
   db.run('UPDATE projects SET order_locked = ?, updated_at = ? WHERE id = ?', updated.order_locked, updated.updated_at, id)
-  writeJsonAtomic(path.join(projectDir(row.slug), 'project.json'), projectJson(updated))
+  writeJsonAtomic(path.join(dirForRow(row), 'project.json'), projectJson(updated))
   return toProject(updated)
 }
 
@@ -399,6 +486,6 @@ export function markLaterStepsReview(id: string, fromStep: number): Project {
     updated_at: Date.now()
   }
   db.run('UPDATE projects SET step_status = ?, updated_at = ? WHERE id = ?', updated.step_status, updated.updated_at, id)
-  writeJsonAtomic(path.join(projectDir(row.slug), 'project.json'), projectJson(updated))
+  writeJsonAtomic(path.join(dirForRow(updated), 'project.json'), projectJson(updated))
   return toProject(updated)
 }

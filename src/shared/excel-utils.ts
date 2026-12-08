@@ -43,9 +43,16 @@ export function vietnamDateKey(date: Date = new Date()): string {
   return `${year}-${month}-${day}`
 }
 
+/** Tên thư mục theo ngày máy tính: 08-12-2026 */
+export function dayFolderName(date: Date = new Date()): string {
+  const day = String(date.getDate()).padStart(2, '0')
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const year = String(date.getFullYear())
+  return `${day}-${month}-${year}`
+}
+
 export function dailyExcelFileName(date: Date = new Date()): string {
-  const key = vietnamDateKey(date).replace(/-/g, '')
-  return `Excel\\${key}.xlsx`
+  return `Excel ${dayFolderName(date)}.xlsx`
 }
 
 function statusKey(value: string): string {

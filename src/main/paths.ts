@@ -5,11 +5,17 @@ import {
   APP_ID,
   DATA_FOLDERS,
   DEFAULT_DATA_ROOT,
+  LEGACY_DATA_FOLDERS,
+  LEGACY_DATA_ROOT,
+  LEGACY_POINTER_DIR_NAME,
   PACKAGE_NAME,
+  POINTER_FILE_NAME,
   PROJECT_FOLDERS
 } from '@shared/constants'
 import {
+  isWritableDir,
   pointerFileFor,
+  readPointerFile,
   resolveDataRoot,
   writePointerFile
 } from './path-utils'
@@ -29,6 +35,44 @@ export function ensureFolderSafe(dir: string): string {
   return dir
 }
 
+const NON_CRITICAL_MERGE_FOLDERS = new Set(['App', 'NhatKy', 'TamThoi'])
+
+/**
+ * Gộp dữ liệu của bố cục cũ (E:\FoodTool) sang nơi lưu mới (E:\FoodClip).
+ * Chỉ di chuyển các thư mục dữ liệu, không đụng tới mã nguồn. Nếu một thư mục
+ * quan trọng đang bị khoá thì trả lại nguyên trạng và tiếp tục dùng chỗ cũ.
+ */
+export function mergeLegacyDataRoot(legacyRoot: string, targetRoot: string): boolean {
+  const legacy = path.resolve(legacyRoot)
+  const target = path.resolve(targetRoot)
+  if (legacy.toLowerCase() === target.toLowerCase()) return true
+  if (!fs.existsSync(legacy)) return true
+  if (!isWritableDir(target)) return false
+
+  const folders = [...DATA_FOLDERS, ...LEGACY_DATA_FOLDERS]
+  const moved: Array<{ from: string; to: string }> = []
+  for (const folder of folders) {
+    const from = path.join(legacy, folder)
+    const to = path.join(target, folder)
+    if (!fs.existsSync(from) || fs.existsSync(to)) continue
+    try {
+      fs.renameSync(from, to)
+      moved.push({ from, to })
+    } catch {
+      if (NON_CRITICAL_MERGE_FOLDERS.has(folder)) continue
+      for (const item of moved.reverse()) {
+        try {
+          fs.renameSync(item.to, item.from)
+        } catch {
+          // Không hoàn tác được thì để nguyên; lần mở sau sẽ gộp tiếp.
+        }
+      }
+      return false
+    }
+  }
+  return true
+}
+
 /**
  * Must run before app.whenReady(). Redirects Electron's writable paths to the
  * data root so that heavy data never lands on drive C.
@@ -36,16 +80,34 @@ export function ensureFolderSafe(dir: string): string {
 export function bootstrapPaths(): BootPaths {
   const appDataDir = app.getPath('appData')
   const pointerFile = pointerFileFor(appDataDir)
-  const resolved = resolveDataRoot({
+  const legacyPointerFile = path.join(appDataDir, LEGACY_POINTER_DIR_NAME, POINTER_FILE_NAME)
+
+  let resolved = resolveDataRoot({
     appDataDir,
     envRoot: process.env.FOODTOOL_DATA_ROOT ?? null,
     preferredRoot: DEFAULT_DATA_ROOT
   })
 
+  if (!resolved.root) {
+    const legacyRoot = readPointerFile(legacyPointerFile)
+    if (legacyRoot && isWritableDir(legacyRoot)) {
+      resolved = { root: path.resolve(legacyRoot), source: 'pointer', needsSetup: false }
+    }
+  }
+
+  // Chỉ gộp dữ liệu cũ khi đang trỏ đúng vào ổ cũ E:\FoodTool.
+  const isLegacyRoot =
+    resolved.root !== null &&
+    path.resolve(resolved.root).toLowerCase() === path.resolve(LEGACY_DATA_ROOT).toLowerCase()
+  if (isLegacyRoot && resolved.root && mergeLegacyDataRoot(resolved.root, DEFAULT_DATA_ROOT)) {
+    resolved = { root: path.resolve(DEFAULT_DATA_ROOT), source: 'default', needsSetup: false }
+  }
+
   const dataRoot = resolved.root
   if (dataRoot) {
     ensureFolderSafe(dataRoot)
     for (const folder of DATA_FOLDERS) ensureFolderSafe(path.join(dataRoot, folder))
+    ensureFolderSafe(path.join(dataRoot, 'output', 'video'))
     writePointerFile(pointerFile, dataRoot)
     app.setPath('userData', path.join(dataRoot, 'DuLieuApp'))
     app.setPath('sessionData', path.join(dataRoot, 'DuLieuApp', 'session'))
@@ -103,10 +165,6 @@ export function saveChosenRoot(root: string): void {
 export function relaunchApp(): void {
   app.relaunch()
   app.exit(0)
-}
-
-export function projectDirFor(slug: string): string {
-  return path.join(getDataRoot(), 'DuAn', slug)
 }
 
 export function logsDir(): string {

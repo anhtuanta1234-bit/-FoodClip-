@@ -3,6 +3,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright-core'
+import ExcelJS from 'exceljs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
@@ -82,15 +83,48 @@ async function main() {
     if (!imported.project.caption || !imported.project.caption.includes('Bánh tráng ngon')) throw new Error('Caption chưa lưu')
     if (!imported.project.hashtags || !imported.project.hashtags.includes('#doanvat')) throw new Error('Hashtag chưa lưu')
 
-    const excelDir = path.join(dataRoot, 'Excel')
-    const excelFiles = fs.existsSync(excelDir) ? fs.readdirSync(excelDir).filter((n) => n.endsWith('.xlsx')) : []
+    const now = new Date()
+    const dayKey = `${String(now.getDate()).padStart(2, '0')}-${String(now.getMonth() + 1).padStart(2, '0')}-${now.getFullYear()}`
+    const dayDir = path.join(dataRoot, 'output', 'video', dayKey)
+    const excelFiles = fs.existsSync(dayDir) ? fs.readdirSync(dayDir).filter((n) => n.endsWith('.xlsx')) : []
     console.log(`Excel: ${excelFiles.join(', ') || '(không có)'}`)
     if (!excelFiles.length) throw new Error('Chưa tạo file Excel theo ngày')
 
-    const scenesOnDisk = fs.existsSync(path.join(dataRoot, 'DuAn')) 
-      ? fs.readdirSync(path.join(dataRoot, 'DuAn'))
+    const scenesOnDisk = fs.existsSync(dayDir)
+      ? fs.readdirSync(dayDir).filter((name) => fs.statSync(path.join(dayDir, name)).isDirectory())
       : []
     console.log(`Dự án: ${scenesOnDisk.join(', ')}`)
+    if (!scenesOnDisk.some((name) => name === 'Bánh tráng test GĐ2')) {
+      throw new Error(`Không thấy thư mục dự án trong ngày. Hiện có: ${scenesOnDisk.join(', ') || '(trống)'}`)
+    }
+    const projectDir = path.join(dayDir, 'Bánh tráng test GĐ2')
+    for (const folder of ['01_nguon', '02_canh']) {
+      if (!fs.existsSync(path.join(projectDir, folder))) throw new Error(`Dự án thiếu thư mục ${folder}`)
+    }
+
+    // Sửa thông tin dự án rồi kiểm tra Excel được cập nhật theo.
+    const updated = await page.evaluate(async ({ projectId }) => {
+      const r = await window.foodTool.projects.update(projectId, {
+        caption: 'Caption đã sửa',
+        hashtags: '#dakiemtra',
+        productName: 'Bánh tráng mới',
+        productInfo: 'Thông tin đã sửa'
+      })
+      if (!r.ok) throw new Error(r.error.messageVi)
+      const e = await window.foodTool.excel.updateStatus(projectId)
+      if (!e.ok) throw new Error(e.error.messageVi)
+      return r.data
+    }, { projectId: project.id })
+    if (updated.productName !== 'Bánh tráng mới') throw new Error('Chưa lưu được tên sản phẩm mới')
+
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.readFile(path.join(dayDir, excelFiles[0]))
+    const sheet = workbook.getWorksheet('Du an')
+    const row = sheet.getRow(updated.excelRow ?? 2)
+    if (row.getCell(5).value !== 'Caption đã sửa') throw new Error('Excel chưa cập nhật caption')
+    if (row.getCell(6).value !== '#dakiemtra') throw new Error('Excel chưa cập nhật hashtag')
+    if (row.getCell(7).value !== 'Thông tin đã sửa') throw new Error('Excel chưa cập nhật thông tin sản phẩm')
+    console.log('Excel cập nhật theo thông tin dự án: OK')
 
     if (errors.length) {
       console.log('Console errors:')

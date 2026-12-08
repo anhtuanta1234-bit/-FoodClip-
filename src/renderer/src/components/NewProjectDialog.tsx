@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
-import { FolderPlus, Sparkles } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { FolderPlus, Hash, Sparkles } from 'lucide-react'
 import { Dialog } from '@/components/ui/Dialog'
-import { Button, FieldLabel, Input } from '@/components/ui/primitives'
+import { Button, FieldLabel, Input, Textarea } from '@/components/ui/primitives'
 import { useCreateProject } from '@/hooks/useData'
 import { errorText } from '@/lib/bridge'
 import { toast, useUi } from '@/stores/ui'
 import { normalizeProjectName, validateProjectName } from '@shared/name-utils'
+import { splitCaption } from '@shared/scene-utils'
 
 const NAME_HINTS: Record<string, string> = {
   length: 'Tên cần từ 3 đến 60 ký tự',
@@ -22,6 +23,8 @@ export function NewProjectDialog({
 }): JSX.Element {
   const [name, setName] = useState('')
   const [product, setProduct] = useState('')
+  const [productInfo, setProductInfo] = useState('')
+  const [captionRaw, setCaptionRaw] = useState('')
   const [error, setError] = useState<string | null>(null)
   const createProject = useCreateProject()
   const navigate = useUi((state) => state.navigate)
@@ -30,9 +33,13 @@ export function NewProjectDialog({
     if (!open) {
       setName('')
       setProduct('')
+      setProductInfo('')
+      setCaptionRaw('')
       setError(null)
     }
   }, [open])
+
+  const split = useMemo(() => splitCaption(captionRaw), [captionRaw])
 
   const submit = async (): Promise<void> => {
     const validation = validateProjectName(name)
@@ -44,7 +51,10 @@ export function NewProjectDialog({
     try {
       const project = await createProject.mutateAsync({
         name: validation.value,
-        productName: product.trim() || undefined
+        productName: product.trim() || undefined,
+        productInfo: productInfo.trim() || undefined,
+        caption: split.caption || undefined,
+        hashtags: split.tags.length > 0 ? split.tags.map((tag) => `#${tag}`).join(' ') : undefined
       })
       toast({ kind: 'success', message: `Đã tạo dự án “${project.name}”`, detail: 'Bắt đầu từ bước 1: Lấy cảnh.' })
       onOpenChange(false)
@@ -59,7 +69,7 @@ export function NewProjectDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Tạo dự án mới"
-      description="Mỗi dự án là một video sản phẩm, có thư mục riêng trong ổ dữ liệu."
+      description="Mỗi dự án là một video sản phẩm, có thư mục riêng trong ổ dữ liệu. Bạn có thể bổ sung sau ở bước 1."
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
@@ -89,6 +99,9 @@ export function NewProjectDialog({
               if (event.key === 'Enter') void submit()
             }}
           />
+          <p className="mt-1.5 text-[11px] leading-relaxed text-faint">
+            Tên này cũng là tên thư mục dự án, không được trùng với dự án khác.
+          </p>
           {error && <p className="mt-1.5 text-[11.5px] text-danger">{error}</p>}
         </div>
 
@@ -98,14 +111,49 @@ export function NewProjectDialog({
             value={product}
             placeholder="Ví dụ: Bánh tráng trộn vị bò"
             onChange={(event) => setProduct(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') void submit()
-            }}
           />
           <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-faint">
             <Sparkles className="h-3 w-3" />
-            Tên sản phẩm sẽ được dùng khi viết prompt ảnh và lời bán hàng.
+            Dùng khi viết prompt ảnh và lời bán hàng.
           </p>
+        </div>
+
+        <div>
+          <FieldLabel hint="không bắt buộc">Thông tin sản phẩm</FieldLabel>
+          <Textarea
+            value={productInfo}
+            className="min-h-[72px]"
+            placeholder="Ví dụ: Gói 200g, vị bò cay nhẹ, hạn dùng 6 tháng, giá 35.000đ"
+            onChange={(event) => setProductInfo(event.target.value)}
+          />
+          <p className="mt-1.5 text-[11px] leading-relaxed text-faint">
+            Mô tả càng rõ thì ảnh và lời bán hàng càng đúng sản phẩm.
+          </p>
+        </div>
+
+        <div>
+          <FieldLabel hint="dán cả caption và hashtag">Caption &amp; hashtag</FieldLabel>
+          <Textarea
+            value={captionRaw}
+            className="min-h-[96px]"
+            placeholder={'Dán nguyên đoạn caption kèm hashtag vào đây…\nVí dụ: Bánh tráng trộn siêu ngon #anvat #foodtok'}
+            onChange={(event) => setCaptionRaw(event.target.value)}
+          />
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-faint">
+            <Hash className="h-3 w-3" />
+            {split.caption ? (
+              <span>
+                Caption: <span className="text-muted">{split.caption.slice(0, 60)}{split.caption.length > 60 ? '…' : ''}</span>
+              </span>
+            ) : (
+              <span>Tự tách riêng caption và hashtag khi bạn dán vào.</span>
+            )}
+            {split.tags.length > 0 && (
+              <span className="rounded-full border border-border bg-white/[0.04] px-2 py-0.5 text-muted">
+                {split.tags.length} hashtag
+              </span>
+            )}
+          </div>
         </div>
       </div>
     </Dialog>

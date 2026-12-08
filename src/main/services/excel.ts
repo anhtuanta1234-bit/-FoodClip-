@@ -3,7 +3,8 @@ import path from 'node:path'
 import ExcelJS from 'exceljs'
 import { getBootPaths } from '../paths'
 import { getProjectById } from './projects'
-import { EXCEL_COLUMNS, EXCEL_STATUSES, dailyExcelFileName, type ExcelRowInput } from '@shared/excel-utils'
+import { getDb } from '../db'
+import { EXCEL_COLUMNS, EXCEL_STATUSES, dayFolderName, type ExcelRowInput } from '@shared/excel-utils'
 import type { ExcelRowProjectInput, ExcelWriteOutcome } from '@shared/types'
 import { addAttention } from './attention'
 import { logger } from './logger'
@@ -27,11 +28,15 @@ function isLockError(error: unknown): boolean {
   return code === 'EBUSY' || code === 'EPERM' || code === 'EACCES'
 }
 
-function excelFilePath(): string {
+function excelFilePath(projectId?: string | null): string {
   const root = getBootPaths().dataRoot
   if (!root) throw new Error('Ch\u01b0a ch\u1ecdn th\u01b0 m\u1ee5c d\u1eef li\u1ec7u')
-  const name = dailyExcelFileName().replace(/^Excel[\\/]/, '')
-  return path.join(root, 'Excel', name)
+  let dayKey = dayFolderName()
+  if (projectId) {
+    const row = getDb().get<{ created_at: number }>('SELECT created_at FROM projects WHERE id = ?', projectId)
+    if (row) dayKey = dayFolderName(new Date(row.created_at))
+  }
+  return path.join(root, 'output', 'video', dayKey, `Excel ${dayKey}.xlsx`)
 }
 
 function ensureDir(filePath: string): void {
@@ -122,7 +127,7 @@ function enqueue(item: Omit<QueuedWrite, 'attempts' | 'nextAt' | 'createdAt'>): 
 }
 
 async function appendProjectRowNow(project: ExcelRowProjectInput): Promise<ExcelWriteOutcome> {
-  const filePath = excelFilePath()
+  const filePath = excelFilePath(project.projectId)
   ensureDir(filePath)
   const rowInput: ExcelRowInput = {
     stt: 0,
@@ -191,6 +196,11 @@ async function updateExcelRowStatusNow(projectId: string): Promise<ExcelWriteOut
   }
   const statusIndex = EXCEL_COLUMNS.indexOf('Tr\u1ea1ng th\u00e1i') + 1
   const status = project.stepStatus[0] === 2 ? EXCEL_STATUSES[2] : EXCEL_STATUSES[0]
+  target.getCell(3).value = project.name
+  target.getCell(4).value = project.sourceUrl ?? ''
+  target.getCell(5).value = project.caption ?? ''
+  target.getCell(6).value = project.hashtags ?? ''
+  target.getCell(7).value = project.productInfo ?? project.productName ?? ''
   target.getCell(statusIndex > 0 ? statusIndex : 9).value = status
   target.commit()
   const tmpPath = `${filePath}.tmp`

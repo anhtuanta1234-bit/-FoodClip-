@@ -3,14 +3,52 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --c-app: 14 16 20;
+    --c-card: 22 26 33;
+    --c-raised: 28 33 42;
+    --c-input: 18 21 27;
+    --c-border: 36 42 51;
+    --c-border-strong: 50 58 70;
+    --c-text: 242 244 247;
+    --c-muted: 152 162 179;
+    --c-faint: 102 112 133;
+    --c-accent: 255 122 26;
+    --c-accent-2: 255 61 110;
+    --c-success: 34 197 94;
+    --c-warning: 245 158 11;
+    --c-danger: 239 68 68;
+    --c-info: 56 189 248;
+    --scroll-thumb: #2a323d;
+    --scroll-thumb-hover: #3a4554;
+    color-scheme: dark;
+  }
+
+  html.light {
+    --c-app: 244 246 249;
+    --c-card: 255 255 255;
+    --c-raised: 255 255 255;
+    --c-input: 255 255 255;
+    --c-border: 223 228 235;
+    --c-border-strong: 199 207 218;
+    --c-text: 24 29 38;
+    --c-muted: 86 97 112;
+    --c-faint: 124 135 150;
+    --c-accent: 230 84 8;
+    --c-accent-2: 220 28 70;
+    --c-success: 21 152 70;
+    --c-warning: 202 110 4;
+    --c-danger: 208 34 34;
+    --c-info: 3 124 188;
+    --scroll-thumb: #c4ccd8;
+    --scroll-thumb-hover: #aab5c4;
+    color-scheme: light;
+  }
+
   html,
   body,
   #root {
     height: 100%;
-  }
-
-  html {
-    color-scheme: dark;
   }
 
   body {
@@ -33,7 +71,7 @@
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: #323a46 transparent;
+    scrollbar-color: var(--scroll-thumb) transparent;
   }
 
   ::-webkit-scrollbar {
@@ -44,13 +82,13 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: #2a323d;
+    background: var(--scroll-thumb);
     border-radius: 999px;
     border: 3px solid transparent;
     background-clip: padding-box;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #3a4554;
+    background: var(--scroll-thumb-hover);
     background-clip: padding-box;
   }
 
@@ -68,7 +106,7 @@
   }
 
   ::placeholder {
-    color: #667085;
+    color: rgb(var(--c-faint));
   }
 
   h1,

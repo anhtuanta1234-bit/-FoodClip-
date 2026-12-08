@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { buildExcelRow, dailyExcelFileName, emptyStatus, statusAfterFetchScenes, statusAfterExport, toSheetModel, vietnamDateKey, isValidStatus } from '@shared/excel-utils'
+import { buildExcelRow, dailyExcelFileName, dayFolderName, emptyStatus, statusAfterFetchScenes, statusAfterExport, toSheetModel, vietnamDateKey, isValidStatus } from '@shared/excel-utils'
 
 describe('excel daily row', () => {
   it('tao duong dan file theo ngay Viet Nam', () => {
-    expect(dailyExcelFileName(new Date(2026, 10, 7))).toBe('Excel\\20261107.xlsx')
+    expect(dailyExcelFileName(new Date(2026, 10, 7))).toBe('Excel 07-11-2026.xlsx')
+    expect(dayFolderName(new Date(2026, 10, 7))).toBe('07-11-2026')
     expect(vietnamDateKey(new Date(2026, 10, 7))).toBe('2026-11-07')
   })
 

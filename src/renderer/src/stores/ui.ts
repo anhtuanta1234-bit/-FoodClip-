@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { api } from '@/lib/bridge'
 
 export type Route =
   | { name: 'onboarding' }
@@ -42,6 +43,25 @@ export interface ContextMenuState {
 
 const ROUTE_KEY = 'foodtool.route.v1'
 const COLLAPSE_KEY = 'foodtool.sidebar.collapsed.v1'
+const THEME_KEY = 'foodclip.theme.v1'
+
+export type ThemeMode = 'dark' | 'light'
+
+function loadTheme(): ThemeMode {
+  try {
+    return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'
+  } catch {
+    return 'dark'
+  }
+}
+
+/** Gắn class sáng/tối lên thẻ html; toàn bộ màu đọc từ biến CSS. */
+export function applyTheme(theme: ThemeMode): void {
+  const root = document.documentElement
+  root.classList.toggle('light', theme === 'light')
+  root.classList.toggle('dark', theme === 'dark')
+  root.dataset.theme = theme
+}
 
 function isRoute(value: unknown): value is Route {
   if (!value || typeof value !== 'object') return false
@@ -85,6 +105,7 @@ let toastId = 1
 interface UiState {
   route: Route
   collapsed: boolean
+  theme: ThemeMode
   shortcutsOpen: boolean
   contextMenu: ContextMenuState | null
   toasts: ToastItem[]
@@ -92,6 +113,8 @@ interface UiState {
   openProjectStep: (projectId: string, step: number) => void
   toggleCollapsed: () => void
   setCollapsed: (value: boolean) => void
+  setTheme: (theme: ThemeMode) => void
+  toggleTheme: () => void
   setShortcutsOpen: (value: boolean) => void
   openContextMenu: (menu: ContextMenuState) => void
   closeContextMenu: () => void
@@ -99,9 +122,13 @@ interface UiState {
   removeToast: (id: number) => void
 }
 
+const initialTheme = loadTheme()
+applyTheme(initialTheme)
+
 export const useUi = create<UiState>((set, get) => ({
   route: loadRoute(),
   collapsed: loadCollapsed(),
+  theme: initialTheme,
   shortcutsOpen: false,
   contextMenu: null,
   toasts: [],
@@ -131,13 +158,27 @@ export const useUi = create<UiState>((set, get) => ({
     }
     set({ collapsed: value })
   },
+  setTheme: (theme) => {
+    applyTheme(theme)
+    try {
+      localStorage.setItem(THEME_KEY, theme)
+    } catch {
+      // ignore
+    }
+    set({ theme })
+    // Ghi vào cài đặt để lần mở sau dùng cùng lựa chọn.
+    void api.settings.set({ theme }).catch(() => undefined)
+  },
+  toggleTheme: () => {
+    get().setTheme(get().theme === 'light' ? 'dark' : 'light')
+  },
   setShortcutsOpen: (value) => set({ shortcutsOpen: value }),
   openContextMenu: (menu) => set({ contextMenu: menu }),
   closeContextMenu: () => set({ contextMenu: null }),
   addToast: (input) => {
     const id = toastId++
     const kind = input.kind ?? 'info'
-    const duration = input.duration ?? (kind === 'error' ? 9000 : kind === 'warning' ? 7000 : 5000)
+    const duration = input.duration ?? 8000
     const item: ToastItem = {
       id,
       kind,

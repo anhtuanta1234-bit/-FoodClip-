@@ -172,6 +172,16 @@ export function useSaveSettings() {
   })
 }
 
+export function useCreateSkill() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: { name: string; group?: string }) => unwrap(await api.skills.create(input)),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: qk.skills })
+    }
+  })
+}
+
 export function useSaveSkill() {
   const client = useQueryClient()
   return useMutation({

@@ -5,21 +5,21 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        app: '#0E1014',
-        card: '#161A21',
-        raised: '#1C212A',
-        input: '#12151B',
-        border: '#242A33',
-        'border-strong': '#323A46',
-        text: '#F2F4F7',
-        muted: '#98A2B3',
-        faint: '#667085',
-        accent: '#FF7A1A',
-        'accent-2': '#FF3D6E',
-        success: '#22C55E',
-        warning: '#F59E0B',
-        danger: '#EF4444',
-        info: '#38BDF8'
+        app: 'rgb(var(--c-app) / <alpha-value>)',
+        card: 'rgb(var(--c-card) / <alpha-value>)',
+        raised: 'rgb(var(--c-raised) / <alpha-value>)',
+        input: 'rgb(var(--c-input) / <alpha-value>)',
+        border: 'rgb(var(--c-border) / <alpha-value>)',
+        'border-strong': 'rgb(var(--c-border-strong) / <alpha-value>)',
+        text: 'rgb(var(--c-text) / <alpha-value>)',
+        muted: 'rgb(var(--c-muted) / <alpha-value>)',
+        faint: 'rgb(var(--c-faint) / <alpha-value>)',
+        accent: 'rgb(var(--c-accent) / <alpha-value>)',
+        'accent-2': 'rgb(var(--c-accent-2) / <alpha-value>)',
+        success: 'rgb(var(--c-success) / <alpha-value>)',
+        warning: 'rgb(var(--c-warning) / <alpha-value>)',
+        danger: 'rgb(var(--c-danger) / <alpha-value>)',
+        info: 'rgb(var(--c-info) / <alpha-value>)'
       },
       fontFamily: {
         sans: ['"Be Vietnam Pro"', 'Segoe UI', 'system-ui', 'sans-serif']
