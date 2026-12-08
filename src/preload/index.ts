@@ -8,6 +8,8 @@ import type {
   AttentionItem,
   BrowserSessionInfo,
   CreateProjectInput,
+  ExcelWriteOutcome,
+  ImportSourceResult,
   Job,
   ProjectOpenResult,
   Scene,
@@ -47,7 +49,22 @@ const api: FoodToolApi = {
       invoke<ApiResult<ProjectOpenResult>>(IPC.projectsOpen, projectId).then((result) => {
         if (result.ok) return { ok: true as const, data: result.data.scenes as Scene[] }
         return result
-      })
+      }),
+    update: (id, input) => invoke(IPC.projectsUpdate, { id, input }),
+    setOrderLocked: (id, locked) => invoke(IPC.projectsSetOrderLocked, { id, locked }),
+    markReviewLater: (id, fromStep) => invoke(IPC.projectsMarkReviewLater, { id, fromStep })
+  },
+  scenes: {
+    create: (projectId, input) => invoke<ApiResult<Scene[]>>(IPC.scenesCreate, { projectId, payload: input }),
+    update: (id, patch) => invoke<ApiResult<Scene | null>>(IPC.scenesUpdate, { id, patch }),
+    remove: (projectId, sceneIds) => invoke<ApiResult<{ removed: number }>>(IPC.scenesDelete, { projectId, sceneIds }),
+    reorder: (projectId, orderedIds) => invoke<ApiResult<Scene[]>>(IPC.scenesReorder, { projectId, orderedIds }),
+    importSource: (input) => invoke<ApiResult<ImportSourceResult>>(IPC.scenesImport, input),
+    smartSort: (projectId) => invoke<ApiResult<{ scenes: Scene[]; mode: 'time' | 'gemini'; note: string }>>(IPC.scenesSmartSort, { projectId })
+  },
+  excel: {
+    append: (project) => invoke<ApiResult<ExcelWriteOutcome>>(IPC.excelAppend, { project }),
+    updateStatus: (projectId) => invoke<ApiResult<ExcelWriteOutcome>>(IPC.excelUpdateStatus, { projectId })
   },
   system: {
     status: () => invoke(IPC.systemStatus),

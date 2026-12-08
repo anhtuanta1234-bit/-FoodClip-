@@ -40,5 +40,5 @@ export function stopResourceMonitor(): void {
 
 export function appInfoText(): string {
   const boot = getBootPaths()
-  return `Food Tool ${app.getVersion()} · dữ liệu: ${boot.dataRoot ?? 'chưa chọn'} · ${path.basename(process.execPath)} · pid ${process.pid} · ${fs.existsSync(boot.pointerFile) ? 'có ghim' : 'chưa ghim'}`
+  return `FoodClip ${app.getVersion()} · dữ liệu: ${boot.dataRoot ?? 'chưa chọn'} · ${path.basename(process.execPath)} · pid ${process.pid} · ${fs.existsSync(boot.pointerFile) ? 'có ghim' : 'chưa ghim'}`
 }

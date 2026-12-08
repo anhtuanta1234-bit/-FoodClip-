@@ -30,7 +30,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error('Food Tool renderer error', error, info)
+    console.error('FoodClip renderer error', error, info)
   }
 
   render(): ReactNode {

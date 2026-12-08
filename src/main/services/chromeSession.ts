@@ -247,7 +247,7 @@ async function launchSession(account: Account, profileDir: string, laneId: strin
     ownership = await verifyOwner(profileDir, parsed.port)
   }
   if (!ownership.ok) {
-    logger.warn('chrome', 'Cổng không thuộc đúng hồ sơ Food Tool', {
+    logger.warn('chrome', 'Cổng không thuộc đúng hồ sơ FoodClip', {
       port: parsed.port,
       reason: ownership.reason,
       profileDir
@@ -539,13 +539,13 @@ export async function checkIsolation(): Promise<BrowserIsolationReport> {
   if (!chrome.ok) notes.push('Chưa tìm thấy Chrome. Hãy cài Chrome hoặc chọn đúng đường dẫn trong Cài đặt.')
   if (sessions.length === 0) notes.push('Chưa có phiên Chrome nào đang mở. Mở một tài khoản để kiểm tra cách ly.')
   if (sessions.length > 0 && mismatched.length === 0) {
-    notes.push('Mọi phiên đang mở đều thuộc đúng thư mục Chrome của Food Tool.')
+    notes.push('Mọi phiên đang mở đều thuộc đúng thư mục Chrome của FoodClip.')
   }
   for (const session of mismatched) {
     notes.push(`Phiên “${session.label}” không còn khớp với tiến trình Chrome đang mở. Hãy đóng phiên rồi mở lại.`)
   }
   for (const port of foreignPorts) {
-    notes.push(`Cổng ${port} đang do chương trình khác mở. Food Tool không kết nối và không tắt chương trình đó.`)
+    notes.push(`Cổng ${port} đang do chương trình khác mở. FoodClip không kết nối và không tắt chương trình đó.`)
   }
   return {
     chromePath: chrome.path,

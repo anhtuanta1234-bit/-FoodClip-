@@ -15,6 +15,8 @@ Thumbs.db
 .verify-browser-data/
 .verify-browser-appdata/
 .verify-foreign-chrome/
+.verify-step1-data/
+.verify-step1-appdata/
 .tmp-foreign/
 .icon-tmp/
 

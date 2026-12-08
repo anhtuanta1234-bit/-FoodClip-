@@ -86,7 +86,7 @@ export const ERROR_MESSAGES: Record<string, AppError> = {
   },
   SESSION_MISMATCH: {
     code: 'SESSION_MISMATCH',
-    messageVi: 'Cổng kết nối không thuộc trình duyệt do Food Tool mở.',
+    messageVi: 'Cổng kết nối không thuộc trình duyệt do FoodClip mở.',
     fixHint: 'Đóng phiên đó rồi mở lại.'
   },
   DUPLICATE_NAME: {

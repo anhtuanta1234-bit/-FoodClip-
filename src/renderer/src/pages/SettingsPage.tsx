@@ -90,10 +90,10 @@ export function SettingsPage(): JSX.Element {
         toast({
           kind: 'warning',
           message: `Có chương trình khác đang mở cổng ${report.foreignPorts.join(', ')}`,
-          detail: 'Food Tool không kết nối và không tắt chương trình đó.'
+          detail: 'FoodClip không kết nối và không tắt chương trình đó.'
         })
       } else if (report.ok) {
-        toast({ kind: 'success', message: `Cách ly đúng · ${report.sessions.length} phiên của Food Tool` })
+        toast({ kind: 'success', message: `Cách ly đúng · ${report.sessions.length} phiên của FoodClip` })
       } else {
         toast({ kind: 'warning', message: 'Chưa có phiên Chrome nào để kiểm tra cách ly' })
       }
@@ -167,7 +167,7 @@ export function SettingsPage(): JSX.Element {
                         toast({
                           kind: 'success',
                           message: 'Đã ghi nhớ thư mục mới',
-                          detail: 'Cần mở lại Food Tool để áp dụng hoàn toàn.',
+                          detail: 'Cần mở lại FoodClip để áp dụng hoàn toàn.',
                           action: { label: 'Mở lại ngay', onClick: () => void api.app.relaunch() }
                         })
                       }
@@ -185,7 +185,7 @@ export function SettingsPage(): JSX.Element {
                 </Button>
               </div>
               <div className="mt-3 rounded-lg border border-info/20 bg-info/[0.05] px-3 py-2 text-[11px] leading-relaxed text-muted">
-                Food Tool chỉ ghi một tệp nhỏ trên ổ C để nhớ đường dẫn. Mọi dữ liệu nặng đều nằm trong thư mục bạn chọn.
+                FoodClip chỉ ghi một tệp nhỏ trên ổ C để nhớ đường dẫn. Mọi dữ liệu nặng đều nằm trong thư mục bạn chọn.
               </div>
             </SettingsCard>
 
@@ -212,7 +212,7 @@ export function SettingsPage(): JSX.Element {
           </Tabs.Content>
 
           <Tabs.Content value="browser" className="space-y-4 outline-none">
-            <SettingsCard title="Google Chrome" hint="Food Tool dùng Chrome thật của máy, mỗi tài khoản một thư mục riêng.">
+            <SettingsCard title="Google Chrome" hint="FoodClip dùng Chrome thật của máy, mỗi tài khoản một thư mục riêng.">
               <div className="grid gap-4 sm:grid-cols-[1fr_200px]">
                 <div>
                   <FieldLabel hint="để trống nếu tự tìm">Đường dẫn Chrome</FieldLabel>
@@ -237,7 +237,7 @@ export function SettingsPage(): JSX.Element {
               </div>
             </SettingsCard>
 
-            <SettingsCard title="Giữ cửa sổ trình duyệt" hint="Chọn cách Food Tool đóng trình duyệt sau khi làm xong.">
+            <SettingsCard title="Giữ cửa sổ trình duyệt" hint="Chọn cách FoodClip đóng trình duyệt sau khi làm xong.">
               <SwitchRow
                 checked={draft.keepBrowserOpen}
                 onCheckedChange={(value) => {
@@ -383,7 +383,7 @@ export function SettingsPage(): JSX.Element {
           </Tabs.Content>
 
           <Tabs.Content value="system" className="space-y-4 outline-none">
-            <SettingsCard title="Thông báo & khởi động" hint="Food Tool không gửi dữ liệu đi đâu. Thông báo chỉ hiện trên máy.">
+            <SettingsCard title="Thông báo & khởi động" hint="FoodClip không gửi dữ liệu đi đâu. Thông báo chỉ hiện trên máy.">
               <SwitchRow
                 checked={draft.soundOnAttention}
                 onCheckedChange={(value) => {
@@ -400,7 +400,7 @@ export function SettingsPage(): JSX.Element {
                   void persist(['autoLaunch'])
                 }}
                 title="Mở cùng Windows"
-                description="Tự mở Food Tool khi bạn đăng nhập máy."
+                description="Tự mở FoodClip khi bạn đăng nhập máy."
               />
             </SettingsCard>
 
@@ -433,7 +433,7 @@ export function SettingsPage(): JSX.Element {
               </div>
             </SettingsCard>
 
-            <SettingsCard title="Về Food Tool" hint="Miễn phí, không đăng nhập, không gửi dữ liệu.">
+            <SettingsCard title="Về FoodClip" hint="Miễn phí, không đăng nhập, không gửi dữ liệu.">
               <div className="grid gap-2 text-[11.5px] text-muted sm:grid-cols-2">
                 <span>Phiên bản {APP_VERSION} · Bản thử</span>
                 <span className="truncate">Dữ liệu: {dataRoot}</span>

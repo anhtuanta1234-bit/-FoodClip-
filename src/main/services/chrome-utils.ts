@@ -42,7 +42,7 @@ export function parseNetstatListeners(output: string): Map<number, number> {
   return listeners
 }
 
-/** So khớp dòng lệnh Chrome với đúng thư mục hồ sơ của Food Tool. */
+/** So khớp dòng lệnh Chrome với đúng thư mục hồ sơ của FoodClip. */
 export function commandLineOwnsProfile(commandLine: string, profileDir: string): boolean {
   if (!commandLine || !profileDir) return false
   const normalized = commandLine.replace(/\\/g, '/').replace(/"/g, '').toLowerCase()
@@ -56,7 +56,7 @@ export function debugPortsToWatch(): number[] {
 }
 
 /**
- * Cổng gỡ lỗi đang mở nhưng không thuộc phiên của Food Tool. Chỉ báo cáo,
+ * Cổng gỡ lỗi đang mở nhưng không thuộc phiên của FoodClip. Chỉ báo cáo,
  * tuyệt đối không kết nối và không tắt.
  */
 export function foreignDebugPorts(listeners: Map<number, number>, ownPorts: Iterable<number>): number[] {

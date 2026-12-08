@@ -30,7 +30,7 @@ export function SkillsPage(): JSX.Element {
       <PageHeader
         eyebrow="Kỹ năng viết"
         title="Kỹ năng tạo prompt"
-        description="Đây là phần “não” của Food Tool. Bạn viết một lần, mọi dự án dùng lại. Có thể sửa, quay lại phiên bản cũ và gắn link Gem riêng."
+        description="Đây là phần “não” của FoodClip. Bạn viết một lần, mọi dự án dùng lại. Có thể sửa, quay lại phiên bản cũ và gắn link Gem riêng."
         actions={
           <Button
             variant="secondary"

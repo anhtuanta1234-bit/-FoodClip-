@@ -41,6 +41,8 @@ export interface Project extends ProjectSummary {
   excelFile: string | null
   excelRow: number | null
   projectDir: string
+  sourcePath: string | null
+  sourceUrlMedia: string | null
 }
 
 export interface Scene {
@@ -58,6 +60,54 @@ export interface Scene {
   promptImageEdited: boolean
   promptVideo: string | null
   promptVideoEdited: boolean
+}
+
+export interface ScenePatch {
+  selected?: boolean
+  tStart?: number | null
+  tEnd?: number | null
+  dupOf?: string | null
+  dupCount?: number
+}
+
+export interface SceneFrameInput {
+  tStart: number
+  tEnd: number
+  thumbPath: string
+  hash: string
+  dupOf: string | null
+  dupCount: number
+}
+
+export interface CreateScenesInput {
+  sourcePath: string
+  sourceUrl: string | null
+  caption: string | null
+  hashtags: string | null
+  productName: string | null
+  productInfo: string | null
+  status: string
+  frames: SceneFrameInput[]
+}
+
+export interface ImportSourceInput {
+  projectId: string
+  sourceUrl?: string | null
+  localPath?: string | null
+  caption?: string | null
+  hashtags?: string | null
+  productName?: string | null
+  productInfo?: string | null
+}
+
+export interface ImportSourceResult {
+  project: Project
+  scenes: Scene[]
+  excelFile: string | null
+  sourcePath: string
+  durationSeconds: number
+  warning?: string | null
+  excelWarning?: string | null
 }
 
 export type JobStatus = 'cho' | 'xep_hang' | 'dang_chay' | 'xong' | 'loi' | 'da_huy' | 'tam_dung'
@@ -266,6 +316,40 @@ export interface CreateProjectInput {
   name: string
   productName?: string
 }
+
+export interface UpdateProjectMetaInput {
+  caption?: string | null
+  hashtags?: string | null
+  productName?: string | null
+  productInfo?: string | null
+  sourceUrl?: string | null
+  status?: string
+}
+
+export interface ExcelRowProjectInput {
+  name: string
+  sourceUrl: string | null
+  caption: string | null
+  hashtags: string | null
+  productName: string | null
+  productInfo: string | null
+  sourceFileName: string | null
+  status: string
+}
+
+export interface ExcelWriteSuccess {
+  ok: true
+  file: string
+  row: number
+}
+
+export interface ExcelWriteFailure {
+  ok: false
+  errorCode: string
+  messageVi: string
+}
+
+export type ExcelWriteOutcome = ExcelWriteSuccess | ExcelWriteFailure
 
 export interface ProjectOpenResult {
   project: Project

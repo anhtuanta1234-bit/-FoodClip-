@@ -59,7 +59,7 @@ describe('xác định chủ thư mục Chrome', () => {
 })
 
 describe('báo cổng gỡ lỗi lạ', () => {
-  it('chỉ báo cổng không thuộc Food Tool', () => {
+  it('chỉ báo cổng không thuộc FoodClip', () => {
     const listeners = new Map([
       [9222, 111],
       [9223, 222],

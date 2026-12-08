@@ -1,5 +1,5 @@
-appId: com.foodtool.app
-productName: Food Tool
+appId: com.foodclip.app
+productName: FoodClip
 copyright: MIT
 
 directories:
@@ -15,14 +15,15 @@ extraResources:
     to: kynang-mac-dinh
   - from: resources/icon.png
     to: icon.png
+  - from: resources/icon.ico
+    to: icon.ico
+  - from: resources/tray.png
+    to: tray.png
 
 win:
   icon: resources/icon.ico
   target:
     - target: nsis
-      arch:
-        - x64
-    - target: portable
       arch:
         - x64
 
@@ -32,8 +33,5 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: Food Tool
-  artifactName: FoodTool-${version}-setup.${ext}
-
-portable:
-  artifactName: FoodTool-${version}-portable.${ext}
+  shortcutName: FoodClip
+  artifactName: FoodClip-${version}-setup.${ext}

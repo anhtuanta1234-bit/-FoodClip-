@@ -183,7 +183,7 @@ export function HomePage(): JSX.Element {
           <EmptyState
             icon={Clapperboard}
             title="Chưa có dự án nào"
-            body="Tạo dự án đầu tiên, dán link video TikTok, rồi để Food Tool tách cảnh và viết prompt cho bạn."
+            body="Tạo dự án đầu tiên, dán link video TikTok, rồi để FoodClip tách cảnh và viết prompt cho bạn."
             action={
               <div className="flex items-center gap-2">
                 <Button variant="primary" leftIcon={Plus} onClick={() => setNewOpen(true)}>

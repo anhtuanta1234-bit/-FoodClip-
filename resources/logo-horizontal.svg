@@ -1,25 +1,24 @@
 <svg width="640" height="160" viewBox="0 0 640 160" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <linearGradient id="mark-bg" x1="12" y1="10" x2="138" y2="150" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#FF7A1A" />
+      <stop stop-color="#FF8A1F" />
       <stop offset="1" stop-color="#FF3D6E" />
     </linearGradient>
     <linearGradient id="word" x1="176" y1="70" x2="450" y2="96" gradientUnits="userSpaceOnUse">
       <stop stop-color="#FF8A35" />
       <stop offset="1" stop-color="#FF4D78" />
     </linearGradient>
-    <mask id="mark-bite">
-      <rect width="128" height="128" fill="white" />
-      <circle cx="94" cy="61" r="16" fill="black" />
-    </mask>
   </defs>
   <rect x="8" y="16" width="128" height="128" rx="32" fill="url(#mark-bg)" />
-  <g mask="url(#mark-bite)">
-    <path d="M48 46.5C48 43.4 51.4 41.5 54 43L91 64.5C93.6 66 93.6 70 91 71.5L54 93C51.4 94.5 48 92.6 48 89.5V46.5Z" fill="white" />
-  </g>
-  <circle cx="94" cy="61" r="16" fill="#FF4A3A" />
-  <path d="M104 38C105.6 45.2 108.8 48.4 116 50C108.8 51.6 105.6 54.8 104 62C102.4 54.8 99.2 51.6 92 50C99.2 48.4 102.4 45.2 104 38Z" fill="white" fill-opacity="0.92" />
-  <text x="168" y="92" font-family="Be Vietnam Pro, Segoe UI, sans-serif" font-size="58" font-weight="700" letter-spacing="-2.2" fill="url(#word)">food</text>
-  <text x="323" y="92" font-family="Be Vietnam Pro, Segoe UI, sans-serif" font-size="58" font-weight="500" letter-spacing="-2.2" fill="#F2F4F7">tool</text>
-  <text x="172" y="122" font-family="Be Vietnam Pro, Segoe UI, sans-serif" font-size="16" font-weight="600" letter-spacing="4.4" fill="#667085">XƯỞNG VIDEO ĐỒ ĂN VẶT</text>
+  <path d="M33 80C33 57.5 47.5 44 64 44C80.5 44 95 57.5 95 80Z" fill="#FFF4E3" />
+  <ellipse cx="51" cy="59" rx="3.25" ry="2.25" fill="#F2B57A" fill-opacity="0.85" />
+  <ellipse cx="64" cy="53.5" rx="3.25" ry="2.25" fill="#F2B57A" fill-opacity="0.85" />
+  <ellipse cx="77" cy="59.5" rx="3.25" ry="2.25" fill="#F2B57A" fill-opacity="0.85" />
+  <path d="M32 82Q40.5 76.5 48 81Q55.5 85.5 64 81Q72.5 76.5 80 81Q87.5 85.5 96 81L96 87Q87.5 91.5 80 87Q72.5 82.5 64 87.5Q55.5 92.5 48 87Q40.5 82.5 32 87Z" fill="#7BD88F" />
+  <rect x="39" y="86.5" width="51" height="8" rx="2.75" fill="#FFC94D" />
+  <rect x="36" y="95.5" width="57" height="12" rx="5.75" fill="#7A4327" />
+  <path d="M36 108.5H93V111.5C93 117.9 87.8 123 81.5 123H47.5C41.15 123 36 117.9 36 111.5V108.5Z" fill="#FFF4E3" />
+  <text x="172" y="92" font-family="Be Vietnam Pro, Segoe UI, sans-serif" font-size="58" font-weight="700" letter-spacing="-2.2" fill="url(#word)">Food</text>
+  <text x="320" y="92" font-family="Be Vietnam Pro, Segoe UI, sans-serif" font-size="58" font-weight="500" letter-spacing="-2.2" fill="#F2F4F7">Clip</text>
+  <text x="176" y="122" font-family="Be Vietnam Pro, Segoe UI, sans-serif" font-size="15" font-weight="600" letter-spacing="4.2" fill="#667085">X&#431;&#7902;NG VIDEO &#272;&#7890; &#258;N V&#7862;T</text>
 </svg>

@@ -54,7 +54,7 @@ export function TopBar(): JSX.Element {
     <>
       <div className="relative z-20 flex h-[52px] shrink-0 items-center gap-3 border-b border-border/70 bg-app/60 px-5 backdrop-blur">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="text-[13px] font-semibold text-text">{TITLES[route.name] ?? 'Food Tool'}</span>
+          <span className="text-[13px] font-semibold text-text">{TITLES[route.name] ?? 'FoodClip'}</span>
           {route.name === 'project' && (
             <span className="rounded-md border border-border bg-white/[0.03] px-1.5 py-0.5 text-[10.5px] text-muted">
               bước {route.step}

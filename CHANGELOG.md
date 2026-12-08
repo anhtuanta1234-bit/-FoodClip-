@@ -1,13 +1,48 @@
 # Nhật ký thay đổi
 
-Mọi thay đổi đáng chú ý của Food Tool được ghi ở đây. Dự án đang trong quá trình xây dựng; số phiên bản chỉ mang tính tham chiếu.
+Mọi thay đổi đáng chú ý của FoodClip được ghi ở đây. Dự án đang trong quá trình xây dựng; số phiên bản chỉ mang tính tham chiếu.
+
+## [0.3.1] — Đóng gói FoodClip và biểu tượng đồ ăn
+
+### Đã có
+
+- Đổi tên hiển thị từ Food Tool sang **FoodClip** trên cửa sổ, khay hệ thống, lối tắt, bộ cài và toàn bộ giao diện.
+- Biểu tượng mới hình chiếc bánh burger trên nền cam–hồng, dùng cho cửa sổ, taskbar, khay hệ thống và lối tắt.
+- Sửa đường dẫn tài nguyên khi đóng gói: biểu tượng cửa sổ và khay hệ thống giờ đọc đúng từ thư mục tài nguyên của app đã đóng gói.
+- Thêm lệnh `npm run deploy:desktop`: dựng bản chạy, chép sang `E:\FoodClip` và tạo lối tắt trên màn hình chính.
+- Bộ cài đặt NSIS `FoodClip-0.3.1-setup.exe` tạo bằng `npm run pack`.
+- Dữ liệu vẫn giữ nguyên tại `E:\FoodTool`; tệp nhớ đường dẫn trên ổ C không đổi.
+
+## [0.3.0] — Chặng 2: Bước 1, Excel và sắp xếp cảnh
+
+### Đã có
+
+- Bước 1 trong màn Dự án: dán link TikTok hoặc kéo/chọn video từ máy.
+- Tải/lưu video nguồn vào `01_nguon` của dự án (yt-dlp cho link, sao chép file cho video máy).
+- Đọc thời lượng video và tách cảnh bằng ffmpeg (`select scene`), tạo ảnh xem trước cho từng cảnh.
+- Tự tách caption/hashtag và lưu thông tin sản phẩm cùng dự án.
+- Ghi một dòng vào Excel theo ngày `Excel\YYYYMMDD.xlsx`.
+- Lưới cảnh: chọn/bỏ chọn, đổi thứ tự lên/xuống, khoá/mở khoá thứ tự, xoá cảnh.
+- Nút “Sắp xếp theo thời gian” (dựa trên mốc thời gian trong video).
+- Kiểm thử đơn vị cho tách caption/hashtag, dHash/độ giống cảnh, đọc mốc ffmpeg và tạo đoạn cảnh.
+- Lệnh `npm run verify:step1` kiểm tra nhập video mẫu, tách cảnh và ghi Excel.
+
+### Chưa có (sẽ làm ở chặng sau)
+
+- Sắp xếp thông minh bằng Gemini (đang có sắp xếp theo thời gian làm phương án dự phòng).
+- Gộp cảnh trùng tự động bằng dHash/histogram trong luồng tách thật (đã có hàm dùng chung, chưa nối hoàn chỉnh).
+- Nâng nét 2K bằng Real-ESRGAN.
+- Tải yt-dlp/ffmpeg tự động trong Cài đặt.
+- Gọi Gemini để viết prompt và kiểm tra kỹ năng (chặng 3).
+- Tự động tạo ảnh bằng Flow, tạo video bằng Firefly và Muse (chặng 4–6).
+- Bàn dựng video, giọng đọc, nhạc nền và xuất video (chặng 7–8).
 
 ## [0.2.0] — Chặng 1: trình duyệt riêng và đăng nhập
 
 ### Đã có
 
 - Mở Chrome thật cho từng tài khoản bằng cổng gỡ lỗi ngẫu nhiên, đọc cổng thật từ `DevToolsActivePort`.
-- Xác minh quyền sở hữu phiên: cổng đang nghe phải thuộc đúng PID Chrome có `--user-data-dir` trùng thư mục hồ sơ của Food Tool.
+- Xác minh quyền sở hữu phiên: cổng đang nghe phải thuộc đúng PID Chrome có `--user-data-dir` trùng thư mục hồ sơ của FoodClip.
 - Không kết nối và không tắt Chrome bên ngoài; chỉ báo các cổng 9222–9232 do chương trình khác giữ.
 - Danh sách phiên trong Chẩn đoán có PID, cổng, thư mục hồ sơ và nút “Đóng phiên” cho phiên đã xác minh.
 - Mở lại ứng dụng sẽ nhận lại các phiên Chrome còn sống thay vì tạo phiên trùng hoặc xoá nhầm.
@@ -15,7 +50,7 @@ Mọi thay đổi đáng chú ý của Food Tool được ghi ở đây. Dự á
 - Khi không đủ dấu hiệu, ứng dụng trả “chưa rõ” và mời người dùng tự xác nhận bằng nút “Tôi đã đăng nhập xong”.
 - Hộp thoại tài khoản hiện trạng thái phiên, thư mục Chrome riêng và các nút mở / kiểm tra / xác nhận / đóng phiên.
 - Kiểm thử đơn vị cho quy tắc nhận biết đăng nhập, đọc `DevToolsActivePort`, đọc `netstat` và so khớp dòng lệnh Chrome.
-- Lệnh `npm run verify:browser`: mở một Chrome lạ giữ cổng 9222, mở phiên Food Tool, kiểm tra cách ly, đóng phiên Food Tool rồi chứng minh Chrome lạ vẫn sống.
+- Lệnh `npm run verify:browser`: mở một Chrome lạ giữ cổng 9222, mở phiên FoodClip, kiểm tra cách ly, đóng phiên FoodClip rồi chứng minh Chrome lạ vẫn sống.
 
 ### Chưa có (sẽ làm ở chặng sau)
 

@@ -8,6 +8,7 @@ import { writeJsonAtomic } from '../path-utils'
 import { mediaUrlFor } from '../protocol'
 import { assertInside, uniqueSlug, validateProjectName } from '@shared/paths-core'
 import { getDb } from '../db'
+import type { UpdateProjectMetaInput } from '@shared/types'
 
 interface ProjectRow {
   id: string
@@ -94,7 +95,16 @@ function toSummary(row: ProjectRow): ProjectSummary {
   }
 }
 
+function findSourceFile(slug: string): string | null {
+  const dir = path.join(projectDir(slug), '01_nguon')
+  if (!fs.existsSync(dir)) return null
+  const files = fs.readdirSync(dir).filter((name) => name.toLowerCase().startsWith('source.'))
+  const file = files[0]
+  return file ? path.join(dir, file) : null
+}
+
 function toProject(row: ProjectRow): Project {
+  const sourcePath = findSourceFile(row.slug)
   return {
     ...toSummary(row),
     productName: row.product_name,
@@ -105,7 +115,9 @@ function toProject(row: ProjectRow): Project {
     templateId: row.template_id,
     excelFile: row.excel_file,
     excelRow: row.excel_row,
-    projectDir: projectDir(row.slug)
+    projectDir: projectDir(row.slug),
+    sourcePath,
+    sourceUrlMedia: mediaUrlFor(sourcePath)
   }
 }
 
@@ -117,7 +129,7 @@ function toScene(row: SceneRow): Scene {
     tStart: row.t_start,
     tEnd: row.t_end,
     thumbPath: row.thumb_path,
-    thumbUrl: null,
+    thumbUrl: mediaUrlFor(row.thumb_path),
     dupOf: row.dup_of,
     dupCount: row.dup_count,
     selected: Boolean(row.selected),
@@ -325,4 +337,68 @@ export function getProjectFolder(id: string): string {
   const row = getDb().get<ProjectRow>('SELECT * FROM projects WHERE id = ?', id)
   if (!row) throw new FoodToolError('UNKNOWN', { messageVi: 'Không tìm thấy dự án này' })
   return assertInside(getDataRoot(), projectDir(row.slug), 'Thư mục dự án')
+}
+
+export function updateProjectMeta(id: string, input: UpdateProjectMetaInput): Project {
+  const db = getDb()
+  const row = db.get<ProjectRow>('SELECT * FROM projects WHERE id = ?', id)
+  if (!row) throw new FoodToolError('UNKNOWN', { messageVi: 'Không tìm thấy dự án này' })
+  db.run(
+    `UPDATE projects SET
+      caption = ?,
+      hashtags = ?,
+      product_name = ?,
+      product_info = ?,
+      source_url = ?,
+      updated_at = ?
+     WHERE id = ?`,
+    input.caption ?? null,
+    input.hashtags ?? null,
+    input.productName ?? null,
+    input.productInfo ?? null,
+    input.sourceUrl ?? null,
+    Date.now(),
+    id
+  )
+  const updated: ProjectRow = {
+    ...row,
+    caption: input.caption ?? null,
+    hashtags: input.hashtags ?? null,
+    product_name: input.productName ?? null,
+    product_info: input.productInfo ?? null,
+    source_url: input.sourceUrl ?? null,
+    updated_at: Date.now()
+  }
+  writeJsonAtomic(path.join(projectDir(row.slug), 'project.json'), projectJson(updated))
+  return toProject(updated)
+}
+
+export function setOrderLocked(id: string, locked: boolean): Project {
+  const db = getDb()
+  const row = db.get<ProjectRow>('SELECT * FROM projects WHERE id = ?', id)
+  if (!row) throw new FoodToolError('UNKNOWN', { messageVi: 'Không tìm thấy dự án này' })
+  const updated: ProjectRow = { ...row, order_locked: locked ? 1 : 0, updated_at: Date.now() }
+  db.run('UPDATE projects SET order_locked = ?, updated_at = ? WHERE id = ?', updated.order_locked, updated.updated_at, id)
+  writeJsonAtomic(path.join(projectDir(row.slug), 'project.json'), projectJson(updated))
+  return toProject(updated)
+}
+
+export function markLaterStepsReview(id: string, fromStep: number): Project {
+  const db = getDb()
+  const row = db.get<ProjectRow>('SELECT * FROM projects WHERE id = ?', id)
+  if (!row) throw new FoodToolError('UNKNOWN', { messageVi: 'Không tìm thấy dự án này' })
+  const statuses = parseStepStatus(row.step_status)
+  const fromIndex = Math.min(6, Math.max(0, fromStep - 1))
+  for (let i = fromIndex; i < statuses.length; i += 1) {
+    statuses[i] = 3
+  }
+  const updated: ProjectRow = {
+    ...row,
+    step_status: JSON.stringify(statuses),
+    step_current: row.step_current,
+    updated_at: Date.now()
+  }
+  db.run('UPDATE projects SET step_status = ?, updated_at = ? WHERE id = ?', updated.step_status, updated.updated_at, id)
+  writeJsonAtomic(path.join(projectDir(row.slug), 'project.json'), projectJson(updated))
+  return toProject(updated)
 }

@@ -26,9 +26,9 @@ import { STEPS } from '@shared/constants'
 const STEP_ICONS: LucideIcon[] = [Scissors, Sparkles, Image, Film, Wand2, Mic2, Upload]
 
 const STEP_HELP: string[] = [
-  'Dán link TikTok hoặc kéo video từ máy. Food Tool tải về, tách cảnh và bỏ cảnh trùng. Bạn xem lại và bỏ những cảnh không dùng.',
+  'Dán link TikTok hoặc kéo video từ máy. FoodClip tải về, tách cảnh và bỏ cảnh trùng. Bạn xem lại và bỏ những cảnh không dùng.',
   'Bấm “Viết prompt ảnh”. Gem đọc mô tả sản phẩm và trả về prompt cho từng cảnh. Bạn có thể sửa từng prompt.',
-  'Food Tool mở Chrome riêng, tạo ảnh cho mỗi cảnh. Bạn chọn ảnh ưng nhất. Ảnh lưu trong thư mục dự án.',
+  'FoodClip mở Chrome riêng, tạo ảnh cho mỗi cảnh. Bạn chọn ảnh ưng nhất. Ảnh lưu trong thư mục dự án.',
   'Kỹ năng “Đạo diễn video” viết chuyển động máy quay cho từng ảnh đã chọn.',
   'Firefly và Muse chạy song song theo làn. Máy tự chuyển làn khi hết lượt và dừng khi cần bạn xác minh.',
   'Ghép cảnh, thêm giọng đọc tiếng Việt và nhạc nền. Bạn nghe thử và chỉnh từng đoạn.',
@@ -37,8 +37,8 @@ const STEP_HELP: string[] = [
 
 const FAQ = [
   {
-    q: 'Food Tool có tự tạo tài khoản không?',
-    a: 'Không. Bạn tự đăng nhập trong cửa sổ Chrome riêng. Food Tool chỉ dùng lại phiên bạn đã đăng nhập.'
+    q: 'FoodClip có tự tạo tài khoản không?',
+    a: 'Không. Bạn tự đăng nhập trong cửa sổ Chrome riêng. FoodClip chỉ dùng lại phiên bạn đã đăng nhập.'
   },
   {
     q: 'Dữ liệu của tôi nằm ở đâu?',
@@ -50,15 +50,15 @@ const FAQ = [
   },
   {
     q: 'Vì sao máy dừng và hỏi tôi?',
-    a: 'Khi dịch vụ yêu cầu xác minh, hết lượt hoặc không thấy nút cần bấm, Food Tool dừng an toàn thay vì đoán. Bạn xử lý rồi bấm tiếp tục.'
+    a: 'Khi dịch vụ yêu cầu xác minh, hết lượt hoặc không thấy nút cần bấm, FoodClip dừng an toàn thay vì đoán. Bạn xử lý rồi bấm tiếp tục.'
   },
   {
     q: 'Có xoá logo hay watermark không?',
-    a: 'Không. Food Tool không can thiệp vào watermark vô hình hay logo bản quyền. Bạn chỉ dùng ảnh và video theo quyền của mình.'
+    a: 'Không. FoodClip không can thiệp vào watermark vô hình hay logo bản quyền. Bạn chỉ dùng ảnh và video theo quyền của mình.'
   },
   {
     q: 'Chạy được mấy dự án cùng lúc?',
-    a: 'Tuỳ RAM và giới hạn từng dịch vụ. Food Tool xếp hàng theo làn và tự giảm tải khi máy yếu.'
+    a: 'Tuỳ RAM và giới hạn từng dịch vụ. FoodClip xếp hàng theo làn và tự giảm tải khi máy yếu.'
   }
 ]
 
@@ -89,7 +89,7 @@ export function GuidePage(): JSX.Element {
 
       <div className="mb-5 grid gap-3 md:grid-cols-3">
         {[
-          { icon: ShieldCheck, title: 'Không đăng nhập Food Tool', body: 'Không tài khoản, không gửi dữ liệu, không quảng cáo.' },
+          { icon: ShieldCheck, title: 'Không đăng nhập FoodClip', body: 'Không tài khoản, không gửi dữ liệu, không quảng cáo.' },
           { icon: BookOpen, title: 'Kỹ năng viết một lần', body: 'Prompt ảnh, prompt video và giọng đọc dùng lại cho mọi dự án.' },
           { icon: Clapperboard, title: 'Dừng khi cần bạn', body: 'Có xác minh hoặc hết lượt, máy dừng và chỉ rõ việc cần làm.' }
         ].map((item) => {

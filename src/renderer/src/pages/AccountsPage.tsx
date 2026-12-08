@@ -55,7 +55,7 @@ export function AccountsPage(): JSX.Element {
       <PageHeader
         eyebrow="Phiên trình duyệt riêng"
         title="Tài khoản cho từng dịch vụ"
-        description="Mỗi tài khoản có một thư mục Chrome riêng, không dùng chung với Chrome bạn đang mở. Food Tool không tạo tài khoản, không vượt xác minh và không đụng vào phiên khác."
+        description="Mỗi tài khoản có một thư mục Chrome riêng, không dùng chung với Chrome bạn đang mở. FoodClip không tạo tài khoản, không vượt xác minh và không đụng vào phiên khác."
         actions={
           <Chip tone="info" icon={ShieldCheck}>
             Cách ly tuyệt đối
@@ -195,12 +195,12 @@ export function AccountsPage(): JSX.Element {
         <div className="card px-4 py-4 lg:col-span-2">
           <div className="flex items-center gap-2 text-[12px] font-semibold text-text">
             <KeyRound className="h-4 w-4 text-accent" />
-            Food Tool giữ tài khoản của bạn thế nào
+            FoodClip giữ tài khoản của bạn thế nào
           </div>
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
             {[
               { title: 'Thư mục riêng', body: 'Mỗi tài khoản một thư mục Chrome riêng trong ổ dữ liệu.' },
-              { title: 'Không dùng cổng lạ', body: 'Chỉ kết nối trình duyệt do chính Food Tool mở.' },
+              { title: 'Không dùng cổng lạ', body: 'Chỉ kết nối trình duyệt do chính FoodClip mở.' },
               { title: 'Không xoá dữ liệu', body: 'Không bao giờ đụng tới Chrome bạn đang dùng.' }
             ].map((item) => (
               <div key={item.title} className="rounded-lg border border-border/70 bg-white/[0.02] px-3 py-2.5">
@@ -216,7 +216,7 @@ export function AccountsPage(): JSX.Element {
             Đăng nhập thủ công
           </div>
           <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
-            Lần đầu, bạn tự đăng nhập trong cửa sổ Chrome riêng. Food Tool chỉ nhớ phiên đó cho lần sau và chỉ đọc dấu hiệu
+            Lần đầu, bạn tự đăng nhập trong cửa sổ Chrome riêng. FoodClip chỉ nhớ phiên đó cho lần sau và chỉ đọc dấu hiệu
             đăng nhập, không bao giờ nhận mật khẩu của bạn.
           </p>
         </div>
@@ -381,7 +381,7 @@ function AccountSessionDialog({ account, onClose }: { account: Account | null; o
           <div className="flex items-center justify-between">
             <span className="text-faint">Kiểm tra cách ly</span>
             <span className={session && !session.isOurs ? 'text-warning' : 'text-muted'}>
-              {session ? (session.isOurs ? 'đúng tiến trình Food Tool' : 'không còn khớp') : 'chưa có phiên'}
+              {session ? (session.isOurs ? 'đúng tiến trình FoodClip' : 'không còn khớp') : 'chưa có phiên'}
             </span>
           </div>
         </div>
@@ -427,7 +427,7 @@ function AccountSessionDialog({ account, onClose }: { account: Account | null; o
         </div>
 
         <p className="text-[10.5px] leading-relaxed text-faint">
-          Food Tool không lưu mật khẩu và không đọc nội dung trò chuyện. Nếu chưa tự nhận ra trạng thái, bạn xác nhận bằng
+          FoodClip không lưu mật khẩu và không đọc nội dung trò chuyện. Nếu chưa tự nhận ra trạng thái, bạn xác nhận bằng
           nút “Tôi đã đăng nhập xong”.
         </p>
       </div>
@@ -531,7 +531,7 @@ function CreateAccountDialog({
         )}
 
         <div className="rounded-lg border border-info/20 bg-info/[0.05] px-3 py-2.5 text-[11px] leading-relaxed text-muted">
-          Food Tool sẽ tạo thư mục Chrome riêng cho tài khoản này. Bạn đăng nhập một lần trong cửa sổ đó, các lần sau dùng
+          FoodClip sẽ tạo thư mục Chrome riêng cho tài khoản này. Bạn đăng nhập một lần trong cửa sổ đó, các lần sau dùng
           lại.
         </div>
       </div>

@@ -1,7 +1,7 @@
 import path from 'node:path'
 import fs from 'node:fs'
 import { BrowserWindow, app, nativeTheme, shell } from 'electron'
-import { getDataRoot, hasDataRoot } from './paths'
+import { getDataRoot, hasDataRoot, resourcesDir } from './paths'
 import { isPathInside } from './path-utils'
 import { logger } from './services/logger'
 
@@ -58,7 +58,7 @@ export function getMainWindow(): BrowserWindow | null {
 export function createMainWindow(): BrowserWindow {
   const saved = loadState()
   nativeTheme.themeSource = 'dark'
-  const iconPath = path.join(app.getAppPath(), 'resources', 'icon.ico')
+  const iconPath = path.join(resourcesDir(), 'icon.ico')
 
   const window = new BrowserWindow({
     width: saved?.width ?? 1400,
@@ -70,7 +70,7 @@ export function createMainWindow(): BrowserWindow {
     show: false,
     frame: false,
     backgroundColor: '#0E1014',
-    title: 'Food Tool',
+    title: 'FoodClip',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),

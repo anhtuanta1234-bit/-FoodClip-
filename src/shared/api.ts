@@ -7,6 +7,7 @@ import type {
   BrowserIsolationReport,
   BrowserSessionInfo,
   CreateProjectInput,
+  CreateScenesInput,
   DiagReport,
   Job,
   LoginCheckResult,
@@ -14,11 +15,17 @@ import type {
   ProjectOpenResult,
   ProjectSummary,
   Scene,
+  ScenePatch,
   Skill,
   SkillSaveInput,
   SystemStatus,
   SystemTick,
-  ApiResult
+  UpdateProjectMetaInput,
+  ApiResult,
+  ExcelRowProjectInput,
+  ExcelWriteOutcome,
+  ImportSourceInput,
+  ImportSourceResult
 } from './types'
 
 export interface GemCheckResult {
@@ -53,7 +60,22 @@ export interface FoodToolApi {
     remove(id: string): Promise<ApiResult<{ name: string }>>
     setStep(id: string, step: number): Promise<ApiResult<Project>>
     scenes(projectId: string): Promise<ApiResult<Scene[]>>
+    update(id: string, input: UpdateProjectMetaInput): Promise<ApiResult<Project>>
+    setOrderLocked(id: string, locked: boolean): Promise<ApiResult<Project>>
+    markReviewLater(id: string, fromStep: number): Promise<ApiResult<Project>>
   }
+  scenes: {
+    create(projectId: string, input: CreateScenesInput): Promise<ApiResult<Scene[]>>
+    update(id: string, patch: ScenePatch): Promise<ApiResult<Scene | null>>
+    remove(projectId: string, sceneIds: string[]): Promise<ApiResult<{ removed: number }>>
+    reorder(projectId: string, orderedIds: string[]): Promise<ApiResult<Scene[]>>
+    importSource(input: ImportSourceInput): Promise<ApiResult<ImportSourceResult>>
+    smartSort(projectId: string): Promise<ApiResult<{ scenes: Scene[]; mode: 'time' | 'gemini'; note: string }>>
+  },
+  excel: {
+    append(project: ExcelRowProjectInput): Promise<ApiResult<ExcelWriteOutcome>>
+    updateStatus(projectId: string): Promise<ApiResult<ExcelWriteOutcome>>
+  },
   system: {
     status(): Promise<ApiResult<SystemStatus>>
     onTick(callback: (tick: SystemTick) => void): () => void

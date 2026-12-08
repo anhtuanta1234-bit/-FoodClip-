@@ -70,7 +70,7 @@ export function DiagnosticsPage(): JSX.Element {
         toast({ kind: 'error', message: result.error.messageVi, detail: result.error.fixHint })
         return
       }
-      toast({ kind: 'success', message: 'Đã đóng phiên Chrome của Food Tool' })
+      toast({ kind: 'success', message: 'Đã đóng phiên Chrome của FoodClip' })
       setIsolation(null)
     } catch (error) {
       toast({ kind: 'error', message: errorText(error) })
@@ -178,7 +178,7 @@ export function DiagnosticsPage(): JSX.Element {
           <div className="card px-4 py-4">
             <SectionTitle
               title="Tách biệt trình duyệt"
-              hint="Chỉ kết nối Chrome do Food Tool tự mở, đúng thư mục và đúng tiến trình."
+              hint="Chỉ kết nối Chrome do FoodClip tự mở, đúng thư mục và đúng tiến trình."
               action={
                 <Button size="sm" variant="secondary" loading={checking} onClick={() => void checkIsolation()}>
                   Kiểm tra ngay
@@ -197,7 +197,7 @@ export function DiagnosticsPage(): JSX.Element {
                     : 'Có phiên cần kiểm tra lại'}
               </Chip>
               <span className="text-[11px] text-faint">
-                {`${sessions.length} phiên của Food Tool · ${isolation?.foreignPorts.length ?? 0} cổng lạ`}
+                {`${sessions.length} phiên của FoodClip · ${isolation?.foreignPorts.length ?? 0} cổng lạ`}
               </span>
             </div>
             {sessions.length > 0 && (
@@ -290,7 +290,7 @@ export function DiagnosticsPage(): JSX.Element {
           )}
 
           <p className="text-center text-[10.5px] leading-relaxed text-faint">
-            Food Tool không gửi báo cáo đi đâu. Tệp nhật ký chỉ nằm trong thư mục dữ liệu của bạn.
+            FoodClip không gửi báo cáo đi đâu. Tệp nhật ký chỉ nằm trong thư mục dữ liệu của bạn.
           </p>
         </div>
       )}

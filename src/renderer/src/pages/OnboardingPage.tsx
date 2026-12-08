@@ -122,7 +122,7 @@ export function OnboardingPage(): JSX.Element {
         <div className="flex h-14 items-center justify-between border-b border-border/60 px-6">
           <div className="flex items-center gap-2 lg:hidden">
             <LogoMark size={24} />
-            <span className="text-[13px] font-semibold text-text">Food Tool</span>
+            <span className="text-[13px] font-semibold text-text">FoodClip</span>
           </div>
           <div className="ml-auto flex items-center gap-2">
             {Array.from({ length: TOTAL }, (_, index) => (
@@ -146,7 +146,7 @@ export function OnboardingPage(): JSX.Element {
               <StepShell
                 eyebrow="Chào mừng"
                 title="Bắt đầu trong 2 phút"
-                body="Food Tool sẽ hướng dẫn bạn chọn chỗ lưu dữ liệu, kiểm tra Chrome và làm quen với kỹ năng viết prompt. Không cần tài khoản Food Tool."
+                body="FoodClip sẽ hướng dẫn bạn chọn chỗ lưu dữ liệu, kiểm tra Chrome và làm quen với kỹ năng viết prompt. Không cần tài khoản FoodClip."
               >
                 <div className="space-y-2.5">
                   {[
@@ -183,7 +183,7 @@ export function OnboardingPage(): JSX.Element {
               <StepShell
                 eyebrow="Bước 1 · Dữ liệu"
                 title="Chọn nơi lưu dữ liệu"
-                body="Mọi dự án, ảnh, video và nhật ký sẽ nằm trong thư mục này. Food Tool chỉ để một tệp nhỏ trên ổ C để nhớ đường dẫn."
+                body="Mọi dự án, ảnh, video và nhật ký sẽ nằm trong thư mục này. FoodClip chỉ để một tệp nhỏ trên ổ C để nhớ đường dẫn."
               >
                 <div className="rounded-xl border border-border bg-card/60 px-4 py-4">
                   <FieldLabel hint="nên chọn ổ còn nhiều chỗ">Thư mục dữ liệu</FieldLabel>
@@ -194,7 +194,7 @@ export function OnboardingPage(): JSX.Element {
                     </Button>
                   </div>
                   <div className="mt-3 rounded-lg border border-info/20 bg-info/[0.05] px-3 py-2.5 text-[11px] leading-relaxed text-muted">
-                    Nếu chọn thư mục khác, Food Tool cần mở lại để áp dụng. Dữ liệu cũ vẫn giữ nguyên tại chỗ cũ.
+                    Nếu chọn thư mục khác, FoodClip cần mở lại để áp dụng. Dữ liệu cũ vẫn giữ nguyên tại chỗ cũ.
                   </div>
                   {status.data?.disk && (
                     <div className="mt-3 flex items-center justify-between rounded-lg border border-border/70 bg-white/[0.02] px-3 py-2 text-[11px]">
@@ -217,7 +217,7 @@ export function OnboardingPage(): JSX.Element {
               <StepShell
                 eyebrow="Bước 2 · Trình duyệt"
                 title="Kiểm tra Google Chrome"
-                body="Food Tool dùng Chrome thật trên máy bạn. Mỗi tài khoản sẽ có một thư mục riêng, không dùng chung với Chrome bạn đang mở."
+                body="FoodClip dùng Chrome thật trên máy bạn. Mỗi tài khoản sẽ có một thư mục riêng, không dùng chung với Chrome bạn đang mở."
               >
                 <div className="rounded-xl border border-border bg-card/60 px-4 py-4">
                   <div className="flex items-center justify-between gap-4">
@@ -291,7 +291,7 @@ export function OnboardingPage(): JSX.Element {
                   ))}
                 </div>
                 <div className="mt-4 rounded-xl border border-accent/20 bg-accent-soft px-4 py-3 text-[11.5px] leading-relaxed text-[#F0C9AE]">
-                  Bạn có thể sửa kỹ năng sau. Food Tool giữ lại phiên bản cũ để quay lại nếu cần.
+                  Bạn có thể sửa kỹ năng sau. FoodClip giữ lại phiên bản cũ để quay lại nếu cần.
                 </div>
                 <NavRow onBack={() => void persistStep(3)}>
                   <Button variant="primary" size="lg" leftIcon={Wand2} rightIcon={ArrowRight} loading={saving} onClick={() => void finish()}>

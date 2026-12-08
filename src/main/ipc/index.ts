@@ -8,11 +8,17 @@ import type {
   AppSettings,
   BrowserIsolationReport,
   CreateProjectInput,
+  CreateScenesInput,
   DiagReport,
+  ExcelWriteOutcome,
+  ImportSourceInput,
   Project,
+  Scene,
+  ScenePatch,
   SkillSaveInput,
   AccountCreateInput,
-  ApiResult
+  ApiResult,
+  UpdateProjectMetaInput
 } from '@shared/types'
 import { FoodToolError, makeError } from '@shared/errors'
 import { getBootPaths, hasDataRoot, relaunchApp, resourcesDir, saveChosenRoot } from '../paths'
@@ -35,6 +41,9 @@ import { getQueueState, pauseQueue, resumeQueue } from '../services/queue'
 import { workerStatus } from '../workers'
 import { logger } from '../services/logger'
 import { isPathInside, isWritableDir } from '@shared/paths-core'
+import { updateExcelRowStatus, appendProjectRow } from '../services/excel'
+import { createScenes, deleteScenes, importSourceVideo, reorderScenes, smartSortScenes, updateScene } from '../services/scenes'
+import { markLaterStepsReview, setOrderLocked, updateProjectMeta } from '../services/projects'
 import {
   checkIsolation,
   checkLogin,
@@ -44,6 +53,7 @@ import {
   openLogin,
   snapshotSessions
 } from '../services/chromeSession'
+import type { ExcelRowProjectInput } from '@shared/types'
 
 function ok<T>(data: T): ApiResult<T> {
   return { ok: true, data }
@@ -159,7 +169,7 @@ export function registerIpc(): void {
     try {
       const parent = getBootPaths().dataRoot ? path.dirname(getBootPaths().dataRoot!) : 'E:\\'
       const result = await dialog.showOpenDialog({
-        title: 'Chọn nơi lưu dữ liệu Food Tool',
+        title: 'Chọn nơi lưu dữ liệu FoodClip',
         defaultPath: parent,
         buttonLabel: 'Dùng thư mục này',
         properties: ['openDirectory', 'createDirectory']
@@ -252,6 +262,69 @@ export function registerIpc(): void {
   handle<{ id: string; step: number }, Project>(IPC.projectsTouchStep, ({ id, step }) => {
     requireRoot()
     return setProjectStep(id, step)
+  })
+
+  handle<{ id: string; input: UpdateProjectMetaInput }, Project>(IPC.projectsUpdate, ({ id, input }) => {
+    requireRoot()
+    return updateProjectMeta(id, input)
+  })
+
+  handle<{ id: string; locked: boolean }, Project>(IPC.projectsSetOrderLocked, ({ id, locked }) => {
+    requireRoot()
+    return setOrderLocked(id, locked)
+  })
+
+  handle<{ id: string; fromStep: number }, Project>(IPC.projectsMarkReviewLater, ({ id, fromStep }) => {
+    requireRoot()
+    return markLaterStepsReview(id, fromStep)
+  })
+
+  handle<{ projectId: string; payload: CreateScenesInput }, Scene[]>(IPC.scenesCreate, ({ projectId, payload }) => {
+    requireRoot()
+    return createScenes(projectId, payload)
+  })
+
+  handle<{ id: string; patch: ScenePatch }, Scene | null>(IPC.scenesUpdate, ({ id, patch }) => {
+    requireRoot()
+    return updateScene(id, patch)
+  })
+
+  handle<{ projectId: string; sceneIds: string[] }, { removed: number }>(IPC.scenesDelete, ({ projectId, sceneIds }) => {
+    requireRoot()
+    return { removed: deleteScenes(projectId, sceneIds) }
+  })
+
+  handle<{ projectId: string; orderedIds: string[] }, Scene[]>(IPC.scenesReorder, ({ projectId, orderedIds }) => {
+    requireRoot()
+    return reorderScenes(projectId, orderedIds)
+  })
+
+  handle<ImportSourceInput, Awaited<ReturnType<typeof importSourceVideo>>>(IPC.scenesImport, async (input) => {
+    requireRoot()
+    return importSourceVideo(input)
+  })
+
+  handle<{ projectId: string }, ReturnType<typeof smartSortScenes>>(IPC.scenesSmartSort, ({ projectId }) => {
+    requireRoot()
+    return smartSortScenes(projectId)
+  })
+
+  handle<{ project: ExcelRowProjectInput }, ApiResult<ExcelWriteOutcome>>(IPC.excelAppend, async ({ project }) => {
+    requireRoot()
+    const outcome = await appendProjectRow(project)
+    if (!outcome.ok) {
+      return { ok: false, error: makeError(outcome.errorCode, { messageVi: outcome.messageVi, fixHint: undefined }) }
+    }
+    return { ok: true, data: outcome }
+  })
+
+  handle<{ projectId: string }, ApiResult<ExcelWriteOutcome>>(IPC.excelUpdateStatus, async ({ projectId }) => {
+    requireRoot()
+    const outcome = await updateExcelRowStatus(projectId)
+    if (!outcome.ok) {
+      return { ok: false, error: makeError(outcome.errorCode, { messageVi: outcome.messageVi, fixHint: undefined }) }
+    }
+    return { ok: true, data: outcome }
   })
 
   handle<string, ReturnType<typeof openProject>>('projects:scenes', (id) => {

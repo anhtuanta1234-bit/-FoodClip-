@@ -128,7 +128,7 @@ async function main() {
     assert(await foreignAlive(), 'Chrome lạ chưa sẵn sàng')
     console.log(`Chrome lạ đang giữ cổng ${FOREIGN_PORT} (PID ${foreign.pid})`)
 
-    // 2. Mở app Food Tool với dữ liệu tách riêng.
+    // 2. Mở app FoodClip với dữ liệu tách riêng.
     appHandle = await launchApp()
     const { page, errors } = appHandle
     await page.waitForTimeout(1500)
@@ -139,13 +139,13 @@ async function main() {
 
     const opened = await callApi(page, (id) => window.foodTool.accounts.openLogin(id), account.id)
     const session = opened.session
-    console.log(`Food Tool mở phiên riêng: PID ${session.pid}, cổng ${session.port}`)
-    assert(session.port !== FOREIGN_PORT, 'Food Tool không được dùng lại cổng của Chrome lạ')
-    assert(session.isOurs === true, 'Phiên mới phải được xác minh thuộc Food Tool')
+    console.log(`FoodClip mở phiên riêng: PID ${session.pid}, cổng ${session.port}`)
+    assert(session.port !== FOREIGN_PORT, 'FoodClip không được dùng lại cổng của Chrome lạ')
+    assert(session.isOurs === true, 'Phiên mới phải được xác minh thuộc FoodClip')
 
     const sessions = await callApi(page, () => window.foodTool.browser.sessions())
-    assert(sessions.length === 1, `Phải có đúng 1 phiên Food Tool, đang có ${sessions.length}`)
-    assert(sessions[0].isOurs === true, 'Phiên Food Tool phải khớp tiến trình và thư mục')
+    assert(sessions.length === 1, `Phải có đúng 1 phiên FoodClip, đang có ${sessions.length}`)
+    assert(sessions[0].isOurs === true, 'Phiên FoodClip phải khớp tiến trình và thư mục')
 
     const report = await callApi(page, () => window.foodTool.diag.browserIsolation())
     console.log(`Cách ly: ${report.sessions.length} phiên riêng · cổng lạ: ${report.foreignPorts.join(', ') || 'không'}`)
@@ -153,7 +153,7 @@ async function main() {
     assert(report.foreignPorts.includes(FOREIGN_PORT), `Phải nhận ra cổng ${FOREIGN_PORT} là của chương trình khác`)
     assert(
       !report.sessions.some((item) => item.port === FOREIGN_PORT),
-      'Không được coi Chrome lạ là phiên của Food Tool'
+      'Không được coi Chrome lạ là phiên của FoodClip'
     )
     assert(await foreignAlive(), 'Chrome lạ phải còn sống sau khi kiểm tra cách ly')
 
@@ -162,17 +162,17 @@ async function main() {
     assert(check.state === 'chua_dang_nhap', 'Hồ sơ Chrome mới phải được nhận là chưa đăng nhập')
     assert(await foreignAlive(), 'Chrome lạ phải còn sống sau khi kiểm tra đăng nhập')
 
-    // 3. Đóng đúng phiên của Food Tool.
+    // 3. Đóng đúng phiên của FoodClip.
     await callApi(page, (id) => window.foodTool.browser.close(id), session.id)
-    assert(await foreignAlive(), `Đóng phiên Food Tool không được tắt Chrome lạ ở cổng ${FOREIGN_PORT}`)
+    assert(await foreignAlive(), `Đóng phiên FoodClip không được tắt Chrome lạ ở cổng ${FOREIGN_PORT}`)
     const foreignChild = foreign.exitCode === null
     assert(foreignChild, 'Tiến trình Chrome lạ không được bị tắt')
-    assert(await ownPortClosed(session.port), 'Cổng của phiên Food Tool phải đóng sau khi đóng phiên')
+    assert(await ownPortClosed(session.port), 'Cổng của phiên FoodClip phải đóng sau khi đóng phiên')
     const after = await callApi(page, () => window.foodTool.browser.sessions())
     assert(after.length === 0, 'Danh sách phiên phải trống sau khi đóng')
 
     const profileOutsideRoot = !session.profileDir.toLowerCase().startsWith(root.toLowerCase())
-    assert(profileOutsideRoot === false, 'Thư mục Chrome của Food Tool phải nằm trong ổ dữ liệu')
+    assert(profileOutsideRoot === false, 'Thư mục Chrome của FoodClip phải nằm trong ổ dữ liệu')
     assert(fs.existsSync(session.profileDir), 'Thư mục hồ sơ phải còn nguyên sau khi đóng phiên')
 
     if (errors.length) failures.push(...errors)

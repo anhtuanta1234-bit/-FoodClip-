@@ -21,6 +21,19 @@ export const IPC = {
   projectsDuplicate: 'projects:duplicate',
   projectsRemove: 'projects:remove',
   projectsTouchStep: 'projects:touch-step',
+  projectsUpdate: 'projects:update',
+  projectsSetOrderLocked: 'projects:set-order-locked',
+  projectsMarkReviewLater: 'projects:mark-review-later',
+
+  scenesCreate: 'scenes:create',
+  scenesUpdate: 'scenes:update',
+  scenesDelete: 'scenes:delete',
+  scenesReorder: 'scenes:reorder',
+  scenesImport: 'scenes:import',
+  scenesSmartSort: 'scenes:smart-sort',
+
+  excelAppend: 'excel:append',
+  excelUpdateStatus: 'excel:update-status',
 
   systemStatus: 'system:status',
 

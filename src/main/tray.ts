@@ -1,21 +1,21 @@
 import path from 'node:path'
 import fs from 'node:fs'
 import { app, BrowserWindow, Menu, Tray, nativeImage, shell } from 'electron'
-import { getBootPaths, getDataRoot, hasDataRoot, relaunchApp } from './paths'
+import { getBootPaths, getDataRoot, hasDataRoot, relaunchApp, resourcesDir } from './paths'
 
 let tray: Tray | null = null
 
 export function setupTray(getWindow: () => BrowserWindow | null): void {
   if (tray) return
-  const iconPath = path.join(app.getAppPath(), 'resources', 'tray.png')
+  const iconPath = path.join(resourcesDir(), 'tray.png')
   if (!fs.existsSync(iconPath)) return
   const image = nativeImage.createFromPath(iconPath)
   if (image.isEmpty()) return
   tray = new Tray(image.resize({ width: 16, height: 16 }))
-  tray.setToolTip('Food Tool — Xưởng làm video đồ ăn vặt')
+  tray.setToolTip('FoodClip — Xưởng làm video đồ ăn vặt')
   const menu = Menu.buildFromTemplate([
     {
-      label: 'Mở Food Tool',
+      label: 'Mở FoodClip',
       click: () => {
         const win = getWindow()
         if (win) {
@@ -32,7 +32,7 @@ export function setupTray(getWindow: () => BrowserWindow | null): void {
       }
     },
     { type: 'separator' },
-    { label: 'Thoát Food Tool', click: () => app.quit() }
+    { label: 'Thoát FoodClip', click: () => app.quit() }
   ])
   tray.setContextMenu(menu)
   tray.on('double-click', () => {

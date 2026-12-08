@@ -5,7 +5,11 @@ import type {
   AppSettings,
   BrowserSessionInfo,
   CreateProjectInput,
-  SkillSaveInput
+  CreateScenesInput,
+  ExcelRowProjectInput,
+  SkillSaveInput,
+  ScenePatch,
+  UpdateProjectMetaInput
 } from '@shared/types'
 import { api, unwrap } from '../lib/bridge'
 
@@ -185,6 +189,102 @@ export function useCreateAccount() {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: qk.accounts })
       void client.invalidateQueries({ queryKey: qk.status })
+    }
+  })
+}
+
+export function useUpdateProjectMeta() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, input }: { id: string; input: UpdateProjectMetaInput }) =>
+      unwrap(await api.projects.update(id, input)),
+    onSuccess: (_data, vars) => {
+      void client.invalidateQueries({ queryKey: qk.projects })
+      void client.invalidateQueries({ queryKey: qk.project(vars.id) })
+    }
+  })
+}
+
+export function useSetOrderLocked() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, locked }: { id: string; locked: boolean }) => unwrap(await api.projects.setOrderLocked(id, locked)),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: qk.projects })
+    }
+  })
+}
+
+export function useMarkReviewLater() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, fromStep }: { id: string; fromStep: number }) =>
+      unwrap(await api.projects.markReviewLater(id, fromStep)),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: qk.projects })
+    }
+  })
+}
+
+export function useCreateScenes() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ projectId, input }: { projectId: string; input: CreateScenesInput }) =>
+      unwrap(await api.scenes.create(projectId, input)),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: qk.projects })
+    }
+  })
+}
+
+export function useUpdateScene() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, patch }: { id: string; patch: ScenePatch }) => unwrap(await api.scenes.update(id, patch)),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: qk.projects })
+    }
+  })
+}
+
+export function useDeleteScenes() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ projectId, sceneIds }: { projectId: string; sceneIds: string[] }) =>
+      unwrap(await api.scenes.remove(projectId, sceneIds)),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: qk.projects })
+    }
+  })
+}
+
+export function useReorderScenes() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ projectId, orderedIds }: { projectId: string; orderedIds: string[] }) =>
+      unwrap(await api.scenes.reorder(projectId, orderedIds)),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: qk.projects })
+    }
+  })
+}
+
+export function useAppendExcelRow() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (project: ExcelRowProjectInput) => unwrap(await api.excel.append(project)),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: qk.projects })
+    }
+  })
+}
+
+export function useUpdateExcelStatus() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (projectId: string) => unwrap(await api.excel.updateStatus(projectId)),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: qk.projects })
     }
   })
 }

@@ -1,6 +1,6 @@
 export const vi = {
   app: {
-    name: 'Food Tool',
+    name: 'FoodClip',
     tagline: 'Xưởng làm video đồ ăn vặt tự động'
   },
   nav: {
@@ -89,7 +89,7 @@ export const vi = {
     sortName: 'Tên A→Z',
     sortProgress: 'Gần xong nhất',
     emptyTitle: 'Chưa có dự án nào',
-    emptyBody: 'Tạo dự án đầu tiên, dán link TikTok và để Food Tool lo phần còn lại.',
+    emptyBody: 'Tạo dự án đầu tiên, dán link TikTok và để FoodClip lo phần còn lại.',
     openProject: 'Mở dự án',
     noProjectsMatch: 'Không tìm thấy dự án phù hợp',
     noProjectsMatchBody: 'Thử từ khoá khác hoặc bỏ bộ lọc.',
@@ -131,7 +131,7 @@ export const vi = {
     storage: 'Dung lượng'
   },
   onboarding: {
-    title: 'Chào mừng đến Food Tool',
+    title: 'Chào mừng đến FoodClip',
     subtitle: '5 bước nhanh để bắt đầu làm video đầu tiên.',
     step1: 'Chọn nơi lưu dữ liệu',
     step2: 'Kiểm tra máy',
@@ -140,7 +140,7 @@ export const vi = {
     step5: 'Làm thử',
     skip: 'Bỏ qua',
     start: 'Bắt đầu',
-    finish: 'Vào Food Tool',
+    finish: 'Vào FoodClip',
     dataRootLabel: 'Thư mục dữ liệu',
     dataRootHint: 'Video và ảnh rất nặng nên mình cất ở ổ E cho đỡ đầy ổ C.',
     changeFolder: 'Đổi thư mục',
@@ -153,7 +153,7 @@ export const vi = {
     ramOk: 'RAM {value}',
     ramLow: 'RAM dưới 16 GB, nên đóng bớt ứng dụng khi chạy nhiều việc.',
     chooseChrome: 'Chọn đường dẫn Chrome',
-    accountsHint: 'Bạn tự đăng nhập trong cửa sổ Chrome riêng của Food Tool. Tool không lưu mật khẩu.',
+    accountsHint: 'Bạn tự đăng nhập trong cửa sổ Chrome riêng của FoodClip. Tool không lưu mật khẩu.',
     gemHint: 'Dán link Gem đã chứa sẵn kỹ năng. Có thể bổ sung sau trong mục Kỹ năng.',
     gemPlaceholder: 'https://gemini.google.com/gem/…',
     testRunTitle: 'Sẵn sàng làm video đầu tiên',

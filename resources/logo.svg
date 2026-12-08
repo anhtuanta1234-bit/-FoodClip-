@@ -1,31 +1,31 @@
 <svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <linearGradient id="bg" x1="64" y1="40" x2="456" y2="472" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#FF7A1A" />
+      <stop stop-color="#FF8A1F" />
       <stop offset="0.55" stop-color="#FF5A2E" />
       <stop offset="1" stop-color="#FF3D6E" />
     </linearGradient>
     <linearGradient id="gloss" x1="96" y1="64" x2="416" y2="448" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#FFFFFF" stop-opacity="0.22" />
+      <stop stop-color="#FFFFFF" stop-opacity="0.20" />
       <stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0" />
     </linearGradient>
-    <mask id="bite">
-      <rect width="512" height="512" fill="white" />
-      <circle cx="376" cy="246" r="66" fill="black" />
-    </mask>
-    <filter id="shadow" x="40" y="40" width="432" height="460" filterUnits="userSpaceOnUse">
-      <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#7A1220" flood-opacity="0.35" />
+    <filter id="shadow" x="80" y="110" width="352" height="376" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#7A1220" flood-opacity="0.32" />
     </filter>
   </defs>
   <rect x="16" y="16" width="480" height="480" rx="120" fill="url(#bg)" />
   <rect x="16" y="16" width="480" height="480" rx="120" fill="url(#gloss)" />
-  <g filter="url(#shadow)" mask="url(#bite)">
-    <path d="M178 148.5C178 136.2 191.4 128.6 201.8 135L356 224C366.5 230.2 366.5 245.8 356 252L201.8 341C191.4 347.4 178 339.8 178 327.5V148.5Z" fill="white" />
+  <g filter="url(#shadow)">
+    <path d="M132 280C132 196 187 144 256 144C325 144 380 196 380 280Z" fill="#FFF4E3" />
+    <ellipse cx="208" cy="216" rx="12" ry="8.5" fill="#F2B57A" fill-opacity="0.85" />
+    <ellipse cx="256" cy="198" rx="12" ry="8.5" fill="#F2B57A" fill-opacity="0.85" />
+    <ellipse cx="306" cy="218" rx="12" ry="8.5" fill="#F2B57A" fill-opacity="0.85" />
+    <ellipse cx="232" cy="244" rx="12" ry="8.5" fill="#F2B57A" fill-opacity="0.85" />
+    <ellipse cx="284" cy="242" rx="12" ry="8.5" fill="#F2B57A" fill-opacity="0.85" />
+    <path d="M128 288Q160 268 192 286Q224 304 256 286Q288 268 320 286Q352 304 384 286L384 308Q352 324 320 308Q288 292 256 310Q224 328 192 310Q160 292 128 308Z" fill="#7BD88F" />
+    <rect x="156" y="306" width="200" height="30" rx="10" fill="#FFC94D" />
+    <rect x="144" y="340" width="224" height="46" rx="22" fill="#7A4327" />
+    <path d="M144 390H368V402C368 426.3 348.3 446 324 446H188C163.7 446 144 426.3 144 402V390Z" fill="#FFF4E3" />
   </g>
-  <circle cx="376" cy="246" r="66" fill="#FF4A3A" />
-  <circle cx="376" cy="246" r="58" fill="#FF5A33" />
-  <circle cx="376" cy="246" r="58" fill="url(#gloss)" />
-  <path d="M400 94C406.4 122.8 419.2 135.6 448 142C419.2 148.4 406.4 161.2 400 190C393.6 161.2 380.8 148.4 352 142C380.8 135.6 393.6 122.8 400 94Z" fill="white" fill-opacity="0.95" />
-  <circle cx="392" cy="222" r="10" fill="#B3121F" fill-opacity="0.22" />
-  <circle cx="361" cy="266" r="8" fill="#B3121F" fill-opacity="0.16" />
+  <path d="M404 116C408.8 132.4 414.6 138.2 431 143C414.6 147.8 408.8 153.6 404 170C399.2 153.6 393.4 147.8 377 143C393.4 138.2 399.2 132.4 404 116Z" fill="white" fill-opacity="0.9" />
 </svg>

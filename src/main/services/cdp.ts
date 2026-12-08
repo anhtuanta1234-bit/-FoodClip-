@@ -24,7 +24,7 @@ function textOf(data: unknown): string {
 
 /**
  * Kết nối DevTools tối giản tới đúng cổng đã được xác minh thuộc Chrome của
- * Food Tool. Đóng kết nối chỉ ngắt WebSocket, không tắt trình duyệt.
+ * FoodClip. Đóng kết nối chỉ ngắt WebSocket, không tắt trình duyệt.
  */
 export class CdpConnection {
   private readonly socket: WebSocket

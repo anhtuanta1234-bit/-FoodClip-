@@ -2,6 +2,7 @@ import { app } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
+  APP_ID,
   DATA_FOLDERS,
   DEFAULT_DATA_ROOT,
   PACKAGE_NAME,
@@ -60,7 +61,7 @@ export function bootstrapPaths(): BootPaths {
     app.setPath('userData', fallback)
   }
 
-  app.setAppUserModelId('com.foodtool.app')
+  app.setAppUserModelId(APP_ID)
   bootPaths = {
     appDataDir,
     pointerFile,
