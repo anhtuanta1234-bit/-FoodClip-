@@ -90,7 +90,7 @@ export function ContextMenu(): JSX.Element | null {
       />
       <div className="my-1 h-px bg-border" />
       <div className="px-2.5 py-1 text-[9.5px] uppercase tracking-[0.12em] text-faint/70">
-        {APP_NAME} · bản {APP_VERSION}
+        {APP_NAME} · phiên bản {APP_VERSION}
       </div>
     </div>
   )

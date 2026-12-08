@@ -125,7 +125,7 @@ DuAn\<ten-du-an>\
 
 - Một giao diện tối duy nhất, bố cục gọn, thẻ 2–4 cột.
 - Mọi chữ trên màn hình bằng tiếng Việt có dấu, không dùng thuật ngữ kỹ thuật.
-- Phím tắt: `Ctrl+K` mở bảng lệnh, `Ctrl+R` tải lại giao diện, `F12` mở công cụ khi chạy từ mã nguồn.
+- Phím tắt: `Ctrl+R` tải lại giao diện, `F12` mở công cụ khi chạy từ mã nguồn.
 
 ## Kiến trúc
 

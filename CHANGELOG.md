@@ -11,6 +11,8 @@ Mọi thay đổi đáng chú ý của FoodClip được ghi ở đây. Dự án
 - Sửa đường dẫn tài nguyên khi đóng gói: biểu tượng cửa sổ và khay hệ thống giờ đọc đúng từ thư mục tài nguyên của app đã đóng gói.
 - Thêm lệnh `npm run deploy:desktop`: dựng bản chạy, chép sang `E:\FoodClip` và tạo lối tắt trên màn hình chính.
 - Bộ cài đặt NSIS `FoodClip-0.3.1-setup.exe` tạo bằng `npm run pack`.
+- Thanh trên gọn hơn: bỏ tiêu đề “Trang chủ”, bỏ nút “Tạo dự án” và bỏ ô tìm kiếm/bảng lệnh nhanh.
+- Nhãn phiên bản hiển thị “Phiên bản 0.3.1” thay cho “Bản 0.3.1”.
 - Dữ liệu vẫn giữ nguyên tại `E:\FoodTool`; tệp nhớ đường dẫn trên ổ C không đổi.
 
 ## [0.3.0] — Chặng 2: Bước 1, Excel và sắp xếp cảnh

@@ -114,7 +114,7 @@ export function OnboardingPage(): JSX.Element {
         </div>
         <div className="relative flex items-center gap-2 text-[10.5px] text-faint">
           <span className="h-1.5 w-1.5 rounded-full bg-success" />
-          Sẵn sàng trên Windows 10/11 · Bản {APP_VERSION}
+          Sẵn sàng trên Windows 10/11 · Phiên bản {APP_VERSION}
         </div>
       </aside>
 

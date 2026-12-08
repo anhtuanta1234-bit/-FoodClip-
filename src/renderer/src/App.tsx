@@ -4,7 +4,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { TitleBar } from '@/components/layout/TitleBar'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { TopBar } from '@/components/layout/TopBar'
-import { CommandPalette } from '@/components/CommandPalette'
 import { ContextMenu } from '@/components/ContextMenu'
 import { Toasts } from '@/components/ui/Toasts'
 import { TooltipProvider } from '@/components/ui/Tooltip'
@@ -69,13 +68,7 @@ function AppShell(): JSX.Element {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      const ctrl = event.ctrlKey || event.metaKey
-      if (ctrl && event.key.toLowerCase() === 'k') {
-        event.preventDefault()
-        useUi.getState().setPaletteOpen(!useUi.getState().paletteOpen)
-      }
       if (event.key === 'Escape') {
-        useUi.getState().setPaletteOpen(false)
         useUi.getState().closeContextMenu()
       }
     }
@@ -136,7 +129,6 @@ function AppShell(): JSX.Element {
           </main>
         </div>
       </div>
-      <CommandPalette />
       <ContextMenu />
       <Toasts />
     </div>

@@ -85,7 +85,6 @@ let toastId = 1
 interface UiState {
   route: Route
   collapsed: boolean
-  paletteOpen: boolean
   shortcutsOpen: boolean
   contextMenu: ContextMenuState | null
   toasts: ToastItem[]
@@ -93,7 +92,6 @@ interface UiState {
   openProjectStep: (projectId: string, step: number) => void
   toggleCollapsed: () => void
   setCollapsed: (value: boolean) => void
-  setPaletteOpen: (value: boolean) => void
   setShortcutsOpen: (value: boolean) => void
   openContextMenu: (menu: ContextMenuState) => void
   closeContextMenu: () => void
@@ -104,18 +102,17 @@ interface UiState {
 export const useUi = create<UiState>((set, get) => ({
   route: loadRoute(),
   collapsed: loadCollapsed(),
-  paletteOpen: false,
   shortcutsOpen: false,
   contextMenu: null,
   toasts: [],
   navigate: (route) => {
     persistRoute(route)
-    set({ route, paletteOpen: false, contextMenu: null })
+    set({ route, contextMenu: null })
   },
   openProjectStep: (projectId, step) => {
     const route: Route = { name: 'project', projectId, step }
     persistRoute(route)
-    set({ route, paletteOpen: false, contextMenu: null })
+    set({ route, contextMenu: null })
   },
   toggleCollapsed: () => {
     const next = !get().collapsed
@@ -134,7 +131,6 @@ export const useUi = create<UiState>((set, get) => ({
     }
     set({ collapsed: value })
   },
-  setPaletteOpen: (value) => set({ paletteOpen: value }),
   setShortcutsOpen: (value) => set({ shortcutsOpen: value }),
   openContextMenu: (menu) => set({ contextMenu: menu }),
   closeContextMenu: () => set({ contextMenu: null }),
