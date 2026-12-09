@@ -6,12 +6,11 @@ directories:
   output: dist
   buildResources: resources
 
-# Khi phát hành: thay owner bằng tài khoản GitHub của bạn, rồi chạy
-# `npm run pack -- --publish always` với biến môi trường GH_TOKEN.
+# Phát hành lên GitHub Releases (tự dùng khi bấm "Cập nhật ngay" trong app).
 publish:
   provider: github
-  owner: ten-tai-khoan
-  repo: FoodClip
+  owner: anhtuanta1234-bit
+  repo: -FoodClip-
   releaseType: release
 
 files:
