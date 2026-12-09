@@ -1,4 +1,4 @@
-import fs from 'node:fs'
+﻿import fs from 'node:fs'
 import path from 'node:path'
 import { Buffer } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
@@ -18,10 +18,6 @@ if (!fs.existsSync(path.join(source, exeName))) {
   fail('Chưa có bản đóng gói. Hãy chạy "npm run pack:dir" trước.')
 }
 
-if (source.toLowerCase() === dest.toLowerCase()) {
-  fail('Thư mục đích trùng với thư mục đóng gói.')
-}
-
 fs.mkdirSync(dest, { recursive: true })
 let copied = 0
 try {
@@ -33,7 +29,7 @@ try {
 } catch (error) {
   copied = error.status ?? 16
 }
-// Robocopy: 0-7 là thành công (1 = có tệp được chép), từ 8 là lỗi.
+// Robocopy: 0-7 là thành công, từ 8 là lỗi.
 if (copied >= 8) fail(`Không chép được ứng dụng (mã ${copied}).`)
 
 const exe = path.join(dest, exeName)
