@@ -30,6 +30,24 @@ Mọi thay đổi đáng chú ý của FoodClip được ghi ở đây. Dự án
 - Tải ảnh Flow về `05_anh_flow`, hiển thị 4 khung kèm % như Flow; chọn ảnh hoặc làm lại ngay trên ảnh đó.
 - Nút “Chạy tất cả”, “Đóng Chrome Flow” và xác nhận sang Bước 4.
 
+### Bước 1: video nguồn hiện ngay
+
+- Dán link TikTok là FoodClip tự tải video và hiện trong khung nguồn; vẫn có nút “Tải lại video”.
+- Chọn, kéo thả hoặc dán video từ máy thì video được đưa vào dự án và hiện trong khung nguồn trước.
+- Nút “Lấy cảnh” chỉ tách cảnh từ video đã có, không tải lại video.
+
+### Bước 4: Prompt video và xoá logo
+
+- Bước Prompt video có giao diện giống Bước 2: tải toàn bộ ảnh đã chọn lên Gem đúng thứ tự cảnh, gửi câu lệnh `@prompt-video-review-thực`, đọc prompt video từng cảnh và xác nhận sang bước sau.
+- Bật xoá logo trong Cài đặt thì quy trình thành 8 bước; Bước 4 là xoá logo bằng Adobe Firefly, các bước sau dồn lại. Mặc định tắt để giữ 7 bước.
+- Firefly tự quét vùng logo cố định đã khai báo (vị trí + cỡ vùng), chạy từng cảnh hoặc “Chạy tất cả”, xem ảnh trước/sau, làm lại và đóng Chrome khi xong.
+- Ảnh đã xoá logo lưu `canh_1`, `canh_2`… đúng thứ tự cảnh trong `04_anh\_tamanhxoalogo`.
+- Cài đặt có câu lệnh Gem cho prompt ảnh và prompt video để đổi khi cần.
+
+### Giao diện Bước 3
+
+- Khung “Quá trình trên Google Flow” nằm ngang, dài toàn bộ màn hình; ảnh sản phẩm bên trái nhỏ, 4 ảnh Flow bên phải đúng tỉ lệ 9:16 kèm %.
+
 ## [0.3.0] — Chặng 2: Bước 1, Excel và sắp xếp cảnh
 
 ### Đã có

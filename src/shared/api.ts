@@ -13,10 +13,15 @@ import type {
   FlowProgress,
   FlowRunAllResult,
   FlowRunInput,
+  FireflyProgress,
+  FireflyRunAllResult,
+  FireflyRunInput,
   GeminiProgress,
   GeminiRunResult,
   Job,
   LoginCheckResult,
+  PrepareSourceInput,
+  PrepareSourceResult,
   Project,
   ProjectOpenResult,
   ProjectSummary,
@@ -81,13 +86,28 @@ export interface FoodToolApi {
     remove(projectId: string, sceneIds: string[]): Promise<ApiResult<{ removed: number }>>
     reorder(projectId: string, orderedIds: string[]): Promise<ApiResult<Scene[]>>
     importSource(input: ImportSourceInput): Promise<ApiResult<ImportSourceResult>>
+    prepareSource(input: PrepareSourceInput): Promise<ApiResult<PrepareSourceResult>>
     smartSort(projectId: string): Promise<ApiResult<{ scenes: Scene[]; mode: 'time' | 'gemini'; note: string }>>
     saveGemPrompt(sceneId: string, prompt: string | null): Promise<ApiResult<Scene | null>>
+    saveVideoPrompt(sceneId: string, prompt: string | null): Promise<ApiResult<Scene | null>>
   },
   gemini: {
     run(projectId: string, skillId?: string | null): Promise<ApiResult<GeminiRunResult>>
     confirm(projectId: string): Promise<ApiResult<Project>>
     onProgress(callback: (progress: GeminiProgress) => void): () => void
+  },
+  videoPrompt: {
+    run(projectId: string): Promise<ApiResult<GeminiRunResult>>
+    confirm(projectId: string): Promise<ApiResult<Project>>
+    onProgress(callback: (progress: GeminiProgress) => void): () => void
+  },
+  firefly: {
+    run(input: FireflyRunInput): Promise<ApiResult<Scene>>
+    runAll(projectId: string): Promise<ApiResult<FireflyRunAllResult>>
+    confirm(projectId: string): Promise<ApiResult<Project>>
+    close(): Promise<ApiResult<boolean>>
+    reset(sceneId: string): Promise<ApiResult<Scene | null>>
+    onProgress(callback: (progress: FireflyProgress) => void): () => void
   },
   flow: {
     run(input: FlowRunInput): Promise<ApiResult<FlowImage[]>>

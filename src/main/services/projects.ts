@@ -34,6 +34,8 @@ interface ProjectRow {
   day_key: string | null
   gem_state: string | null
   gem_message: string | null
+  video_state: string | null
+  video_message: string | null
 }
 
 interface SceneRow {
@@ -56,18 +58,25 @@ interface SceneRow {
   flow_status: string | null
   flow_images: string | null
   flow_note: string | null
+  logo_status: string | null
+  logo_image_path: string | null
+  logo_note: string | null
 }
 
 function parseStepStatus(raw: string): StepStatus[] {
+  const empty: StepStatus[] = [0, 0, 0, 0, 0, 0, 0, 0]
   try {
     const parsed = JSON.parse(raw) as unknown
-    if (Array.isArray(parsed) && parsed.length === 7) {
-      return parsed.map((value) => (value === 1 || value === 2 || value === 3 ? value : 0)) as StepStatus[]
+    if (Array.isArray(parsed)) {
+      return empty.map((_, index) => {
+        const value = parsed[index]
+        return value === 1 || value === 2 || value === 3 ? value : 0
+      })
     }
   } catch {
     // fall through
   }
-  return [0, 0, 0, 0, 0, 0, 0]
+  return empty
 }
 
 function dirForRow(row: Pick<ProjectRow, 'rel_dir' | 'slug'>): string {
@@ -135,7 +144,9 @@ function toProject(row: ProjectRow): Project {
     sourcePath,
     sourceUrlMedia: mediaUrlFor(sourcePath),
     gemState: (row.gem_state as Project['gemState']) ?? 'chua',
-    gemMessage: row.gem_message
+    gemMessage: row.gem_message,
+    videoGemState: (row.video_state as Project['videoGemState']) ?? 'chua',
+    videoGemMessage: row.video_message
   }
 }
 
@@ -167,6 +178,10 @@ function toScene(row: SceneRow): Scene {
     row.flow_status === 'dang_chay' || row.flow_status === 'xong' || row.flow_status === 'loi'
       ? row.flow_status
       : 'chua'
+  const logoStatus =
+    row.logo_status === 'dang_chay' || row.logo_status === 'xong' || row.logo_status === 'loi'
+      ? row.logo_status
+      : 'chua'
   return {
     id: row.id,
     projectId: row.project_id,
@@ -188,7 +203,11 @@ function toScene(row: SceneRow): Scene {
     productImageUrl: mediaUrlFor(row.product_image_path),
     flowStatus,
     flowImages,
-    flowNote: row.flow_note
+    flowNote: row.flow_note,
+    logoStatus,
+    logoImagePath: row.logo_image_path,
+    logoImageUrl: mediaUrlFor(row.logo_image_path),
+    logoNote: row.logo_note
   }
 }
 
@@ -234,7 +253,7 @@ export function createProject(input: CreateProjectInput): Project {
     name: validation.value,
     slug,
     step_current: 1,
-    step_status: '[1,0,0,0,0,0,0]',
+    step_status: '[1,0,0,0,0,0,0,0]',
     order_locked: 0,
     product_name: input.productName ?? null,
     product_info: input.productInfo ?? null,
@@ -250,7 +269,9 @@ export function createProject(input: CreateProjectInput): Project {
     rel_dir: relDir,
     day_key: dayKey,
     gem_state: 'chua',
-    gem_message: null
+    gem_message: null,
+    video_state: 'chua',
+    video_message: null
   }
   db.run(
     `INSERT INTO projects (id, name, slug, step_current, step_status, order_locked, product_name, product_info, caption, hashtags, created_at, updated_at, rel_dir, day_key, gem_state)
@@ -334,14 +355,15 @@ export function setProjectStep(id: string, step: number, status?: StepStatus): P
   const row = db.get<ProjectRow>('SELECT * FROM projects WHERE id = ?', id)
   if (!row) throw new FoodToolError('UNKNOWN', { messageVi: 'Không tìm thấy dự án này' })
   const statuses = parseStepStatus(row.step_status)
-  if (status !== undefined) statuses[step - 1] = status
+  const safeStep = Math.min(8, Math.max(1, step))
+  if (status !== undefined) statuses[safeStep - 1] = status
   const updated: ProjectRow = {
     ...row,
-    step_current: step,
+    step_current: safeStep,
     step_status: JSON.stringify(statuses),
     updated_at: Date.now()
   }
-  db.run('UPDATE projects SET step_current = ?, step_status = ?, updated_at = ? WHERE id = ?', step, updated.step_status, updated.updated_at, id)
+  db.run('UPDATE projects SET step_current = ?, step_status = ?, updated_at = ? WHERE id = ?', safeStep, updated.step_status, updated.updated_at, id)
   writeJsonAtomic(path.join(dirForRow(updated), 'project.json'), projectJson(updated))
   return toProject(updated)
 }
@@ -352,13 +374,13 @@ export function completeStep(id: string, step: number, nextStep: number): Projec
   const row = db.get<ProjectRow>('SELECT * FROM projects WHERE id = ?', id)
   if (!row) throw new FoodToolError('UNKNOWN', { messageVi: 'Không tìm thấy dự án này' })
   const statuses = parseStepStatus(row.step_status)
-  const from = Math.min(7, Math.max(1, step)) - 1
-  const to = Math.min(7, Math.max(1, nextStep)) - 1
+  const from = Math.min(8, Math.max(1, step)) - 1
+  const to = Math.min(8, Math.max(1, nextStep)) - 1
   statuses[from] = 2
   if (to > from && statuses[to] !== 2) statuses[to] = 1
   const updated: ProjectRow = {
     ...row,
-    step_current: Math.min(7, Math.max(1, nextStep)),
+    step_current: Math.min(8, Math.max(1, nextStep)),
     step_status: JSON.stringify(statuses),
     updated_at: Date.now()
   }
@@ -402,7 +424,9 @@ export function duplicateProject(id: string): Project {
     rel_dir: path.relative(getDataRoot(), destDir),
     day_key: dayKey,
     gem_state: 'chua',
-    gem_message: null
+    gem_message: null,
+    video_state: 'chua',
+    video_message: null
   }
   db.run(
     `INSERT INTO projects (id, name, slug, step_current, step_status, order_locked, product_name, product_info, caption, hashtags, source_url, template_id, created_at, updated_at, rel_dir, day_key, gem_state)
@@ -476,6 +500,16 @@ export function updateProjectMeta(id: string, input: UpdateProjectMetaInput): Pr
 export function setGemState(id: string, state: Project['gemState'], message: string | null): void {
   getDb().run(
     'UPDATE projects SET gem_state = ?, gem_message = ?, updated_at = ? WHERE id = ?',
+    state,
+    message,
+    Date.now(),
+    id
+  )
+}
+
+export function setVideoGemState(id: string, state: Project['videoGemState'], message: string | null): void {
+  getDb().run(
+    'UPDATE projects SET video_state = ?, video_message = ?, updated_at = ? WHERE id = ?',
     state,
     message,
     Date.now(),

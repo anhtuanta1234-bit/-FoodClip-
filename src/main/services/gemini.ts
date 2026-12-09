@@ -2,22 +2,39 @@ import fs from 'node:fs'
 import type { GeminiProgress, GeminiRunResult, Project, Scene } from '@shared/types'
 import { FoodToolError } from '@shared/errors'
 import { IPC } from '@shared/ipc'
+import { GEMINI_IMAGE_COMMAND, GEMINI_VIDEO_COMMAND } from '@shared/constants'
 import { validateGemUrl } from '@shared/gem'
 import { parseGemResponse, type GemRow } from '@shared/gem-table'
 import { getAllSettings } from './settings'
-import { getProjectById, setGemState, completeStep } from './projects'
-import { listScenes, saveSceneGem, setSceneProductImage, projectScenes } from './scenes'
+import { getProjectById, setGemState, setVideoGemState, completeStep } from './projects'
+import {
+  listScenes,
+  saveSceneGem,
+  saveScenePromptVideo,
+  setSceneProductImage,
+  chosenSceneImage,
+  projectScenes
+} from './scenes'
 import { getSkill, listSkills } from './skills'
 import { openServiceTab, closeTab, navigate, evaluate, waitFor, uploadFiles, delay, type BrowserPage } from './browserPage'
 import { emitToWindows } from './events'
 import { logger } from './logger'
 
+type GeminiKind = 'image' | 'video'
+
 const COMPOSER_SELECTOR =
   'rich-textarea div[contenteditable="true"], div[contenteditable="true"][role="textbox"], div.ql-editor[contenteditable="true"], textarea'
 
-function emit(projectId: string, state: GeminiProgress['state'], message: string, sceneIndex: number, total: number): void {
-  const progress: GeminiProgress = { projectId, state, message, sceneIndex, total }
-  emitToWindows(IPC.geminiEvent, progress)
+function emit(
+  projectId: string,
+  state: GeminiProgress['state'],
+  message: string,
+  sceneIndex: number,
+  total: number,
+  kind: GeminiKind
+): void {
+  const progress: GeminiProgress = { projectId, state, message, sceneIndex, total, kind }
+  emitToWindows(kind === 'video' ? IPC.videoPromptEvent : IPC.geminiEvent, progress)
 }
 
 function resolveGemUrl(project: Project, skillId?: string | null): { url: string; accountId: string | null; skillName: string } {
@@ -226,16 +243,48 @@ function applyRows(projectId: string, rows: GemRow[]): { updated: number; missin
   return { updated, missing: Math.max(0, scenes.length - updated) }
 }
 
+function applyVideoRows(projectId: string, rows: GemRow[]): { updated: number; missing: number } {
+  const scenes = listScenes(projectId)
+  const byIdx = new Map(scenes.map((scene) => [scene.idx, scene]))
+  let updated = 0
+  for (const row of rows) {
+    const scene = byIdx.get(row.sceneNo)
+    if (!scene) continue
+    const prompt = (row.prompt ?? row.name ?? '').trim()
+    if (!prompt) continue
+    saveScenePromptVideo(scene.id, prompt)
+    updated += 1
+  }
+  return { updated, missing: Math.max(0, scenes.length - updated) }
+}
+
+function filesForVideoPrompt(scenes: Scene[], removeLogo: boolean): string[] {
+  const files: string[] = []
+  for (const scene of scenes) {
+    const candidate = removeLogo ? scene.logoImagePath : chosenSceneImage(scene)
+    const file = candidate && fs.existsSync(candidate) ? candidate : scene.logoImagePath ?? scene.thumbPath
+    if (file && fs.existsSync(file)) files.push(file)
+  }
+  return files
+}
+
 /**
- * Chạy Bước 2: mở Gem trong Chrome riêng, tải toàn bộ ảnh cảnh theo đúng thứ tự,
- * gửi câu lệnh bắt đầu, đọc bảng Gem trả về rồi lưu prompt + ảnh đính kèm.
+ * Chạy bước Gem: với ảnh là Bước 2 (prompt ảnh), với video là bước Prompt video.
+ * Tải toàn bộ ảnh cảnh đúng thứ tự, gửi câu lệnh quy định, đọc bảng Gem trả về.
  */
-export async function runGeminiStep(projectId: string, skillId?: string | null): Promise<GeminiRunResult> {
+export async function runGeminiStep(
+  projectId: string,
+  skillId?: string | null,
+  kind: GeminiKind = 'image'
+): Promise<GeminiRunResult> {
   const project = getProjectById(projectId)
   const scenes = listScenes(projectId)
+  const settings = getAllSettings()
+  const isVideo = kind === 'video'
+  const stepLabel = isVideo ? 'Prompt video' : 'Bước 2'
   if (scenes.length === 0) {
     throw new FoodToolError('UNKNOWN', {
-      messageVi: 'Chưa có cảnh nào để chạy Bước 2',
+      messageVi: 'Chưa có cảnh nào để chạy ' + stepLabel,
       fixHint: 'Quay lại Bước 1 để lấy cảnh trước.'
     })
   }
@@ -246,18 +295,36 @@ export async function runGeminiStep(projectId: string, skillId?: string | null):
     })
   }
   const missingThumbs = scenes.filter((scene) => !scene.thumbPath || !fs.existsSync(scene.thumbPath))
-  if (missingThumbs.length > 0) {
+  if (missingThumbs.length > 0 && !isVideo) {
     throw new FoodToolError('UNKNOWN', {
       messageVi: `Thiếu ảnh của ${missingThumbs.length} cảnh`,
       fixHint: 'Vào Bước 1 chạy lại “Lấy cảnh” để tạo đủ ảnh xem trước.'
     })
   }
+  const files = isVideo ? filesForVideoPrompt(scenes, settings.removeLogo) : scenes.map((scene) => scene.thumbPath!)
+  if (files.length < scenes.length) {
+    throw new FoodToolError('UNKNOWN', {
+      messageVi: isVideo
+        ? `Thiếu ảnh đã chọn của ${scenes.length - files.length} cảnh`
+        : `Thiếu ảnh xem trước của ${scenes.length - files.length} cảnh`,
+      fixHint: isVideo
+        ? settings.removeLogo
+          ? 'Hoàn thành bước Xoá logo cho đủ các cảnh rồi thử lại.'
+          : 'Quay lại Bước 3 chọn ảnh cho đủ các cảnh rồi thử lại.'
+        : 'Vào Bước 1 chạy lại “Lấy cảnh” để tạo đủ ảnh xem trước.'
+    })
+  }
 
   const gem = resolveGemUrl(project, skillId)
-  const command = (getAllSettings().geminiStartCommand || 'bắt đầu làm').trim()
+  const command = (
+    isVideo
+      ? settings.geminiVideoCommand || GEMINI_VIDEO_COMMAND
+      : settings.geminiImageCommand || GEMINI_IMAGE_COMMAND
+  ).trim()
 
-  setGemState(projectId, 'dang_chay', 'Đang mở Gem và tải ảnh...')
-  emit(projectId, 'dang_chay', 'Đang mở Gem và tải ảnh...', 0, scenes.length)
+  const setState = isVideo ? setVideoGemState : setGemState
+  setState(projectId, 'dang_chay', 'Đang mở Gem và tải ảnh...')
+  emit(projectId, 'dang_chay', 'Đang mở Gem và tải ảnh...', 0, scenes.length, kind)
 
   let page: BrowserPage | null = null
   try {
@@ -273,36 +340,35 @@ export async function runGeminiStep(projectId: string, skillId?: string | null):
     await navigate(page, gem.url)
     await waitForComposer(page)
 
-    emit(projectId, 'dang_chay', `Đang tải ${scenes.length} ảnh lên Gem...`, 0, scenes.length)
-    const files = scenes.map((scene) => scene.thumbPath!).filter((file) => fs.existsSync(file))
+    emit(projectId, 'dang_chay', `Đang tải ${files.length} ảnh lên Gem...`, 0, scenes.length, kind)
     const uploaded = await uploadFiles(page, files)
     await delay(2500)
-    emit(projectId, 'dang_chay', `Đã tải ${uploaded} ảnh. Đang gửi “${command}”...`, 0, scenes.length)
+    emit(projectId, 'dang_chay', `Đã tải ${uploaded} ảnh. Đang gửi “${command}”...`, 0, scenes.length, kind)
 
     await fillComposer(page, command)
     await sendComposer(page)
-    emit(projectId, 'dang_chay', 'Gem đang đọc ảnh và viết prompt...', 0, scenes.length)
+    emit(projectId, 'dang_chay', 'Gem đang đọc ảnh và viết prompt...', 0, scenes.length, kind)
 
     const { rows } = await waitForAnswer(page, 240_000)
-    const { updated, missing } = applyRows(projectId, rows)
+    const { updated, missing } = isVideo ? applyVideoRows(projectId, rows) : applyRows(projectId, rows)
     if (updated === 0) {
       throw new FoodToolError('UNKNOWN', {
         messageVi: 'Gem có trả lời nhưng chưa đọc được bảng cảnh',
-        fixHint: 'Mở cửa sổ Chrome để xem câu trả lời. Nếu Gem dùng bảng khác mẫu, hãy chỉnh kỹ năng cho đúng 3 cột Cảnh / Tên cảnh / Đính ảnh.'
+        fixHint: 'Mở cửa sổ Chrome để xem câu trả lời. Nếu Gem dùng bảng khác mẫu, hãy chỉnh kỹ năng cho đúng cột Cảnh / Tên cảnh / Đính ảnh.'
       })
     }
     const summary =
       missing > 0
         ? `Đã đọc ${updated}/${scenes.length} cảnh. Còn ${missing} cảnh chưa thấy trong bảng Gem.`
         : `Đã đọc đủ ${updated} cảnh từ Gem.`
-    setGemState(projectId, 'cho_xac_nhan', summary)
-    emit(projectId, 'cho_xac_nhan', summary, updated, scenes.length)
-    logger.info('gemini', 'Đã đọc bảng Gem', { projectId, updated, missing, rows: rows.length })
+    setState(projectId, 'cho_xac_nhan', summary)
+    emit(projectId, 'cho_xac_nhan', summary, updated, scenes.length, kind)
+    logger.info('gemini', 'Đã đọc bảng Gem', { projectId, kind, updated, missing, rows: rows.length })
     return { project: getProjectById(projectId), scenes: projectScenes(projectId), message: summary }
   } catch (error) {
-    const message = error instanceof FoodToolError ? error.appError.messageVi : 'Không chạy được Bước 2'
-    setGemState(projectId, 'loi', message)
-    emit(projectId, 'loi', message, 0, scenes.length)
+    const message = error instanceof FoodToolError ? error.appError.messageVi : `Không chạy được ${stepLabel}`
+    setState(projectId, 'loi', message)
+    emit(projectId, 'loi', message, 0, scenes.length, kind)
     throw error
   } finally {
     if (page) closeTab(page)
@@ -321,7 +387,24 @@ export function confirmGeminiStep(projectId: string): Project {
   }
   completeStep(projectId, 2, 3)
   setGemState(projectId, 'xong', `Đã xác nhận ${ready.length} cảnh.`)
-  emit(projectId, 'xong', `Đã xác nhận ${ready.length} cảnh.`, ready.length, scenes.length)
+  emit(projectId, 'xong', `Đã xác nhận ${ready.length} cảnh.`, ready.length, scenes.length, 'image')
+  return getProjectById(projectId)
+}
+
+/** Người dùng đã kiểm tra prompt video và bấm xác nhận. */
+export function confirmPromptVideoStep(projectId: string): Project {
+  const scenes = listScenes(projectId)
+  const ready = scenes.filter((scene) => (scene.promptVideo ?? '').trim().length > 0)
+  if (ready.length === 0) {
+    throw new FoodToolError('UNKNOWN', {
+      messageVi: 'Chưa có prompt video để xác nhận',
+      fixHint: 'Bấm chạy bước Prompt video trước, đợi Gem trả bảng rồi hãy xác nhận.'
+    })
+  }
+  const videoStep = getAllSettings().removeLogo ? 5 : 4
+  completeStep(projectId, videoStep, videoStep + 1)
+  setVideoGemState(projectId, 'xong', `Đã xác nhận ${ready.length} cảnh.`)
+  emit(projectId, 'xong', `Đã xác nhận ${ready.length} cảnh.`, ready.length, scenes.length, 'video')
   return getProjectById(projectId)
 }
 

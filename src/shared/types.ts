@@ -47,7 +47,11 @@ export interface Project extends ProjectSummary {
   sourceUrlMedia: string | null
   gemState: GeminiState
   gemMessage: string | null
+  videoGemState: GeminiState
+  videoGemMessage: string | null
 }
+
+export type LogoPosition = 'duoi_phai' | 'duoi_trai' | 'tren_phai' | 'tren_trai' | 'giua'
 
 export type GeminiState = 'chua' | 'dang_chay' | 'cho_xac_nhan' | 'xong' | 'loi'
 export type FlowStatus = 'chua' | 'dang_chay' | 'xong' | 'loi'
@@ -81,6 +85,10 @@ export interface Scene {
   flowStatus: FlowStatus
   flowImages: FlowImage[]
   flowNote: string | null
+  logoStatus: FlowStatus
+  logoImagePath: string | null
+  logoImageUrl: string | null
+  logoNote: string | null
 }
 
 export interface GeminiRunResult {
@@ -95,6 +103,7 @@ export interface GeminiProgress {
   message: string
   sceneIndex: number
   total: number
+  kind?: 'image' | 'video'
 }
 
 export interface GeminiRunInput {
@@ -105,6 +114,19 @@ export interface GeminiRunInput {
 export interface GeminiSavePromptInput {
   sceneId: string
   prompt: string | null
+}
+
+export interface PrepareSourceInput {
+  projectId: string
+  sourceUrl?: string | null
+  localPath?: string | null
+  force?: boolean
+}
+
+export interface PrepareSourceResult {
+  project: Project
+  sourcePath: string
+  durationSeconds: number
 }
 
 export interface FlowRunResult {
@@ -132,6 +154,26 @@ export interface FlowProgress {
   message: string
   images: FlowImage[]
   percent: number | null
+}
+
+export interface FireflyProgress {
+  projectId: string
+  sceneId: string
+  status: FlowStatus
+  message: string
+  percent: number | null
+  imageUrl: string | null
+}
+
+export interface FireflyRunAllResult {
+  done: number
+  failed: number
+  errors: string[]
+}
+
+export interface FireflyRunInput {
+  projectId: string
+  sceneId: string
 }
 
 export interface ScenePatch {
@@ -170,6 +212,7 @@ export interface ImportSourceInput {
   hashtags?: string | null
   productName?: string | null
   productInfo?: string | null
+  force?: boolean
 }
 
 export interface ImportSourceResult {
@@ -364,6 +407,12 @@ export interface AppSettings {
   museTimeoutMs: number
   geminiMode: 'web' | 'api'
   geminiStartCommand: string
+  geminiImageCommand: string
+  geminiVideoCommand: string
+  removeLogo: boolean
+  fireflyUrl: string
+  fireflyLogoPosition: LogoPosition
+  fireflyLogoSize: number
   keepBrowserOpen: boolean
   chromeWindowSize: string
   autoLaunch: boolean
@@ -495,7 +544,7 @@ export const emptyProjectSummary = (id: string, name: string): ProjectSummary =>
   name,
   slug: id,
   stepCurrent: 1,
-  stepStatus: [0, 0, 0, 0, 0, 0, 0],
+  stepStatus: [0, 0, 0, 0, 0, 0, 0, 0],
   orderLocked: false,
   coverPath: null,
   coverUrl: null,

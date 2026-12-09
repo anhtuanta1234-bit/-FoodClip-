@@ -11,12 +11,16 @@ import type {
   CreateScenesInput,
   DiagReport,
   ExcelWriteOutcome,
+  FireflyRunAllResult,
+  FireflyRunInput,
   FlowImage,
   FlowRunAllResult,
   FlowRunInput,
   GeminiRunInput,
   GeminiRunResult,
   ImportSourceInput,
+  PrepareSourceInput,
+  PrepareSourceResult,
   Project,
   Scene,
   ScenePatch,
@@ -48,10 +52,27 @@ import { workerStatus } from '../workers'
 import { logger } from '../services/logger'
 import { isPathInside, isWritableDir } from '@shared/paths-core'
 import { updateExcelRowStatus, appendProjectRow } from '../services/excel'
-import { createScenes, deleteScenes, importSourceVideo, reorderScenes, smartSortScenes, updateScene, saveSceneGemPrompt } from '../services/scenes'
+import {
+  createScenes,
+  deleteScenes,
+  importSourceVideo,
+  prepareSourceVideo,
+  reorderScenes,
+  smartSortScenes,
+  updateScene,
+  saveSceneGemPrompt,
+  saveScenePromptVideo
+} from '../services/scenes'
 import { markLaterStepsReview, setOrderLocked, updateProjectMeta } from '../services/projects'
-import { runGeminiStep, confirmGeminiStep } from '../services/gemini'
+import { runGeminiStep, confirmGeminiStep, confirmPromptVideoStep } from '../services/gemini'
 import { runFlowScene, runFlowAll, confirmFlowStep, closeFlowTabs, resetFlowScene, chooseFlowImage } from '../services/flow'
+import {
+  runFireflyScene,
+  runFireflyAll,
+  confirmFireflyStep,
+  closeFireflyTabs,
+  resetFireflyScene
+} from '../services/firefly'
 import {
   checkIsolation,
   checkLogin,
@@ -313,6 +334,11 @@ export function registerIpc(): void {
     return importSourceVideo(input)
   })
 
+  handle<PrepareSourceInput, PrepareSourceResult>(IPC.scenesPrepareSource, async (input) => {
+    requireRoot()
+    return prepareSourceVideo(input)
+  })
+
   handle<{ projectId: string }, ReturnType<typeof smartSortScenes>>(IPC.scenesSmartSort, ({ projectId }) => {
     requireRoot()
     return smartSortScenes(projectId)
@@ -323,6 +349,11 @@ export function registerIpc(): void {
     return saveSceneGemPrompt(sceneId, prompt)
   })
 
+  handle<{ sceneId: string; prompt: string | null }, Scene | null>(IPC.scenesSaveVideoPrompt, ({ sceneId, prompt }) => {
+    requireRoot()
+    return saveScenePromptVideo(sceneId, prompt)
+  })
+
   handle<GeminiRunInput, GeminiRunResult>(IPC.geminiRun, async ({ projectId, skillId }) => {
     requireRoot()
     return runGeminiStep(projectId, skillId)
@@ -331,6 +362,41 @@ export function registerIpc(): void {
   handle<string, Project>(IPC.geminiConfirm, (projectId) => {
     requireRoot()
     return confirmGeminiStep(projectId)
+  })
+
+  handle<{ projectId: string }, GeminiRunResult>(IPC.videoPromptRun, async ({ projectId }) => {
+    requireRoot()
+    return runGeminiStep(projectId, null, 'video')
+  })
+
+  handle<string, Project>(IPC.videoPromptConfirm, (projectId) => {
+    requireRoot()
+    return confirmPromptVideoStep(projectId)
+  })
+
+  handle<FireflyRunInput, Scene>(IPC.fireflyRun, async (input) => {
+    requireRoot()
+    return runFireflyScene(input)
+  })
+
+  handle<{ projectId: string }, FireflyRunAllResult>(IPC.fireflyRunAll, async ({ projectId }) => {
+    requireRoot()
+    return runFireflyAll(projectId)
+  })
+
+  handle<string, Project>(IPC.fireflyConfirm, (projectId) => {
+    requireRoot()
+    return confirmFireflyStep(projectId)
+  })
+
+  handle<void, boolean>(IPC.fireflyClose, () => {
+    closeFireflyTabs()
+    return true
+  })
+
+  handle<string, Scene | null>(IPC.fireflyReset, (sceneId) => {
+    requireRoot()
+    return resetFireflyScene(sceneId)
   })
 
   handle<FlowRunInput, FlowImage[]>(IPC.flowRun, async (input) => {

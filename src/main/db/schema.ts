@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
 /**
  * Các cột được thêm sau phiên bản đầu. Mỗi lần mở app sẽ kiểm tra bảng thật
@@ -14,7 +14,12 @@ export const COLUMN_MIGRATIONS: Array<{ table: string; column: string; ddl: stri
   { table: 'scenes', column: 'product_image_path', ddl: 'ALTER TABLE scenes ADD COLUMN product_image_path TEXT' },
   { table: 'scenes', column: 'flow_status', ddl: "ALTER TABLE scenes ADD COLUMN flow_status TEXT NOT NULL DEFAULT 'chua'" },
   { table: 'scenes', column: 'flow_images', ddl: 'ALTER TABLE scenes ADD COLUMN flow_images TEXT' },
-  { table: 'scenes', column: 'flow_note', ddl: 'ALTER TABLE scenes ADD COLUMN flow_note TEXT' }
+  { table: 'scenes', column: 'flow_note', ddl: 'ALTER TABLE scenes ADD COLUMN flow_note TEXT' },
+  { table: 'projects', column: 'video_state', ddl: "ALTER TABLE projects ADD COLUMN video_state TEXT NOT NULL DEFAULT 'chua'" },
+  { table: 'projects', column: 'video_message', ddl: 'ALTER TABLE projects ADD COLUMN video_message TEXT' },
+  { table: 'scenes', column: 'logo_status', ddl: "ALTER TABLE scenes ADD COLUMN logo_status TEXT NOT NULL DEFAULT 'chua'" },
+  { table: 'scenes', column: 'logo_image_path', ddl: 'ALTER TABLE scenes ADD COLUMN logo_image_path TEXT' },
+  { table: 'scenes', column: 'logo_note', ddl: 'ALTER TABLE scenes ADD COLUMN logo_note TEXT' }
 ]
 
 export const SCHEMA_SQL = `
@@ -23,7 +28,7 @@ CREATE TABLE IF NOT EXISTS projects (
   name TEXT NOT NULL,
   slug TEXT NOT NULL UNIQUE,
   step_current INTEGER NOT NULL DEFAULT 1,
-  step_status TEXT NOT NULL DEFAULT '[0,0,0,0,0,0,0]',
+  step_status TEXT NOT NULL DEFAULT '[0,0,0,0,0,0,0,0]',
   order_locked INTEGER NOT NULL DEFAULT 0,
   product_name TEXT,
   product_info TEXT,
@@ -39,7 +44,9 @@ CREATE TABLE IF NOT EXISTS projects (
   rel_dir TEXT,
   day_key TEXT,
   gem_state TEXT NOT NULL DEFAULT 'chua',
-  gem_message TEXT
+  gem_message TEXT,
+  video_state TEXT NOT NULL DEFAULT 'chua',
+  video_message TEXT
 );
 
 CREATE TABLE IF NOT EXISTS scenes (
@@ -61,7 +68,10 @@ CREATE TABLE IF NOT EXISTS scenes (
   product_image_path TEXT,
   flow_status TEXT NOT NULL DEFAULT 'chua',
   flow_images TEXT,
-  flow_note TEXT
+  flow_note TEXT,
+  logo_status TEXT NOT NULL DEFAULT 'chua',
+  logo_image_path TEXT,
+  logo_note TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_scenes_project ON scenes(project_id, idx);
 

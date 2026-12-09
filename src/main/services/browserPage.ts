@@ -5,6 +5,7 @@ import { FoodToolError } from '@shared/errors'
 import { CdpConnection } from './cdp'
 import { openAccountSession, sessionWsEndpoint } from './chromeSession'
 import { listAccounts } from './accounts'
+import { SERVICES } from '@shared/constants'
 import { logger } from './logger'
 
 export interface BrowserPage {
@@ -264,9 +265,10 @@ export async function openServiceTab(
 ): Promise<{ page: BrowserPage; accountLabel: string }> {
   const accounts = listAccounts().filter((account) => account.service === service)
   if (accounts.length === 0) {
+    const serviceName = SERVICES.find((item) => item.id === service)?.name ?? 'dịch vụ này'
     throw new FoodToolError('UNKNOWN', {
-      messageVi: `Chưa có tài khoản ${service === 'gemini' ? 'Gemini' : 'Google Flow'}`,
-      fixHint: 'Vào mục Tài khoản để thêm tài khoản, đăng nhập Google rồi quay lại đây.'
+      messageVi: `Chưa có tài khoản ${serviceName}`,
+      fixHint: `Vào mục Tài khoản để thêm tài khoản ${serviceName}, đăng nhập rồi quay lại đây.`
     })
   }
   const account = accountId ? accounts.find((item) => item.id === accountId) ?? accounts[0]! : accounts[0]!

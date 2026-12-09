@@ -30,12 +30,26 @@ export const IPC = {
   scenesDelete: 'scenes:delete',
   scenesReorder: 'scenes:reorder',
   scenesImport: 'scenes:import',
+  scenesPrepareSource: 'scenes:prepare-source',
   scenesSmartSort: 'scenes:smart-sort',
   scenesSaveGemPrompt: 'scenes:save-gem-prompt',
+  scenesSaveVideoPrompt: 'scenes:save-video-prompt',
 
   geminiRun: 'gemini:run',
   geminiConfirm: 'gemini:confirm',
   geminiEvent: 'gemini:event',
+
+  videoPromptRun: 'video-prompt:run',
+  videoPromptConfirm: 'video-prompt:confirm',
+  videoPromptEvent: 'video-prompt:event',
+
+  fireflyRun: 'firefly:run',
+  fireflyRunAll: 'firefly:run-all',
+  fireflyConfirm: 'firefly:confirm',
+  fireflyClose: 'firefly:close',
+  fireflyReset: 'firefly:reset',
+  fireflyPick: 'firefly:pick',
+  fireflyEvent: 'firefly:event',
 
   flowRun: 'flow:run',
   flowRunAll: 'flow:run-all',

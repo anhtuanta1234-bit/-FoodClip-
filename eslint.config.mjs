@@ -20,6 +20,8 @@ export default tseslint.config(
       '.verify-appdata/**',
       '.verify-browser-data/**',
       '.verify-browser-appdata/**',
+      '.verify-step1-data/**',
+      '.verify-step1-appdata/**',
       '.verify-foreign-chrome/**',
       '.tmp-*/**',
       // Thư mục dữ liệu người dùng (xem .gitignore).

@@ -51,7 +51,8 @@ export const PROJECT_FOLDERS = [
   '.thumbs'
 ] as const
 
-export const STEPS: StepMeta[] = [
+/** Quy trình 7 bước khi tắt xoá logo. */
+export const STEPS_7: StepMeta[] = [
   { id: 1, key: 'scenes', name: 'Lấy cảnh', short: 'Lấy cảnh' },
   { id: 2, key: 'promptImage', name: 'Prompt ảnh', short: 'Prompt ảnh' },
   { id: 3, key: 'generateImage', name: 'Tạo ảnh', short: 'Tạo ảnh' },
@@ -60,6 +61,30 @@ export const STEPS: StepMeta[] = [
   { id: 6, key: 'edit', name: 'Dựng & giọng', short: 'Dựng & giọng' },
   { id: 7, key: 'export', name: 'Xuất video', short: 'Xuất video' }
 ]
+
+/** Quy trình 8 bước khi bật xoá logo: xoá logo là Bước 4. */
+export const STEPS_8: StepMeta[] = [
+  { id: 1, key: 'scenes', name: 'Lấy cảnh', short: 'Lấy cảnh' },
+  { id: 2, key: 'promptImage', name: 'Prompt ảnh', short: 'Prompt ảnh' },
+  { id: 3, key: 'generateImage', name: 'Tạo ảnh', short: 'Tạo ảnh' },
+  { id: 4, key: 'removeLogo', name: 'Xoá logo', short: 'Xoá logo' },
+  { id: 5, key: 'promptVideo', name: 'Prompt vid', short: 'Prompt vid' },
+  { id: 6, key: 'generateVideo', name: 'Tạo video', short: 'Tạo video' },
+  { id: 7, key: 'edit', name: 'Dựng & giọng', short: 'Dựng & giọng' },
+  { id: 8, key: 'export', name: 'Xuất video', short: 'Xuất video' }
+]
+
+/** Danh sách bước theo cài đặt xoá logo. */
+export function getSteps(removeLogo: boolean): StepMeta[] {
+  return removeLogo ? STEPS_8 : STEPS_7
+}
+
+/** Giữ tên cũ cho nơi chỉ cần quy trình 7 bước. */
+export const STEPS = STEPS_7
+
+export const MAX_STEPS = 8
+export const GEMINI_IMAGE_COMMAND = '@nano-banana-doi-boi-canh-san-pham'
+export const GEMINI_VIDEO_COMMAND = '@prompt-video-review-thực'
 
 export const SERVICES: ServiceMeta[] = [
   { id: 'gemini', name: 'Gemini', loginUrl: 'https://gemini.google.com/app', color: '#4285F4' },
@@ -98,6 +123,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   museTimeoutMs: 600000,
   geminiMode: 'web',
   geminiStartCommand: 'bắt đầu làm',
+  geminiImageCommand: GEMINI_IMAGE_COMMAND,
+  geminiVideoCommand: GEMINI_VIDEO_COMMAND,
+  removeLogo: false,
+  fireflyUrl: 'https://firefly.adobe.com',
+  fireflyLogoPosition: 'duoi_phai',
+  fireflyLogoSize: 18,
   keepBrowserOpen: true,
   chromeWindowSize: '1440x920',
   autoLaunch: false,

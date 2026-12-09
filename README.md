@@ -2,7 +2,7 @@
 
 Xưởng làm video đồ ăn vặt ngay trên máy Windows. Từ một link TikTok đến video dọc 9:16 hoàn chỉnh: tách cảnh, viết prompt, tạo ảnh, tạo video, lồng giọng đọc và xuất video.
 
-> **Trạng thái:** đã có Bước 1 (lấy cảnh, lưu Excel theo ngày), Bước 2 (Gemini viết prompt ảnh cho từng cảnh) và Bước 3 (Google Flow tạo 4 ảnh mỗi cảnh trong Chrome riêng). Các bước 4–7 sẽ lần lượt được bật ở các chặng sau.
+> **Trạng thái:** đã có Bước 1 (video nguồn hiện ngay, lấy cảnh, lưu Excel theo ngày), Bước 2 (Gemini viết prompt ảnh), Bước 3 (Google Flow tạo 4 ảnh mỗi cảnh trong Chrome riêng), Bước Prompt video (Gemini viết prompt chuyển động) và bước xoá logo bằng Adobe Firefly (bật trong Cài đặt để thành quy trình 8 bước). Các bước tạo video, dựng và xuất sẽ lần lượt được bật ở các chặng sau.
 
 ## Miễn phí và riêng tư
 

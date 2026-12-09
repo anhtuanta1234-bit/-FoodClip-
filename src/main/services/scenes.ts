@@ -2,7 +2,7 @@ import { downloadSourceVideo, detectScenes, getVideoDuration, getVideoResolution
 import { appendProjectRow } from './excel'
 import { mediaUrlFor } from '../protocol'
 import { updateProjectMeta, getProjectById } from './projects'
-import type { ImportSourceInput, ImportSourceResult } from '@shared/types'
+import type { ImportSourceInput, ImportSourceResult, PrepareSourceInput, PrepareSourceResult } from '@shared/types'
 import { FoodToolError } from '@shared/errors'
 import { logger } from './logger'
 import { splitCaption, groupDuplicates } from '@shared/scene-utils'
@@ -42,6 +42,9 @@ interface SceneRow {
   flow_status: string | null
   flow_images: string | null
   flow_note: string | null
+  logo_status: string | null
+  logo_image_path: string | null
+  logo_note: string | null
 }
 
 function parseImageList(raw: string | null): number[] {
@@ -77,6 +80,9 @@ function toScene(row: SceneRow): Scene {
   const flowStatus = row.flow_status === 'dang_chay' || row.flow_status === 'xong' || row.flow_status === 'loi'
     ? (row.flow_status as FlowStatus)
     : 'chua'
+  const logoStatus = row.logo_status === 'dang_chay' || row.logo_status === 'xong' || row.logo_status === 'loi'
+    ? (row.logo_status as FlowStatus)
+    : 'chua'
   return {
     id: row.id,
     projectId: row.project_id,
@@ -98,7 +104,11 @@ function toScene(row: SceneRow): Scene {
     productImageUrl: null,
     flowStatus,
     flowImages: parseFlowImages(row.flow_images),
-    flowNote: row.flow_note
+    flowNote: row.flow_note,
+    logoStatus,
+    logoImagePath: row.logo_image_path,
+    logoImageUrl: mediaUrlFor(row.logo_image_path),
+    logoNote: row.logo_note
   }
 }
 
@@ -148,7 +158,11 @@ export function createScenes(projectId: string, payload: CreateScenesInput): Sce
         productImageUrl: null,
         flowStatus: 'chua',
         flowImages: [],
-        flowNote: null
+        flowNote: null,
+        logoStatus: 'chua',
+        logoImagePath: null,
+        logoImageUrl: null,
+        logoNote: null
       })
     })
     db.run(
@@ -256,6 +270,38 @@ function safeCopyFile(source: string, target: string): void {
   fs.copyFileSync(source, target)
 }
 
+export async function prepareSourceVideo(input: PrepareSourceInput): Promise<PrepareSourceResult> {
+  const project = getProjectById(input.projectId)
+  const sourceDir = path.join(project.projectDir, '01_nguon')
+  ensureDir(sourceDir)
+
+  let sourcePath = project.sourcePath
+  const shouldFetch = Boolean(input.force) || !sourcePath
+
+  if (shouldFetch) {
+    if (input.localPath && fs.existsSync(input.localPath)) {
+      const ext = path.extname(input.localPath).toLowerCase() || '.mp4'
+      sourcePath = path.join(sourceDir, `source${ext}`)
+      safeCopyFile(input.localPath, sourcePath)
+    } else if (input.sourceUrl && input.sourceUrl.trim()) {
+      sourcePath = await downloadSourceVideo(input.sourceUrl.trim(), sourceDir)
+    }
+  }
+
+  if (!sourcePath || !fs.existsSync(sourcePath)) {
+    throw new FoodToolError('UNKNOWN', {
+      messageVi: 'Chưa có video nguồn',
+      fixHint: 'Dán link TikTok hoặc chọn video từ máy để FoodClip tải về trước.'
+    })
+  }
+
+  const sourceUrl = input.sourceUrl?.trim() || project.sourceUrl || null
+  updateProjectMeta(project.id, { sourceUrl })
+  const durationSeconds = await getVideoDuration(sourcePath)
+  logger.info('scenes', 'Đã chuẩn bị video nguồn', { projectId: project.id, sourcePath })
+  return { project: getProjectById(project.id), sourcePath, durationSeconds }
+}
+
 export async function importSourceVideo(input: ImportSourceInput): Promise<ImportSourceResult> {
   const project = getProjectById(input.projectId)
   const dir = project.projectDir
@@ -266,14 +312,18 @@ export async function importSourceVideo(input: ImportSourceInput): Promise<Impor
   ensureDir(scenesDir)
   ensureDir(thumbsDir)
 
-  let sourcePath: string
-  if (input.localPath && fs.existsSync(input.localPath)) {
-    const ext = path.extname(input.localPath).toLowerCase() || '.mp4'
-    sourcePath = path.join(sourceDir, `source${ext}`)
-    safeCopyFile(input.localPath, sourcePath)
-  } else if (input.sourceUrl && input.sourceUrl.trim()) {
-    sourcePath = await downloadSourceVideo(input.sourceUrl.trim(), sourceDir)
-  } else {
+  let sourcePath = project.sourcePath
+  const needsFetch = Boolean(input.force) || Boolean(input.localPath) || !sourcePath
+  if (needsFetch) {
+    if (input.localPath && fs.existsSync(input.localPath)) {
+      const ext = path.extname(input.localPath).toLowerCase() || '.mp4'
+      sourcePath = path.join(sourceDir, `source${ext}`)
+      safeCopyFile(input.localPath, sourcePath)
+    } else if (input.sourceUrl && input.sourceUrl.trim()) {
+      sourcePath = await downloadSourceVideo(input.sourceUrl.trim(), sourceDir)
+    }
+  }
+  if (!sourcePath || !fs.existsSync(sourcePath)) {
     throw new FoodToolError('UNKNOWN', { messageVi: 'Chưa có video nguồn. Hãy dán link TikTok hoặc kéo video từ máy.' })
   }
 
@@ -365,7 +415,7 @@ export async function importSourceVideo(input: ImportSourceInput): Promise<Impor
   })
   db.run(
     `UPDATE projects SET step_current = 1, step_status = ?, updated_at = ? WHERE id = ?`,
-    JSON.stringify([2, 0, 0, 0, 0, 0, 0]),
+    JSON.stringify([2, 0, 0, 0, 0, 0, 0, 0]),
     Date.now(),
     project.id
   )
@@ -475,6 +525,44 @@ export function saveSceneGemPrompt(sceneId: string, prompt: string | null): Scen
   getDb().run('UPDATE scenes SET gem_prompt = ? WHERE id = ?', prompt, sceneId)
   const row = getDb().get<SceneRow>('SELECT * FROM scenes WHERE id = ?', sceneId)
   return row ? { ...toScene(row), productImageUrl: mediaUrlFor(row.product_image_path) } : null
+}
+
+/** Lưu prompt video do người dùng sửa tay ở bước Prompt video. */
+export function saveScenePromptVideo(sceneId: string, prompt: string | null): Scene | null {
+  getDb().run('UPDATE scenes SET prompt_video = ?, prompt_video_edited = 1 WHERE id = ?', prompt, sceneId)
+  const row = getDb().get<SceneRow>('SELECT * FROM scenes WHERE id = ?', sceneId)
+  return row ? { ...toScene(row), productImageUrl: mediaUrlFor(row.product_image_path) } : null
+}
+
+/** Lưu kết quả xoá logo của một cảnh. */
+export function saveSceneLogo(sceneId: string, status: FlowStatus, imagePath: string | null, note: string | null): Scene | null {
+  getDb().run(
+    'UPDATE scenes SET logo_status = ?, logo_image_path = ?, logo_note = ? WHERE id = ?',
+    status,
+    imagePath,
+    note,
+    sceneId
+  )
+  const row = getDb().get<SceneRow>('SELECT * FROM scenes WHERE id = ?', sceneId)
+  return row ? { ...toScene(row), productImageUrl: mediaUrlFor(row.product_image_path) } : null
+}
+
+export function resetSceneLogo(sceneId: string): Scene | null {
+  getDb().run(
+    "UPDATE scenes SET logo_status = 'chua', logo_image_path = NULL, logo_note = NULL WHERE id = ?",
+    sceneId
+  )
+  const row = getDb().get<SceneRow>('SELECT * FROM scenes WHERE id = ?', sceneId)
+  return row ? { ...toScene(row), productImageUrl: mediaUrlFor(row.product_image_path) } : null
+}
+
+/** Ảnh đã chọn của cảnh sau Bước 3 (ảnh Flow), ưu tiên ảnh đang được chọn. */
+export function chosenSceneImage(scene: Scene): string | null {
+  const chosen = scene.flowImages.find((image) => image.chosen && image.path)
+  if (chosen?.path && fs.existsSync(chosen.path)) return chosen.path
+  const first = scene.flowImages.find((image) => image.path && fs.existsSync(image.path))
+  if (first?.path) return first.path
+  return null
 }
 
 export function projectScenes(projectId: string): Scene[] {

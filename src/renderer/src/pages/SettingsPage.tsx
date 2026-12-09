@@ -299,18 +299,107 @@ export function SettingsPage(): JSX.Element {
               </div>
             </SettingsCard>
 
-            <SettingsCard title="Lệnh bắt đầu cho Gem" hint="Câu bạn muốn gửi sau khi Gem đã đọc kỹ năng.">
-              <FieldLabel>Lệnh mở đầu</FieldLabel>
-              <Input value={draft.geminiStartCommand} onChange={(event) => patch('geminiStartCommand', event.target.value)} />
-              <div className="mt-3">
-                <Button size="sm" variant="secondary" onClick={() => void persist(['geminiStartCommand'])}>
+            <SettingsCard title="Câu lệnh cho Gem" hint="FoodClip gửi đúng câu lệnh này sau khi tải ảnh lên Gem.">
+              <div className="space-y-3">
+                <div>
+                  <FieldLabel hint="Bước 2">Lệnh prompt ảnh</FieldLabel>
+                  <Input
+                    value={draft.geminiImageCommand}
+                    onChange={(event) => patch('geminiImageCommand', event.target.value)}
+                  />
+                </div>
+                <div>
+                  <FieldLabel hint="bước Prompt video">Lệnh prompt video</FieldLabel>
+                  <Input
+                    value={draft.geminiVideoCommand}
+                    onChange={(event) => patch('geminiVideoCommand', event.target.value)}
+                  />
+                </div>
+                <div>
+                  <FieldLabel hint="tuỳ chọn">Lệnh mở đầu</FieldLabel>
+                  <Input
+                    value={draft.geminiStartCommand}
+                    onChange={(event) => patch('geminiStartCommand', event.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => void persist(['geminiImageCommand', 'geminiVideoCommand', 'geminiStartCommand'])}
+                >
                   Lưu mục này
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  leftIcon={RotateCcw}
+                  onClick={() => {
+                    patch('geminiImageCommand', DEFAULT_SETTINGS.geminiImageCommand)
+                    patch('geminiVideoCommand', DEFAULT_SETTINGS.geminiVideoCommand)
+                    patch('geminiStartCommand', DEFAULT_SETTINGS.geminiStartCommand)
+                  }}
+                >
+                  Về câu lệnh chuẩn
                 </Button>
               </div>
             </SettingsCard>
           </Tabs.Content>
 
           <Tabs.Content value="media" className="space-y-4 outline-none">
+            <SettingsCard
+              title="Xoá logo bằng Adobe Firefly"
+              hint="Bật lên quy trình thành 8 bước, xoá logo là Bước 4. Mặc định tắt để giữ 7 bước."
+            >
+              <SwitchRow
+                checked={draft.removeLogo}
+                onCheckedChange={(value) => {
+                  patch('removeLogo', value)
+                  void persist(['removeLogo'])
+                }}
+                title="Bật bước xoá logo"
+                description="Firefly tự quét đúng vùng logo đã khai báo cho mọi ảnh rồi tải kết quả về."
+              />
+              <div className="grid gap-4 border-t border-border/70 pt-3 sm:grid-cols-2">
+                <div>
+                  <FieldLabel hint="vị trí logo trên ảnh">Vùng logo</FieldLabel>
+                  <Select
+                    value={draft.fireflyLogoPosition}
+                    onChange={(event) =>
+                      patch('fireflyLogoPosition', event.target.value as AppSettings['fireflyLogoPosition'])
+                    }
+                    disabled={!draft.removeLogo}
+                  >
+                    <option value="duoi_phai">Góc dưới bên phải</option>
+                    <option value="duoi_trai">Góc dưới bên trái</option>
+                    <option value="tren_phai">Góc trên bên phải</option>
+                    <option value="tren_trai">Góc trên bên trái</option>
+                    <option value="giua">Chính giữa</option>
+                  </Select>
+                </div>
+                <div>
+                  <FieldLabel hint="% cạnh ảnh">Cỡ vùng logo</FieldLabel>
+                  <NumberInput
+                    value={draft.fireflyLogoSize}
+                    min={5}
+                    max={60}
+                    suffix="%"
+                    onChange={(value) => patch('fireflyLogoSize', value)}
+                  />
+                </div>
+              </div>
+              <div className="mt-3">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => void persist(['removeLogo', 'fireflyLogoPosition', 'fireflyLogoSize', 'fireflyUrl'])}
+                >
+                  Lưu mục này
+                </Button>
+              </div>
+            </SettingsCard>
+
             <SettingsCard title="Dịch vụ tạo ảnh và video" hint="Giới hạn song song giúp tài khoản không bị khoá tạm thời.">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>

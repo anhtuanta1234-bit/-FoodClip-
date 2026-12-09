@@ -9,6 +9,9 @@ import type {
   BrowserSessionInfo,
   CreateProjectInput,
   ExcelWriteOutcome,
+  FireflyProgress,
+  FireflyRunAllResult,
+  FireflyRunInput,
   FlowImage,
   FlowProgress,
   FlowRunAllResult,
@@ -71,8 +74,10 @@ const api: FoodToolApi = {
     remove: (projectId, sceneIds) => invoke<ApiResult<{ removed: number }>>(IPC.scenesDelete, { projectId, sceneIds }),
     reorder: (projectId, orderedIds) => invoke<ApiResult<Scene[]>>(IPC.scenesReorder, { projectId, orderedIds }),
     importSource: (input) => invoke<ApiResult<ImportSourceResult>>(IPC.scenesImport, input),
+    prepareSource: (input) => invoke(IPC.scenesPrepareSource, input),
     smartSort: (projectId) => invoke<ApiResult<{ scenes: Scene[]; mode: 'time' | 'gemini'; note: string }>>(IPC.scenesSmartSort, { projectId }),
-    saveGemPrompt: (sceneId, prompt) => invoke<ApiResult<Scene | null>>(IPC.scenesSaveGemPrompt, { sceneId, prompt })
+    saveGemPrompt: (sceneId, prompt) => invoke<ApiResult<Scene | null>>(IPC.scenesSaveGemPrompt, { sceneId, prompt }),
+    saveVideoPrompt: (sceneId, prompt) => invoke<ApiResult<Scene | null>>(IPC.scenesSaveVideoPrompt, { sceneId, prompt })
   },
   gemini: {
     run: (projectId, skillId) => invoke<ApiResult<GeminiRunResult>>(IPC.geminiRun, { projectId, skillId }),
@@ -81,6 +86,27 @@ const api: FoodToolApi = {
       const listener = (_event: unknown, progress: GeminiProgress): void => callback(progress)
       ipcRenderer.on(IPC.geminiEvent, listener)
       return () => ipcRenderer.removeListener(IPC.geminiEvent, listener)
+    }
+  },
+  videoPrompt: {
+    run: (projectId) => invoke<ApiResult<GeminiRunResult>>(IPC.videoPromptRun, { projectId }),
+    confirm: (projectId) => invoke<ApiResult<Project>>(IPC.videoPromptConfirm, projectId),
+    onProgress: (callback: (progress: GeminiProgress) => void) => {
+      const listener = (_event: unknown, progress: GeminiProgress): void => callback(progress)
+      ipcRenderer.on(IPC.videoPromptEvent, listener)
+      return () => ipcRenderer.removeListener(IPC.videoPromptEvent, listener)
+    }
+  },
+  firefly: {
+    run: (input: FireflyRunInput) => invoke<ApiResult<Scene>>(IPC.fireflyRun, input),
+    runAll: (projectId) => invoke<ApiResult<FireflyRunAllResult>>(IPC.fireflyRunAll, { projectId }),
+    confirm: (projectId) => invoke<ApiResult<Project>>(IPC.fireflyConfirm, projectId),
+    close: () => invoke<ApiResult<boolean>>(IPC.fireflyClose),
+    reset: (sceneId) => invoke<ApiResult<Scene | null>>(IPC.fireflyReset, sceneId),
+    onProgress: (callback: (progress: FireflyProgress) => void) => {
+      const listener = (_event: unknown, progress: FireflyProgress): void => callback(progress)
+      ipcRenderer.on(IPC.fireflyEvent, listener)
+      return () => ipcRenderer.removeListener(IPC.fireflyEvent, listener)
     }
   },
   flow: {

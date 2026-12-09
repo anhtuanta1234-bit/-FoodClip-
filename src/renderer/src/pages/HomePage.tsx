@@ -29,11 +29,12 @@ import {
   useDuplicateProject,
   useProjects,
   useRenameProject,
+  useSettings,
   useSystemStatus
 } from '@/hooks/useData'
 import { toast, useUi } from '@/stores/ui'
 import { useTickStore } from '@/stores/tick'
-import { STEPS } from '@shared/constants'
+import { getSteps } from '@shared/constants'
 import type { ProjectSummary } from '@shared/types'
 import { NewProjectDialog } from '@/components/NewProjectDialog'
 
@@ -41,6 +42,8 @@ export function HomePage(): JSX.Element {
   const projects = useProjects()
   const attention = useAttention()
   const status = useSystemStatus()
+  const settings = useSettings()
+  const totalSteps = getSteps(settings.data?.removeLogo ?? false).length
   const tick = useTickStore((state) => state.tick)
   const navigate = useUi((state) => state.navigate)
   const [newOpen, setNewOpen] = useState(false)
@@ -199,7 +202,13 @@ export function HomePage(): JSX.Element {
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {list.map((project) => (
-            <ProjectCard key={project.id} project={project} onRename={() => setRenameTarget(project)} onDelete={() => setDeleteTarget(project)} />
+            <ProjectCard
+              key={project.id}
+              project={project}
+              totalSteps={totalSteps}
+              onRename={() => setRenameTarget(project)}
+              onDelete={() => setDeleteTarget(project)}
+            />
           ))}
         </div>
       )}
@@ -213,17 +222,19 @@ export function HomePage(): JSX.Element {
 
 function ProjectCard({
   project,
+  totalSteps,
   onRename,
   onDelete
 }: {
   project: ProjectSummary
+  totalSteps: number
   onRename: () => void
   onDelete: () => void
 }): JSX.Element {
   const navigate = useUi((state) => state.navigate)
   const duplicate = useDuplicateProject()
   const completed = project.stepStatus.filter((status) => status === 2).length
-  const progress = Math.round((completed / STEPS.length) * 100)
+  const progress = Math.round((completed / totalSteps) * 100)
   const open = (): void => navigate({ name: 'project', projectId: project.id, step: project.stepCurrent })
 
   return (
@@ -247,7 +258,7 @@ function ProjectCard({
         <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card to-transparent" />
         <div className="absolute left-3 top-2.5">
           <span className="rounded-md border border-white/10 bg-black/35 px-1.5 py-0.5 text-[10px] font-medium text-white/85 backdrop-blur">
-            Bước {project.stepCurrent}/7
+            Bước {project.stepCurrent}/{totalSteps}
           </span>
         </div>
         <div className="absolute right-2 top-2 opacity-0 transition-opacity group-hover:opacity-100" onClick={(event) => event.stopPropagation()}>

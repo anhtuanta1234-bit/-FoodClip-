@@ -13,6 +13,7 @@ import { api, errorText } from '@/lib/bridge'
 import { toast } from '@/stores/ui'
 import { cn } from '@/lib/cn'
 import type { GeminiProgress, Project, Scene } from '@shared/types'
+import { GEMINI_IMAGE_COMMAND } from '@shared/constants'
 
 interface Step2PanelProps {
   project: Project
@@ -110,7 +111,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
             leftIcon={running ? Loader2 : Play}
             loading={running}
             onClick={() => void run()}
-            title="Tải toàn bộ ảnh cảnh lên Gem theo đúng thứ tự, gửi “bắt đầu làm” rồi đọc bảng Gem trả về."
+            title={`Tải toàn bộ ảnh cảnh lên Gem theo đúng thứ tự, gửi “${GEMINI_IMAGE_COMMAND}” rồi đọc bảng Gem trả về.`}
           >
             {running ? 'Gemini đang làm...' : done > 0 ? 'Chạy lại Bước 2' : 'Chạy Bước 2 bằng Gemini'}
           </Button>
@@ -171,8 +172,9 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
         )}
 
         <div className="mt-2.5 text-[10.5px] leading-relaxed text-faint">
-          FoodClip tải ảnh cảnh 1 → n lên Gem đúng thứ tự trái sang phải, gửi câu lệnh “bắt đầu làm”, rồi ghép lại
-          prompt và ảnh đính kèm cho từng cảnh. Cửa sổ Chrome tự đóng khi xong để nhẹ máy.
+          FoodClip tải ảnh cảnh 1 → n lên Gem đúng thứ tự trái sang phải, gửi đúng câu lệnh{' '}
+          <span className="font-medium text-muted">{GEMINI_IMAGE_COMMAND}</span>, rồi ghép lại prompt và ảnh đính kèm
+          cho từng cảnh. Cửa sổ Chrome tự đóng khi xong để nhẹ máy.
         </div>
       </div>
 

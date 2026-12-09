@@ -48,6 +48,13 @@ function statusChip(scene: Scene): JSX.Element {
   return <Chip tone="neutral">Chưa chạy</Chip>
 }
 
+function sceneThumb(scene: Scene): string | null {
+  const chosen = scene.flowImages.find((image) => image.chosen && image.url)
+  if (chosen?.url) return chosen.url
+  const first = scene.flowImages.find((image) => image.url)
+  return first?.url ?? scene.productImageUrl ?? scene.thumbUrl
+}
+
 export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelProps): JSX.Element {
   const [selectedId, setSelectedId] = useState<string | null>(scenes[0]?.id ?? null)
   const [progress, setProgress] = useState<Record<string, FlowProgress>>({})
@@ -151,7 +158,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
     try {
       const result = await api.flow.confirm(project.id)
       if (!result.ok) throw new Error(result.error.messageVi)
-      toast({ kind: 'success', message: 'Đã xác nhận ảnh Bước 3. Chuyển sang Bước 4.' })
+      toast({ kind: 'success', message: 'Đã xác nhận ảnh Bước 3. Chuyển sang bước tiếp theo.' })
       refresh()
       onNext()
     } catch (error) {
@@ -182,7 +189,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
         }))
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div className="card px-4 py-3.5">
         <div className="flex flex-wrap items-center gap-2.5">
           <Button
@@ -203,9 +210,9 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
             loading={confirming}
             onClick={() => void confirm()}
             disabledHint="Cần ít nhất một cảnh tạo ảnh xong và không còn cảnh đang chạy."
-            title="Kiểm tra ảnh từng cảnh, chọn ảnh ưng ý rồi xác nhận sang Bước 4."
+            title="Kiểm tra ảnh từng cảnh, chọn ảnh ưng ý rồi xác nhận sang bước tiếp theo."
           >
-            Xác nhận và sang Bước 4
+            Xác nhận và sang bước tiếp theo
           </Button>
           <Button
             variant="ghost"
@@ -232,183 +239,219 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
         </div>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[280px_1fr]">
-        <div className="card flex max-h-[640px] flex-col overflow-hidden">
-          <div className="border-b border-border/70 px-3 py-2.5">
+      <div className="card overflow-hidden">
+        <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2.5">
+          <div>
             <div className="text-[12px] font-semibold text-text">Ảnh sản phẩm từng cảnh</div>
-            <div className="mt-0.5 text-[10.5px] text-faint">Bấm một cảnh để xem ảnh Flow bên phải.</div>
+            <div className="mt-0.5 text-[10.5px] text-faint">Bấm một cảnh để xem quá trình Flow bên dưới.</div>
           </div>
-          <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
-            {scenes.map((scene) => {
-              const active = scene.id === selected?.id
-              const chosen = scene.flowImages.find((image) => image.chosen) ?? scene.flowImages[0]
-              return (
-                <button
-                  key={scene.id}
-                  type="button"
-                  onClick={() => setSelectedId(scene.id)}
-                  className={cn(
-                    'flex w-full items-center gap-2.5 rounded-lg border px-2 py-2 text-left transition-colors',
-                    active
-                      ? 'border-accent/60 bg-accent/[0.08]'
-                      : 'border-border/70 bg-white/[0.015] hover:border-border-strong'
+          <Chip tone="neutral">{scenes.length} cảnh</Chip>
+        </div>
+        <div className="flex gap-2 overflow-x-auto px-3 py-3">
+          {scenes.map((scene) => {
+            const active = scene.id === selected?.id
+            const thumb = sceneThumb(scene)
+            return (
+              <button
+                key={scene.id}
+                type="button"
+                onClick={() => setSelectedId(scene.id)}
+                className={cn(
+                  'w-[78px] shrink-0 overflow-hidden rounded-lg border text-left transition-colors',
+                  active
+                    ? 'border-accent/70 bg-accent/[0.08] ring-1 ring-accent/40'
+                    : 'border-border/70 bg-white/[0.015] hover:border-border-strong'
+                )}
+                title={`Xem cảnh ${scene.idx}`}
+              >
+                <div className="relative aspect-[9/16] w-full bg-black/40">
+                  {thumb ? (
+                    <img src={thumb} alt={`Cảnh ${scene.idx}`} className="h-full w-full object-cover" loading="lazy" />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-faint">
+                      <ImageIcon className="h-4 w-4" />
+                    </div>
                   )}
-                  title={`Xem cảnh ${scene.idx}`}
-                >
-                  <div className="relative h-[70px] w-[40px] shrink-0 overflow-hidden rounded-md border border-border/70 bg-black/40">
-                    {chosen?.url || scene.productImageUrl || scene.thumbUrl ? (
-                      <img
-                        src={chosen?.url ?? scene.productImageUrl ?? scene.thumbUrl ?? ''}
-                        alt={`Cảnh ${scene.idx}`}
-                        className="h-full w-full object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-faint">
-                        <ImageIcon className="h-4 w-4" />
-                      </div>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11.5px] font-semibold text-text">Cảnh {scene.idx}</span>
-                      {active && <Check className="h-3.5 w-3.5 text-accent" />}
-                    </div>
-                    <div className="mt-1">{statusChip(scene)}</div>
-                    <div className="mt-1 line-clamp-2 text-[10px] leading-snug text-faint">
-                      {(scene.gemPrompt ?? '').trim() || 'Chưa có prompt'}
-                    </div>
-                  </div>
-                </button>
-              )
-            })}
+                  <span className="absolute left-1 top-1 rounded bg-black/70 px-1 py-0.5 text-[9.5px] font-semibold text-white">
+                    {scene.idx}
+                  </span>
+                  {active && (
+                    <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-accent text-white">
+                      <Check className="h-2.5 w-2.5" />
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center justify-between px-1.5 py-1 text-[9.5px] text-faint">
+                  <span>{scene.flowStatus === 'xong' ? 'Xong' : scene.flowStatus === 'loi' ? 'Lỗi' : scene.flowStatus === 'dang_chay' ? 'Đang tạo' : 'Chưa'}</span>
+                  {scene.flowImages.length > 0 && <span>{scene.flowImages.length} ảnh</span>}
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      <div className="card flex flex-col overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5">
+          <div className="flex items-center gap-2">
+            <span className="rounded-md bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent">
+              Cảnh {selected?.idx ?? 1}
+            </span>
+            <span className="text-[11.5px] text-muted">Quá trình trên Google Flow</span>
+            {statusChip(selected ?? scenes[0]!)}
+          </div>
+          <div className="flex items-center gap-2">
+            {selected?.flowStatus === 'dang_chay' || busyScene === selected?.id ? (
+              <Chip tone="accent" icon={Loader2}>
+                Đang tạo ảnh
+              </Chip>
+            ) : null}
+            <Button
+              variant="secondary"
+              size="xs"
+              leftIcon={Play}
+              disabled={!selected || busyScene !== null || runningAll}
+              onClick={() => selected && void runScene(selected.id)}
+              title="Chạy Flow riêng cho cảnh đang chọn. Ảnh được tải lên đúng cảnh và đúng prompt."
+            >
+              Chạy cảnh này
+            </Button>
           </div>
         </div>
 
-        <div className="card flex min-h-[520px] flex-col overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5">
-            <div className="flex items-center gap-2">
-              <span className="rounded-md bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent">
-                Cảnh {selected?.idx ?? 1}
-              </span>
-              <span className="text-[11.5px] text-muted">Quá trình trên Google Flow</span>
+        <div className="px-4 py-3">
+          {selectedProgress?.message && busyScene === selected?.id && (
+            <div className="mb-3 flex items-center gap-2 rounded-lg border border-border/70 bg-white/[0.02] px-3 py-2 text-[11.5px] text-muted">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              {selectedProgress.message}
             </div>
-            <div className="flex items-center gap-2">
-              {selected?.flowStatus === 'dang_chay' || busyScene === selected?.id ? (
-                <Chip tone="accent" icon={Loader2}>
-                  Đang tạo ảnh
-                </Chip>
-              ) : null}
-              <Button
-                variant="secondary"
-                size="xs"
-                leftIcon={Play}
-                disabled={!selected || busyScene !== null || runningAll}
-                onClick={() => selected && void runScene(selected.id)}
-                title="Chạy Flow riêng cho cảnh đang chọn. Ảnh được tải lên đúng cảnh và đúng prompt."
-              >
-                Chạy cảnh này
-              </Button>
-            </div>
-          </div>
+          )}
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-            {selectedProgress?.message && busyScene === selected?.id && (
-              <div className="mb-3 flex items-center gap-2 rounded-lg border border-border/70 bg-white/[0.02] px-3 py-2 text-[11.5px] text-muted">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                {selectedProgress.message}
+          <div className="grid gap-3 md:grid-cols-[132px_minmax(0,1fr)]">
+            <div className="rounded-xl border border-border/70 bg-black/25 p-2">
+              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-faint">
+                Ảnh sản phẩm
               </div>
-            )}
+              <div className="aspect-[9/16] overflow-hidden rounded-lg border border-border/70 bg-black/40">
+                {selected?.productImageUrl || selected?.thumbUrl ? (
+                  <img
+                    src={selected.productImageUrl ?? selected.thumbUrl ?? ''}
+                    alt={`Ảnh sản phẩm cảnh ${selected?.idx ?? 1}`}
+                    className="h-full w-full object-cover"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center text-faint">
+                    <ImageIcon className="h-5 w-5" />
+                  </div>
+                )}
+              </div>
+            </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              {tiles.map((image, index) => {
-                const loading = !image.url && (busyScene === selected?.id || selected?.flowStatus === 'dang_chay')
-                const percent = image.percent ?? selectedProgress?.percent ?? null
-                return (
-                  <div
-                    key={`${selected?.id ?? 'scene'}-${index}`}
-                    className={cn(
-                      'group relative overflow-hidden rounded-xl border bg-black/30',
-                      image.chosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70'
-                    )}
-                  >
-                    <div className="aspect-[9/16] w-full">
-                      {image.url ? (
-                        <img
-                          src={image.url}
-                          alt={`Ảnh Flow ${index + 1} của cảnh ${selected?.idx ?? 1}`}
-                          className="h-full w-full object-cover"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-faint">
-                          {loading ? (
-                            <>
-                              <Loader2 className="h-5 w-5 animate-spin text-accent" />
-                              <span className="text-[11px] text-muted">Đang tạo...</span>
-                              {percent !== null && <span className="text-[12px] font-semibold text-accent">{percent}%</span>}
-                            </>
-                          ) : (
-                            <>
-                              <ImageIcon className="h-5 w-5" />
-                              <span className="text-[11px]">Chưa có ảnh</span>
-                            </>
-                          )}
+            <div className="min-w-0 rounded-xl border border-border/70 bg-white/[0.012] p-2.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-faint">
+                  4 ảnh Flow trả về
+                </div>
+                <span className="text-[10px] text-faint">Chọn ảnh ưng ý hoặc làm lại ngay trên ảnh</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                {tiles.map((image, index) => {
+                  const loading = !image.url && (busyScene === selected?.id || selected?.flowStatus === 'dang_chay')
+                  const percent = image.percent ?? selectedProgress?.percent ?? null
+                  return (
+                    <div
+                      key={`${selected?.id ?? 'scene'}-${index}`}
+                      className={cn(
+                        'group relative overflow-hidden rounded-xl border bg-black/30',
+                        image.chosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70'
+                      )}
+                    >
+                      <div className="aspect-[9/16] w-full">
+                        {image.url ? (
+                          <img
+                            src={image.url}
+                            alt={`Ảnh Flow ${index + 1} của cảnh ${selected?.idx ?? 1}`}
+                            className="h-full w-full object-cover"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-faint">
+                            {loading ? (
+                              <>
+                                <Loader2 className="h-5 w-5 animate-spin text-accent" />
+                                <span className="text-[10.5px] text-muted">Đang tạo...</span>
+                                {percent !== null && (
+                                  <span className="text-[12px] font-semibold text-accent">{percent}%</span>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                <ImageIcon className="h-5 w-5" />
+                                <span className="text-[10.5px]">Chưa có ảnh</span>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="pointer-events-none absolute left-1.5 top-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[9.5px] font-semibold text-white">
+                        Ảnh {index + 1}
+                      </div>
+                      {percent !== null && !image.url && (
+                        <div className="pointer-events-none absolute right-1.5 top-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[9.5px] font-semibold text-white">
+                          {percent}%
+                        </div>
+                      )}
+                      {image.chosen && (
+                        <div className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-md bg-success px-1.5 py-0.5 text-[9px] font-semibold text-black">
+                          <Check className="h-2.5 w-2.5" />
+                          Đang dùng
+                        </div>
+                      )}
+
+                      {image.url && (
+                        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-gradient-to-t from-black/85 to-transparent px-1.5 pb-1.5 pt-4">
+                          <Button
+                            variant={image.chosen ? 'soft' : 'primary'}
+                            size="xs"
+                            leftIcon={Check}
+                            disabled={image.chosen}
+                            onClick={() => selected && void chooseImage(selected.id, index)}
+                            title="Chọn ảnh này làm ảnh chính thức của cảnh."
+                          >
+                            {image.chosen ? 'Đang dùng' : 'Chọn'}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="xs"
+                            leftIcon={RotateCcw}
+                            disabled={busyScene !== null || runningAll}
+                            onClick={() => selected && void rerunImage(selected.id, index)}
+                            title="Làm lại ngay trên chính ảnh này, không tải lại ảnh sản phẩm."
+                          >
+                            Làm lại
+                          </Button>
                         </div>
                       )}
                     </div>
-
-                    <div className="pointer-events-none absolute left-2 top-2 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                      Ảnh {index + 1}
-                    </div>
-                    {image.chosen && (
-                      <div className="absolute right-2 top-2 flex items-center gap-1 rounded-md bg-success px-1.5 py-0.5 text-[9.5px] font-semibold text-black">
-                        <Check className="h-3 w-3" />
-                        Đang dùng
-                      </div>
-                    )}
-
-                    {image.url && (
-                      <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-black/85 to-transparent px-2 pb-2 pt-5">
-                        <Button
-                          variant={image.chosen ? 'soft' : 'primary'}
-                          size="xs"
-                          leftIcon={Check}
-                          disabled={image.chosen}
-                          onClick={() => selected && void chooseImage(selected.id, index)}
-                          title="Chọn ảnh này làm ảnh chính thức của cảnh."
-                        >
-                          {image.chosen ? 'Đang dùng' : 'Chọn'}
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          size="xs"
-                          leftIcon={RotateCcw}
-                          disabled={busyScene !== null || runningAll}
-                          onClick={() => selected && void rerunImage(selected.id, index)}
-                          title="Bấm mũi tên làm lại ngay trên ảnh này, không tải lại ảnh sản phẩm."
-                        >
-                          Làm lại
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
+                  )
+                })}
+              </div>
             </div>
-
-            {selected?.flowNote && (
-              <div className="mt-3 rounded-lg border border-border/70 bg-white/[0.02] px-3 py-2 text-[11px] leading-relaxed text-muted">
-                {selected.flowNote}
-              </div>
-            )}
-
-            {selected && selected.flowImages.length === 0 && (
-              <div className="mt-4 rounded-lg border border-dashed border-border/70 px-3 py-3 text-center text-[11px] text-faint">
-                Bấm “Chạy cảnh này” hoặc “Chạy tất cả” để Flow tạo 4 ảnh cho cảnh {selected.idx}.
-              </div>
-            )}
           </div>
+
+          {selected?.flowNote && (
+            <div className="mt-3 rounded-lg border border-border/70 bg-white/[0.02] px-3 py-2 text-[11px] leading-relaxed text-muted">
+              {selected.flowNote}
+            </div>
+          )}
+
+          {selected && selected.flowImages.length === 0 && (
+            <div className="mt-3 rounded-lg border border-dashed border-border/70 px-3 py-3 text-center text-[11px] text-faint">
+              Bấm “Chạy cảnh này” hoặc “Chạy tất cả” để Flow tạo 4 ảnh cho cảnh {selected.idx}.
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -15,6 +15,7 @@ import {
   Loader2,
   Lock,
   LockOpen,
+  RefreshCw,
   Save,
   Scissors,
   Sparkles,
@@ -27,14 +28,16 @@ import { Page } from '@/components/layout/Page'
 import { StepBar } from '@/components/layout/StepBar'
 import { Step2Panel } from '@/components/project/Step2Panel'
 import { Step3Panel } from '@/components/project/Step3Panel'
+import { VideoPromptPanel } from '@/components/project/VideoPromptPanel'
+import { LogoPanel } from '@/components/project/LogoPanel'
 import { Badge } from '@/components/ui/Badge'
 import { Button, Chip, EmptyState, FieldLabel, Input, ProgressBar, Skeleton, Textarea } from '@/components/ui/primitives'
 import { ConfirmDialog } from '@/components/ui/Dialog'
-import { qk, useProject } from '@/hooks/useData'
+import { qk, useProject, useSettings } from '@/hooks/useData'
 import { api, errorText } from '@/lib/bridge'
 import { formatDuration, formatRelative } from '@/lib/format'
 import { toast, useUi } from '@/stores/ui'
-import { STEPS } from '@shared/constants'
+import { getSteps } from '@shared/constants'
 import { splitCaption } from '@shared/scene-utils'
 import type { Project, ProjectOpenResult, Scene } from '@shared/types'
 import { cn } from '@/lib/cn'
@@ -44,19 +47,38 @@ interface StepCopy {
   body: string
 }
 
-const STEP_COPY: Record<number, StepCopy> = {
-  1: { title: 'Lấy cảnh từ video nguồn', body: 'Dán link TikTok hoặc kéo video từ máy vào đây. FoodClip sẽ tải video, tách thành từng cảnh ngắn và lưu vào dự án.' },
-  2: { title: 'Viết prompt ảnh cho từng cảnh', body: 'Gemini nhận toàn bộ ảnh cảnh đúng thứ tự, viết prompt ảnh riêng cho từng cảnh. Bạn kiểm tra rồi xác nhận để sang Bước 3.' },
-  3: { title: 'Tạo ảnh bằng Google Flow', body: 'Mỗi cảnh chạy trong một tab Flow riêng: tải ảnh sản phẩm, chọn 9:16, tạo 4 ảnh và tải về máy để bạn chọn ảnh ưng ý.' },
-  4: { title: 'Viết prompt video', body: 'Từ ảnh đã chọn, viết chuyển động máy quay và hành động cho từng cảnh.' },
-  5: { title: 'Tạo video bằng Firefly và Muse', body: 'Hai dịch vụ chạy song song theo làn riêng.' },
-  6: { title: 'Dựng video và lồng giọng đọc', body: 'Ghép các cảnh đã chọn, thêm nhạc và giọng đọc.' },
-  7: { title: 'Xuất video để đăng', body: 'Chọn độ phân giải, kiểm tra dung lượng và xuất ra thư mục riêng.' }
+const STEP_COPY: Record<string, StepCopy> = {
+  scenes: {
+    title: 'Lấy cảnh từ video nguồn',
+    body: 'Dán link TikTok hoặc kéo video từ máy vào đây. FoodClip tự tải video lên khung nguồn; bấm “Lấy cảnh” mới tách cảnh.'
+  },
+  promptImage: {
+    title: 'Viết prompt ảnh cho từng cảnh',
+    body: 'Gemini nhận toàn bộ ảnh cảnh đúng thứ tự, chạy câu lệnh @nano-banana-doi-boi-canh-san-pham và viết prompt ảnh riêng cho từng cảnh.'
+  },
+  generateImage: {
+    title: 'Tạo ảnh bằng Google Flow',
+    body: 'Mỗi cảnh chạy trong một tab Flow riêng: tải ảnh sản phẩm, chọn 9:16, tạo 4 ảnh và tải về máy để bạn chọn ảnh ưng ý.'
+  },
+  removeLogo: {
+    title: 'Xoá logo bằng Adobe Firefly',
+    body: 'FoodClip tự mở Firefly, quét đúng vùng logo đã khai báo trong Cài đặt cho từng ảnh rồi tải kết quả về.'
+  },
+  promptVideo: {
+    title: 'Viết prompt video',
+    body: 'Gemini nhận ảnh đã chọn, chạy câu lệnh @prompt-video-review-thực và viết chuyển động máy quay cho từng cảnh.'
+  },
+  generateVideo: { title: 'Tạo video bằng Firefly và Muse', body: 'Hai dịch vụ chạy song song theo làn riêng.' },
+  edit: { title: 'Dựng video và lồng giọng đọc', body: 'Ghép các cảnh đã chọn, thêm nhạc và giọng đọc.' },
+  export: { title: 'Xuất video để đăng', body: 'Chọn độ phân giải, kiểm tra dung lượng và xuất ra thư mục riêng.' }
 }
 
 export function ProjectPage({ projectId, step }: { projectId: string; step: number }): JSX.Element {
   const projectQuery = useProject(projectId)
+  const settingsQuery = useSettings()
   const navigate = useUi((state) => state.navigate)
+  const removeLogo = settingsQuery.data?.removeLogo ?? false
+  const steps = getSteps(removeLogo)
 
   if (projectQuery.isLoading) {
     return (
@@ -88,14 +110,16 @@ export function ProjectPage({ projectId, step }: { projectId: string; step: numb
   }
 
   const { project, scenes } = projectQuery.data
-  const current = Math.min(7, Math.max(1, step))
-  const copy = STEP_COPY[current]!
+  const current = Math.min(steps.length, Math.max(1, step))
+  const meta = steps[current - 1]!
+  const copy = STEP_COPY[meta.key] ?? STEP_COPY.scenes!
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <StepBar
         current={current}
         statuses={project.stepStatus}
+        steps={steps}
         projectName={project.name}
         onSelect={(next) => navigate({ name: 'project', projectId, step: next })}
         onBack={() => navigate({ name: 'home' })}
@@ -105,7 +129,26 @@ export function ProjectPage({ projectId, step }: { projectId: string; step: numb
         <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="mb-1.5 flex items-center gap-2">
-              <Chip tone="accent" icon={current === 1 ? Scissors : current === 2 ? Sparkles : current === 3 ? Image : current === 4 ? Film : current === 5 ? Wand2 : current === 6 ? Clock3 : Upload}>
+              <Chip
+                tone="accent"
+                icon={
+                  meta.key === 'scenes'
+                    ? Scissors
+                    : meta.key === 'promptImage'
+                      ? Sparkles
+                      : meta.key === 'generateImage'
+                        ? Image
+                        : meta.key === 'removeLogo'
+                          ? Wand2
+                          : meta.key === 'promptVideo'
+                            ? Film
+                            : meta.key === 'generateVideo'
+                              ? Wand2
+                              : meta.key === 'edit'
+                                ? Clock3
+                                : Upload
+                }
+              >
                 Bước {current}
               </Chip>
               {project.exportedAt && <Chip tone="success">Đã xuất video</Chip>}
@@ -129,7 +172,7 @@ export function ProjectPage({ projectId, step }: { projectId: string; step: numb
           </div>
         </div>
 
-        {current === 1 ? (
+        {meta.key === 'scenes' ? (
           <Step1Panel
             key={project.id}
             project={project}
@@ -137,22 +180,36 @@ export function ProjectPage({ projectId, step }: { projectId: string; step: numb
             onChanged={() => void projectQuery.refetch()}
             onNext={() => navigate({ name: 'project', projectId, step: 2 })}
           />
-        ) : current === 2 ? (
+        ) : meta.key === 'promptImage' ? (
           <Step2Panel
             project={project}
             scenes={scenes}
             onChanged={() => void projectQuery.refetch()}
             onNext={() => navigate({ name: 'project', projectId, step: 3 })}
           />
-        ) : current === 3 ? (
+        ) : meta.key === 'generateImage' ? (
           <Step3Panel
             project={project}
             scenes={scenes}
             onChanged={() => void projectQuery.refetch()}
             onNext={() => navigate({ name: 'project', projectId, step: 4 })}
           />
+        ) : meta.key === 'removeLogo' ? (
+          <LogoPanel
+            project={project}
+            scenes={scenes}
+            onChanged={() => void projectQuery.refetch()}
+            onNext={() => navigate({ name: 'project', projectId, step: 5 })}
+          />
+        ) : meta.key === 'promptVideo' ? (
+          <VideoPromptPanel
+            project={project}
+            scenes={scenes}
+            onChanged={() => void projectQuery.refetch()}
+            onNext={() => navigate({ name: 'project', projectId, step: current + 1 })}
+          />
         ) : (
-          <PlaceholderStep current={current} scenes={scenes} project={project} />
+          <PlaceholderStep current={current} scenes={scenes} project={project} steps={steps} />
         )}
       </Page>
     </div>
@@ -179,6 +236,8 @@ function Step1Panel({
   const [productInfo, setProductInfo] = useState(project.productInfo ?? '')
   const [busy, setBusy] = useState(false)
   const [busyText, setBusyText] = useState('')
+  const [preparing, setPreparing] = useState(false)
+  const [preparingText, setPreparingText] = useState('')
   const [dragOver, setDragOver] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
@@ -188,7 +247,8 @@ function Step1Panel({
   const skipAutosave = useRef(true)
 
   const selectedScenes = useMemo(() => scenes.filter((scene) => selectedIds.has(scene.id)), [scenes, selectedIds])
-  const canImport = !busy && (sourceUrl.trim().length > 0 || Boolean(localPath))
+  const hasSource = Boolean(project.sourcePath) || Boolean(localPath) || sourceUrl.trim().length > 0
+  const canImport = !busy && !preparing && hasSource
 
   // Tự lưu mọi thông tin nhập ở Bước 1. Thoát ra vào lại vẫn còn nguyên.
   useEffect(() => {
@@ -248,6 +308,38 @@ function Step1Panel({
     return match ? match[0] : text.trim()
   }
 
+  /** Tải link hoặc copy video từ máy vào dự án rồi hiện ngay trong khung nguồn. */
+  const prepareSource = async (options: { url?: string | null; file?: string | null; force?: boolean }): Promise<void> => {
+    if (preparing) return
+    setPreparing(true)
+    setPreparingText(options.file ? 'Đang đưa video vào dự án...' : 'Đang tải video...')
+    try {
+      const result = await api.scenes.prepareSource({
+        projectId: project.id,
+        sourceUrl: options.url ?? null,
+        localPath: options.file ?? null,
+        force: Boolean(options.force)
+      })
+      if (!result.ok) {
+        toast({ kind: 'error', message: `Bước 1: ${result.error.messageVi}`, detail: result.error.fixHint })
+        return
+      }
+      setLocalPath(null)
+      setSourceUrl(result.data.project.sourceUrl ?? '')
+      toast({
+        kind: 'success',
+        message: 'Đã có video trong khung nguồn',
+        detail: ' Xem lại video rồi bấm “Lấy cảnh” khi đã ưng ý.'
+      })
+      onChanged()
+    } catch (error) {
+      toast({ kind: 'error', message: `Bước 1: ${errorText(error)}` })
+    } finally {
+      setPreparing(false)
+      setPreparingText('')
+    }
+  }
+
   const acceptFile = (file: File | null | undefined): void => {
     if (!file) return
     if (file.type && !file.type.startsWith('video/')) {
@@ -263,7 +355,7 @@ function Step1Panel({
       if (!filePath) throw new Error('empty')
       setLocalPath(filePath)
       setSourceUrl('')
-      toast({ kind: 'success', message: `Đã chọn video: ${file.name}`, detail: 'Bấm “Lấy cảnh” để tách cảnh.' })
+      void prepareSource({ file: filePath, force: true })
     } catch {
       toast({
         kind: 'error',
@@ -296,13 +388,13 @@ function Step1Panel({
   const runImport = async (): Promise<void> => {
     if (!canImport) return
     setBusy(true)
-    setBusyText(localPath ? 'Đang đọc video và tách cảnh...' : 'Đang tải video và tách cảnh...')
+    setBusyText('Đang tách cảnh từ video nguồn...')
     try {
       const split = splitCaption(caption)
       const result = await api.scenes.importSource({
         projectId: project.id,
-        sourceUrl: localPath ? null : sourceUrl.trim() || null,
-        localPath,
+        sourceUrl: null,
+        localPath: null,
         caption: split.caption || caption.trim() || null,
         hashtags: split.tags.length > 0 ? split.tags.map((tag) => `#${tag}`).join(' ') : hashtags.trim() || null,
         productName: productName.trim() || null,
@@ -455,9 +547,9 @@ function Step1Panel({
               <div className="text-[13px] font-semibold text-text">Nguồn video</div>
               <div className="mt-0.5 text-[11px] text-faint">Dán link, kéo thả hoặc dán video từ bộ nhớ tạm.</div>
             </div>
-            {busy ? (
+            {busy || preparing ? (
               <Chip tone="info" icon={Loader2}>
-                {busyText || 'Đang xử lý...'}
+                {busyText || preparingText || 'Đang xử lý...'}
               </Chip>
             ) : (
               <Chip tone="neutral" icon={Link2}>
@@ -484,17 +576,25 @@ function Step1Panel({
                   onPaste={(event) => {
                     const text = event.clipboardData.getData('text')
                     const url = extractUrl(text)
-                    if (url && url !== sourceUrl) {
+                    if (url) {
                       event.preventDefault()
                       setSourceUrl(url)
                       setLocalPath(null)
+                      void prepareSource({ url, force: true })
+                    }
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && sourceUrl.trim()) {
+                      event.preventDefault()
+                      void prepareSource({ url: extractUrl(sourceUrl), force: true })
                     }
                   }}
                 />
               </div>
             </div>
             <p className="px-3 py-2 text-[10.5px] leading-relaxed text-faint">
-              Link được lưu tự động. Nếu dán cả đoạn chia sẻ của TikTok, FoodClip tự lấy đúng đường link.
+              Dán link là FoodClip tự tải video ngay, hoặc bấm Enter. Nếu dán cả đoạn chia sẻ của TikTok, FoodClip tự
+              lấy đúng đường link.
             </p>
           </div>
 
@@ -589,8 +689,25 @@ function Step1Panel({
               loading={busy}
               disabled={!canImport}
               onClick={() => void runImport()}
+              title="Chỉ tách cảnh từ video đã có trong khung nguồn. Video không bị tải lại."
             >
               {busy ? 'Đang lấy cảnh...' : 'Lấy cảnh'}
+            </Button>
+            <Button
+              variant="secondary"
+              leftIcon={preparing ? Loader2 : RefreshCw}
+              loading={preparing}
+              disabled={busy || (!sourceUrl.trim() && !localPath && !project.sourcePath)}
+              onClick={() =>
+                void prepareSource({
+                  url: sourceUrl.trim() ? extractUrl(sourceUrl) : null,
+                  file: localPath,
+                  force: true
+                })
+              }
+              title="Tải lại video từ link hoặc file đã chọn. Dùng khi video nguồn bị lỗi hoặc bạn muốn đổi video."
+            >
+              {project.sourcePath ? 'Tải lại video' : 'Tải video'}
             </Button>
             <Button variant="secondary" leftIcon={FileSpreadsheet} onClick={() => void openExcelToday()}>
               Mở Excel hôm nay
@@ -860,9 +977,19 @@ function Step1Panel({
   )
 }
 
-function PlaceholderStep({ current, scenes, project }: { current: number; scenes: Scene[]; project: Project }): JSX.Element {
+function PlaceholderStep({
+  current,
+  scenes,
+  project,
+  steps
+}: {
+  current: number
+  scenes: Scene[]
+  project: Project
+  steps: ReturnType<typeof getSteps>
+}): JSX.Element {
   const completed = project.stepStatus.filter((status) => status === 2).length
-  const progress = Math.round((completed / 7) * 100)
+  const progress = Math.round((completed / steps.length) * 100)
   return (
     <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
       <div className="card overflow-hidden">
@@ -884,15 +1011,15 @@ function PlaceholderStep({ current, scenes, project }: { current: number; scenes
         <div className="border-t border-border/70 bg-white/[0.012] px-4 py-3">
           <div className="mb-1.5 flex items-center justify-between text-[10.5px] text-faint">
             <span>Tiến độ toàn dự án</span>
-            <span>{completed}/7 bước hoàn thành</span>
+            <span>{completed}/{steps.length} bước hoàn thành</span>
           </div>
           <ProgressBar value={progress} className="h-1.5" />
         </div>
       </div>
       <aside className="card px-4 py-4">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Quy trình 7 bước</div>
+        <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Quy trình {steps.length} bước</div>
         <div className="mt-3 space-y-1.5">
-          {STEPS.map((item, index) => {
+          {steps.map((item, index) => {
             const status = project.stepStatus[index] ?? 0
             return (
               <div key={item.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5">
