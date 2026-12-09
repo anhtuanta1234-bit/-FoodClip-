@@ -5,7 +5,7 @@ export const APP_TAGLINE = 'XÆ°á»Ÿng lÃ m video Ä‘á»“ Äƒn váº·
 export const PACKAGE_NAME = 'food-clip'
 export const APP_ID = 'com.foodclip.app'
 // Giá»¯ khá»›p vá»›i trÆ°á»ng "version" trong package.json.
-export const APP_VERSION = '0.4.1'
+export const APP_VERSION = '0.4.2'
 export const MIN_WINDOW = { width: 1280, height: 760 }
 export const DEFAULT_WINDOW = { width: 1400, height: 900 }
 
