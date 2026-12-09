@@ -130,40 +130,100 @@ function translateToolError(stderr: string, stdout: string, fallbackCode: string
   return { errorCode: fallbackCode, messageVi: 'Không thể tải hoặc xử lý video', fixHint: 'Thử lại sau khi kiểm tra kết nối mạng.' }
 }
 
+function cleanYtDlpError(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^ERROR:\s*/i, '').trim())
+    .filter((line) => line && !line.startsWith('[download]') && !line.startsWith('[info]'))
+    .slice(-2)
+    .join(' ')
+    .slice(0, 240)
+}
+
 export async function downloadSourceVideo(sourceUrl: string, sourceDir: string): Promise<string> {
-  await ensureYtDlp()
-  const ytdlpBin = requireTool('yt-dlp')
-  const outTemplate = path.join(sourceDir, 'source.%(ext)s')
-  const args = [ytdlpBin, sourceUrl, '-f', 'bv*+ba', '--merge-output-format', 'mp4', '--no-playlist', '--newline', '-o', outTemplate]
-  const downloadOnce = async (): Promise<string> => {
-    const result = await runProcess(args, 10 * 60 * 1000)
-    if (result.code !== 0) {
-      const translated = translateToolError(result.stderr, result.stdout, 'NETWORK')
-      throw new FoodToolError(translated.errorCode, {
-        messageVi: translated.messageVi,
-        fixHint: translated.fixHint,
-        details: { ytDlpStderr: result.stderr.trim().slice(-800), ytDlpStdout: result.stdout.trim().slice(-400) }
-      })
-    }
-    const sourcePath = path.join(sourceDir, 'source.mp4')
-    if (!fs.existsSync(sourcePath)) {
-      // yt-dlp may keep original extension in some cases
-      const files = fs.readdirSync(sourceDir).filter((name) => name.startsWith('source.'))
-      const found = files.map((name) => path.join(sourceDir, name)).find((file) => fs.existsSync(file))
-      if (found) return found
-      throw new FoodToolError('NETWORK', {
-        messageVi: 'yt-dlp chưa tạo được file video. Hãy kiểm tra lại link rồi bấm “Tải lại video”.',
-        fixHint: 'FoodClip đã thử tải qua yt-dlp nhưng chưa có file trong thư mục dự án.'
-      })
-    }
-    return sourcePath
+  let ytdlpBin: string | null = null
+  try {
+    const ensured = await ensureYtDlp()
+    if (ensured.ytdlpPath && fs.existsSync(ensured.ytdlpPath)) ytdlpBin = ensured.ytdlpPath
+  } catch {
+    // Nếu tự tải thất bại, thử dùng yt-dlp đã có sẵn trên máy/PATH.
   }
-  const sourcePath = await downloadOnce().catch(async () => {
-    // Một lần thử có thể gặp lỗi mạng tạm thời; thử lại trước khi báo lỗi.
-    await new Promise((resolve) => setTimeout(resolve, 4000))
-    return await downloadOnce()
+  if (!ytdlpBin) ytdlpBin = requireTool('yt-dlp')
+  const outTemplate = path.join(sourceDir, 'source.%(ext)s')
+
+  const baseArgs = [
+    ytdlpBin,
+    sourceUrl,
+    '--no-playlist',
+    '--newline',
+    '--no-warnings',
+    '--retries', '3',
+    '--fragment-retries', '3',
+    '--socket-timeout', '30',
+    '-o', outTemplate
+  ]
+
+  // Thử theo thứ tự: ưu tiên mp4 chất lượng tốt, rồi fallback "best" cho TikTok/link đặc biệt.
+  const formatAttempts: string[][] = [
+    ['-f', 'bv*+ba/best', '--merge-output-format', 'mp4'],
+    ['-f', 'best[ext=mp4]/best', '--merge-output-format', 'mp4'],
+    ['-f', 'best']
+  ]
+
+  let lastError: { code: string; message: string; fixHint?: string; stderr: string; stdout: string } | null = null
+
+  for (let i = 0; i < formatAttempts.length; i += 1) {
+    // Dọn file tạm từ lần thử trước để tránh yt-dlp bị kẹt vì file dở dang.
+    for (const name of fs.readdirSync(sourceDir)) {
+      if (name.startsWith('source.') && (name.endsWith('.part') || name.endsWith('.ytdl'))) {
+        fs.rmSync(path.join(sourceDir, name), { force: true })
+      }
+    }
+
+    const args = [baseArgs[0]!, baseArgs[1]!, ...formatAttempts[i]!, ...baseArgs.slice(2), '--force-overwrites']
+    const result = await runProcess(args, 10 * 60 * 1000)
+    if (result.code === 0) {
+      const sourcePath = path.join(sourceDir, 'source.mp4')
+      if (fs.existsSync(sourcePath) && fs.statSync(sourcePath).size > 0) return sourcePath
+      const files = fs.readdirSync(sourceDir).filter((name) => name.startsWith('source.') && !name.endsWith('.part') && !name.endsWith('.ytdl'))
+      const found = files
+        .map((name) => path.join(sourceDir, name))
+        .find((file) => fs.existsSync(file) && fs.statSync(file).size > 0)
+      if (found) return found
+    }
+
+    const translated = translateToolError(result.stderr, result.stdout, 'NETWORK')
+    lastError = {
+      code: translated.errorCode,
+      message: translated.messageVi,
+      fixHint: translated.fixHint,
+      stderr: result.stderr,
+      stdout: result.stdout
+    }
+
+    // Nếu là lỗi riêng tư/xoá/chặn rõ ràng thì không thử lại format khác.
+    if (translated.errorCode === 'TIKTOK_PRIVATE' || translated.errorCode === 'TIKTOK_BLOCKED') {
+      break
+    }
+
+    // Đợi nhẹ trước khi thử kiểu tải khác.
+    if (i < formatAttempts.length - 1) {
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+    }
+  }
+
+  const detail = cleanYtDlpError(`${lastError?.stderr ?? ''}\n${lastError?.stdout ?? ''}`)
+  const baseMessage = lastError?.message ?? 'Không thể tải video từ link này'
+  const messageVi = detail ? `${baseMessage}. ${detail}` : baseMessage
+  throw new FoodToolError(lastError?.code ?? 'NETWORK', {
+    messageVi,
+    fixHint: lastError?.fixHint ?? 'Kiểm tra lại link, kết nối mạng, rồi bấm “Tải lại video”. Nếu vẫn lỗi, hãy tải video về máy rồi kéo thả vào.',
+    details: {
+      ytDlpStderr: (lastError?.stderr ?? '').trim().slice(-1200),
+      ytDlpStdout: (lastError?.stdout ?? '').trim().slice(-500),
+      sourceUrl
+    }
   })
-  return sourcePath
 }
 
 export async function getVideoDuration(sourcePath: string): Promise<number> {
