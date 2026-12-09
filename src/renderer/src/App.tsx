@@ -18,7 +18,7 @@ import { OnboardingPage } from '@/pages/OnboardingPage'
 import { useOnboarding } from '@/hooks/useData'
 import { useTickStore } from '@/stores/tick'
 import { useUpdateStore } from '@/stores/update'
-import { useUi } from '@/stores/ui'
+import { useUi, toast } from '@/stores/ui'
 import { api } from '@/lib/bridge'
 import { Button } from '@/components/ui/primitives'
 
@@ -62,7 +62,18 @@ function AppShell(): JSX.Element {
       void queryClient.invalidateQueries({ queryKey: ['attention'] })
     })
     const unsubscribeUpdate = api.updates.onProgress((info) => useUpdateStore.getState().setInfo(info))
-    void useUpdateStore.getState().check(true)
+    void (async () => {
+      const success = await api.updates.consumeSuccess()
+      if (success.ok && success.data) {
+        toast({
+          kind: 'success',
+          message: `Đã cập nhật phiên bản ${success.data} thành công!`,
+          detail: 'FoodClip đã sẵn sàng để bạn dùng tiếp.',
+          duration: 7000
+        })
+      }
+      void useUpdateStore.getState().check(true)
+    })()
     return () => {
       unsubscribeTick()
       unsubscribeAttention()

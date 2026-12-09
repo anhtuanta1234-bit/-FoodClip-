@@ -1,7 +1,7 @@
 import type { AppSettings, ServiceMeta, StepMeta } from './types'
 
 export const APP_NAME = 'FoodClip'
-export const APP_TAGLINE = 'XÆ°á»Ÿng lÃ m video Ä‘á»“ Äƒn váº·t tá»± Ä‘á»™ng'
+export const APP_TAGLINE = 'XÆ°á»Ÿng lÃ m video Ä‘á»“ Äƒn váº·t tá»± Ä‘á»™ng'
 export const PACKAGE_NAME = 'food-clip'
 export const APP_ID = 'com.foodclip.app'
 // Giá»¯ khá»›p vá»›i trÆ°á»ng "version" trong package.json.
@@ -15,7 +15,7 @@ export const POINTER_FILE_NAME = 'goc.json'
 export const DEFAULT_DATA_ROOT = 'E:\\FoodClip'
 export const LEGACY_DATA_ROOT = 'E:\\FoodTool'
 
-/** ThÆ° má»¥c gá»‘c chá»©a toÃ n bá»™ video/dá»± Ã¡n: <nÆ¡i lÆ°u>/output/video/<ngÃ y>/... */
+/** ThÆ° má»¥c gá»‘c chá»©a toÃ n bá»™ video/dá»± Ã¡n: <nÆ¡i lÆ°u>/output/video/<ngÃ y>/... */
 export const OUTPUT_FOLDER = 'output'
 export const VIDEO_OUTPUT_PARTS = ['output', 'video'] as const
 
@@ -62,7 +62,7 @@ export const STEPS_7: StepMeta[] = [
   { id: 7, key: 'export', name: 'Xuáº¥t video', short: 'Xuáº¥t video' }
 ]
 
-/** Quy trÃ¬nh 8 bÆ°á»›c khi báº­t xoÃ¡ logo: xoÃ¡ logo lÃ  BÆ°á»›c 4. */
+/** Quy trÃ¬nh 8 bÆ°á»›c khi báº­t xoÃ¡ logo: xoÃ¡ logo lÃ  BÆ°á»›c 4. */
 export const STEPS_8: StepMeta[] = [
   { id: 1, key: 'scenes', name: 'Láº¥y cáº£nh', short: 'Láº¥y cáº£nh' },
   { id: 2, key: 'promptImage', name: 'Prompt áº£nh', short: 'Prompt áº£nh' },
@@ -74,7 +74,7 @@ export const STEPS_8: StepMeta[] = [
   { id: 8, key: 'export', name: 'Xuáº¥t video', short: 'Xuáº¥t video' }
 ]
 
-/** Danh sÃ¡ch bÆ°á»›c theo cÃ i Ä‘áº·t xoÃ¡ logo. */
+/** Danh sÃ¡ch bÆ°á»›c theo cÃ i Ä‘áº·t xoÃ¡ logo. */
 export function getSteps(removeLogo: boolean): StepMeta[] {
   return removeLogo ? STEPS_8 : STEPS_7
 }
@@ -161,7 +161,7 @@ export const DEFAULT_SKILLS = [
   },
   {
     id: 'skill-voice',
-    name: 'BiÃªn táº­p lá»i bÃ¡n hÃ ng',
+    name: 'BiÃªn táº­p lá»i bÃ¡n hÃ ng',
     group: 'voice',
     groupLabel: 'Giá»ng Ä‘á»c',
     file: 'bien-tap-loi-ban-hang.md'

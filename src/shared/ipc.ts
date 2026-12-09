@@ -70,6 +70,7 @@ export const IPC = {
   updateCheck: 'update:check',
   updateDownload: 'update:download',
   updateInstall: 'update:install',
+  updateConsumeSuccess: 'update:consume-success',
   updateEvent: 'update:event',
 
   settingsGetAll: 'settings:get-all',

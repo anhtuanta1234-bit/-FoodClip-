@@ -140,6 +140,7 @@ export interface FoodToolApi {
     check(): Promise<ApiResult<UpdateInfo>>
     download(): Promise<ApiResult<UpdateInfo>>
     install(): Promise<ApiResult<UpdateInfo>>
+    consumeSuccess(): Promise<ApiResult<string | null>>
     onProgress(callback: (info: UpdateInfo) => void): () => void
   }
   tools: {

@@ -155,6 +155,7 @@ const api: FoodToolApi = {
     check: () => invoke(IPC.updateCheck),
     download: () => invoke(IPC.updateDownload),
     install: () => invoke(IPC.updateInstall),
+    consumeSuccess: () => invoke(IPC.updateConsumeSuccess),
     onProgress: (callback: (info: UpdateInfo) => void) => {
       const listener = (_event: unknown, info: UpdateInfo): void => callback(info)
       ipcRenderer.on(IPC.updateEvent, listener)

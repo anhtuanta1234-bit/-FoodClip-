@@ -11,9 +11,46 @@ import { emitToWindows } from './events'
 import { logger } from './logger'
 
 const USER_AGENT = 'FoodClip'
+const SUCCESS_MARKER = 'cap-nhat-thanh-cong.json'
 
 let current: UpdateInfo | null = null
 let downloading = false
+
+interface UpdateSuccessMarker {
+  version: string
+  updatedAt: number
+}
+
+function successMarkerPath(): string | null {
+  const root = getBootPaths().dataRoot
+  if (!root) return null
+  return path.join(root, 'DuLieuApp', SUCCESS_MARKER)
+}
+
+function writeSuccessMarker(version: string): void {
+  const marker = successMarkerPath()
+  if (!marker) return
+  fs.mkdirSync(path.dirname(marker), { recursive: true })
+  const payload: UpdateSuccessMarker = { version, updatedAt: Date.now() }
+  fs.writeFileSync(marker, JSON.stringify(payload), 'utf8')
+}
+
+export function consumeUpdateSuccess(): string | null {
+  const marker = successMarkerPath()
+  if (!marker || !fs.existsSync(marker)) return null
+  try {
+    const raw = JSON.parse(fs.readFileSync(marker, 'utf8')) as Partial<UpdateSuccessMarker>
+    const version = typeof raw.version === 'string' ? raw.version.trim() : ''
+    fs.rmSync(marker, { force: true })
+    if (!version) return null
+    // Chỉ báo khi phiên bản hiện tại khớp hoặc mới hơn bản mục tiêu.
+    if (compareVersions(app.getVersion(), version) < 0) return null
+    return version
+  } catch {
+    try { fs.rmSync(marker, { force: true }) } catch { /* ignore */ }
+    return null
+  }
+}
 
 function emptyInfo(): UpdateInfo {
   return {
@@ -205,7 +242,8 @@ export async function downloadUpdate(): Promise<UpdateInfo> {
     return info
   }
   downloading = true
-  const base = { ...info, state: 'dang_tai' as const, percent: 0, messageVi: 'Đang tải bản mới...' }
+  const targetVersion = (info.latestVersion ?? '').replace(/^v/i, '')
+  const base = { ...info, state: 'dang_tai' as const, percent: 0, messageVi: `Đang tải phiên bản ${targetVersion}...` }
   publish(base)
   try {
     const assetName = info.assetName ?? `FoodClip-${info.latestVersion ?? 'moi'}.zip`
@@ -250,7 +288,7 @@ export async function downloadUpdate(): Promise<UpdateInfo> {
       ...base,
       state: 'san_sang',
       percent: 100,
-      messageVi: `Đã tải xong phiên bản ${info.latestVersion ?? ''}. Đang chuẩn bị cập nhật.`,
+      messageVi: `Đã tải xong phiên bản ${targetVersion}. Bấm “Cập nhật ngay” để cài đặt.`,
       checkedAt: Date.now()
     })
   } catch (error) {
@@ -326,11 +364,15 @@ export function installUpdate(): UpdateInfo {
     fs.writeFileSync(scriptPath, lines.join('\r\n'), 'utf8')
   }
 
+  const targetVersion = (info.latestVersion ?? app.getVersion()).replace(/^v/i, '')
+
   const child = spawn('cmd.exe', ['/c', scriptPath], { detached: true, windowsHide: true, stdio: 'ignore' })
   child.unref()
+  // Ghi dấu sau khi đã chạy script cập nhật để tránh báo "thành công" oan nếu không chạy được script.
+  writeSuccessMarker(targetVersion)
 
-  logger.info('update', 'Bắt đầu cập nhật', { installDir, downloaded })
-  publish({ ...info, messageVi: 'Đang đóng FoodClip để cập nhật. App sẽ tự mở lại.' })
+  logger.info('update', 'Bắt đầu cập nhật', { installDir, downloaded, targetVersion })
+  publish({ ...info, percent: 100, messageVi: `Đã tải xong phiên bản ${targetVersion}. FoodClip sẽ đóng sau 3 giây để cập nhật.` })
   setTimeout(() => app.quit(), 3000)
   return getUpdateInfo()
 }

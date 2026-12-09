@@ -57,29 +57,39 @@ export const useUpdateStore = create<UpdateStore>((set, get) => ({
     set({ updating: true })
     try {
       let info = get().info
-      if (!info || info.state !== 'co_ban_moi') {
+      if (!info || (info.state !== 'co_ban_moi' && info.state !== 'san_sang')) {
         const checked = await get().check(true)
         info = checked
       }
-      if (!info || info.state !== 'co_ban_moi') {
+      if (!info || (info.state !== 'co_ban_moi' && info.state !== 'san_sang')) {
         toast({ kind: 'info', message: 'Chưa có bản mới để cập nhật', detail: info?.messageVi })
         return
       }
-      const downloaded = await api.updates.download()
-      if (!downloaded.ok) {
-        toast({ kind: 'error', message: `Cập nhật: ${downloaded.error.messageVi}`, detail: downloaded.error.fixHint })
-        return
+
+      let ready = info
+      if (info.state === 'co_ban_moi') {
+        const downloaded = await api.updates.download()
+        if (!downloaded.ok) {
+          toast({ kind: 'error', message: `Cập nhật: ${downloaded.error.messageVi}`, detail: downloaded.error.fixHint })
+          return
+        }
+        ready = downloaded.data
+        set({ info: ready })
       }
-      set({ info: downloaded.data })
+
+      const target = (ready.latestVersion ?? info.latestVersion ?? '').replace(/^v/i, '')
       toast({
         kind: 'success',
-        message: 'Đã tải xong bản mới',
-        detail: 'FoodClip sẽ tự đóng sau 3 giây để cập nhật, rồi tự mở lại.',
-        duration: 4000
+        message: `Đã tải xong 100%${target ? ` (phiên bản ${target})` : ''}`,
+        detail: `FoodClip sẽ đóng sau 3 giây để cập nhật${target ? ` lên ${target}` : ''}, rồi tự mở lại.`,
+        duration: 5000
       })
+
       const installed = await api.updates.install()
       if (!installed.ok) {
         toast({ kind: 'error', message: `Cập nhật: ${installed.error.messageVi}`, detail: installed.error.fixHint })
+      } else {
+        set({ info: installed.data })
       }
     } catch (error) {
       toast({ kind: 'error', message: `Cập nhật: ${errorText(error)}` })

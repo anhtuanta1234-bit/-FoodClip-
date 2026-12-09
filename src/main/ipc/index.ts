@@ -37,7 +37,7 @@ import { getBootPaths, hasDataRoot, relaunchApp, resourcesDir, saveChosenRoot } 
 import { getSystemStatus } from '../services/system'
 import { getAllSettings, resetSettingsGroup, setSettings } from '../services/settings'
 import { ensureYtDlp } from '../services/tools'
-import { checkForUpdate, downloadUpdate, installUpdate } from '../services/update'
+import { checkForUpdate, consumeUpdateSuccess, downloadUpdate, installUpdate } from '../services/update'
 import {
   createProject,
   duplicateProject,
@@ -475,6 +475,7 @@ export function registerIpc(): void {
   handle<void, UpdateInfo>(IPC.updateCheck, async () => checkForUpdate())
   handle<void, UpdateInfo>(IPC.updateDownload, async () => downloadUpdate())
   handle<void, UpdateInfo>(IPC.updateInstall, async () => installUpdate())
+  handle<void, string | null>(IPC.updateConsumeSuccess, async () => consumeUpdateSuccess())
 
   handle<void, AppSettings>(IPC.settingsGetAll, () => {
     requireRoot()
