@@ -1,7 +1,7 @@
 {
   "name": "food-clip",
-  "version": "0.4.0",
-  "description": "Xưởng làm video đồ ăn vặt tự động",
+  "version": "0.4.1",
+  "description": "XÆ°á»Ÿng lÃ m video Ä‘á»“ Äƒn váº·t tá»± Ä‘á»™ng",
   "main": "out/main/index.js",
   "author": "FoodClip",
   "license": "MIT",
@@ -69,3 +69,4 @@
     "zustand": "^5.1.0"
   }
 }
+

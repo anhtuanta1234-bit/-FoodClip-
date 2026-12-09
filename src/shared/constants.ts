@@ -1,11 +1,11 @@
 import type { AppSettings, ServiceMeta, StepMeta } from './types'
 
 export const APP_NAME = 'FoodClip'
-export const APP_TAGLINE = 'Xưởng làm video đồ ăn vặt tự động'
+export const APP_TAGLINE = 'XÆ°á»Ÿng lÃ m video Ä‘á»“ Äƒn váº·t tá»± Ä‘á»™ng'
 export const PACKAGE_NAME = 'food-clip'
 export const APP_ID = 'com.foodclip.app'
-// Giữ khớp với trường "version" trong package.json.
-export const APP_VERSION = '0.4.0'
+// Giá»¯ khá»›p vá»›i trÆ°á»ng "version" trong package.json.
+export const APP_VERSION = '0.4.1'
 export const MIN_WINDOW = { width: 1280, height: 760 }
 export const DEFAULT_WINDOW = { width: 1400, height: 900 }
 
@@ -15,7 +15,7 @@ export const POINTER_FILE_NAME = 'goc.json'
 export const DEFAULT_DATA_ROOT = 'E:\\FoodClip'
 export const LEGACY_DATA_ROOT = 'E:\\FoodTool'
 
-/** Thư mục gốc chứa toàn bộ video/dự án: <nơi lưu>/output/video/<ngày>/... */
+/** ThÆ° má»¥c gá»‘c chá»©a toÃ n bá»™ video/dá»± Ã¡n: <nÆ¡i lÆ°u>/output/video/<ngÃ y>/... */
 export const OUTPUT_FOLDER = 'output'
 export const VIDEO_OUTPUT_PARTS = ['output', 'video'] as const
 
@@ -33,7 +33,7 @@ export const DATA_FOLDERS = [
   'SaoLuu'
 ] as const
 
-/** Thư mục của bố cục cũ, chỉ dùng để gộp dữ liệu sang bố cục mới. */
+/** ThÆ° má»¥c cá»§a bá»‘ cá»¥c cÅ©, chá»‰ dÃ¹ng Ä‘á»ƒ gá»™p dá»¯ liá»‡u sang bá»‘ cá»¥c má»›i. */
 export const LEGACY_DATA_FOLDERS = ['DuAn', 'Excel'] as const
 
 export const PROJECT_FOLDERS = [
@@ -51,40 +51,40 @@ export const PROJECT_FOLDERS = [
   '.thumbs'
 ] as const
 
-/** Quy trình 7 bước khi tắt xoá logo. */
+/** Quy trÃ¬nh 7 bÆ°á»›c khi táº¯t xoÃ¡ logo. */
 export const STEPS_7: StepMeta[] = [
-  { id: 1, key: 'scenes', name: 'Lấy cảnh', short: 'Lấy cảnh' },
-  { id: 2, key: 'promptImage', name: 'Prompt ảnh', short: 'Prompt ảnh' },
-  { id: 3, key: 'generateImage', name: 'Tạo ảnh', short: 'Tạo ảnh' },
+  { id: 1, key: 'scenes', name: 'Láº¥y cáº£nh', short: 'Láº¥y cáº£nh' },
+  { id: 2, key: 'promptImage', name: 'Prompt áº£nh', short: 'Prompt áº£nh' },
+  { id: 3, key: 'generateImage', name: 'Táº¡o áº£nh', short: 'Táº¡o áº£nh' },
   { id: 4, key: 'promptVideo', name: 'Prompt vid', short: 'Prompt vid' },
-  { id: 5, key: 'generateVideo', name: 'Tạo video', short: 'Tạo video' },
-  { id: 6, key: 'edit', name: 'Dựng & giọng', short: 'Dựng & giọng' },
-  { id: 7, key: 'export', name: 'Xuất video', short: 'Xuất video' }
+  { id: 5, key: 'generateVideo', name: 'Táº¡o video', short: 'Táº¡o video' },
+  { id: 6, key: 'edit', name: 'Dá»±ng & giá»ng', short: 'Dá»±ng & giá»ng' },
+  { id: 7, key: 'export', name: 'Xuáº¥t video', short: 'Xuáº¥t video' }
 ]
 
-/** Quy trình 8 bước khi bật xoá logo: xoá logo là Bước 4. */
+/** Quy trÃ¬nh 8 bÆ°á»›c khi báº­t xoÃ¡ logo: xoÃ¡ logo lÃ  BÆ°á»›c 4. */
 export const STEPS_8: StepMeta[] = [
-  { id: 1, key: 'scenes', name: 'Lấy cảnh', short: 'Lấy cảnh' },
-  { id: 2, key: 'promptImage', name: 'Prompt ảnh', short: 'Prompt ảnh' },
-  { id: 3, key: 'generateImage', name: 'Tạo ảnh', short: 'Tạo ảnh' },
-  { id: 4, key: 'removeLogo', name: 'Xoá logo', short: 'Xoá logo' },
+  { id: 1, key: 'scenes', name: 'Láº¥y cáº£nh', short: 'Láº¥y cáº£nh' },
+  { id: 2, key: 'promptImage', name: 'Prompt áº£nh', short: 'Prompt áº£nh' },
+  { id: 3, key: 'generateImage', name: 'Táº¡o áº£nh', short: 'Táº¡o áº£nh' },
+  { id: 4, key: 'removeLogo', name: 'XoÃ¡ logo', short: 'XoÃ¡ logo' },
   { id: 5, key: 'promptVideo', name: 'Prompt vid', short: 'Prompt vid' },
-  { id: 6, key: 'generateVideo', name: 'Tạo video', short: 'Tạo video' },
-  { id: 7, key: 'edit', name: 'Dựng & giọng', short: 'Dựng & giọng' },
-  { id: 8, key: 'export', name: 'Xuất video', short: 'Xuất video' }
+  { id: 6, key: 'generateVideo', name: 'Táº¡o video', short: 'Táº¡o video' },
+  { id: 7, key: 'edit', name: 'Dá»±ng & giá»ng', short: 'Dá»±ng & giá»ng' },
+  { id: 8, key: 'export', name: 'Xuáº¥t video', short: 'Xuáº¥t video' }
 ]
 
-/** Danh sách bước theo cài đặt xoá logo. */
+/** Danh sÃ¡ch bÆ°á»›c theo cÃ i Ä‘áº·t xoÃ¡ logo. */
 export function getSteps(removeLogo: boolean): StepMeta[] {
   return removeLogo ? STEPS_8 : STEPS_7
 }
 
-/** Giữ tên cũ cho nơi chỉ cần quy trình 7 bước. */
+/** Giá»¯ tÃªn cÅ© cho nÆ¡i chá»‰ cáº§n quy trÃ¬nh 7 bÆ°á»›c. */
 export const STEPS = STEPS_7
 
 export const MAX_STEPS = 8
 export const GEMINI_IMAGE_COMMAND = '@nano-banana-doi-boi-canh-san-pham'
-export const GEMINI_VIDEO_COMMAND = '@prompt-video-review-thực'
+export const GEMINI_VIDEO_COMMAND = '@prompt-video-review-thá»±c'
 
 export const SERVICES: ServiceMeta[] = [
   { id: 'gemini', name: 'Gemini', loginUrl: 'https://gemini.google.com/app', color: '#4285F4' },
@@ -147,33 +147,34 @@ export const DEFAULT_SETTINGS: AppSettings = {
 export const DEFAULT_SKILLS = [
   {
     id: 'skill-prompt-image',
-    name: 'Biên kịch ảnh sản phẩm',
+    name: 'BiÃªn ká»‹ch áº£nh sáº£n pháº©m',
     group: 'prompt-image',
-    groupLabel: 'Prompt ảnh',
+    groupLabel: 'Prompt áº£nh',
     file: 'bien-kich-anh-san-pham.md'
   },
   {
     id: 'skill-prompt-video',
-    name: 'Đạo diễn video',
+    name: 'Äáº¡o diá»…n video',
     group: 'prompt-video',
     groupLabel: 'Prompt video',
     file: 'dao-dien-video.md'
   },
   {
     id: 'skill-voice',
-    name: 'Biên tập lời bán hàng',
+    name: 'BiÃªn táº­p lá»i bÃ¡n hÃ ng',
     group: 'voice',
-    groupLabel: 'Giọng đọc',
+    groupLabel: 'Giá»ng Ä‘á»c',
     file: 'bien-tap-loi-ban-hang.md'
   }
 ] as const
 
 export const SKILL_GROUPS = [
-  { id: 'prompt-image', label: 'Prompt ảnh', tone: 'info' },
+  { id: 'prompt-image', label: 'Prompt áº£nh', tone: 'info' },
   { id: 'prompt-video', label: 'Prompt video', tone: 'accent' },
-  { id: 'voice', label: 'Giọng đọc', tone: 'success' }
+  { id: 'voice', label: 'Giá»ng Ä‘á»c', tone: 'success' }
 ] as const
 
 export const MUSE_MAX_PER_LANE = 4
 export const FIREFLY_DAILY_LIMIT = 3
 export const FLOW_MAX_TABS = 4
+
