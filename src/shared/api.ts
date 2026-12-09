@@ -90,7 +90,7 @@ export interface FoodToolApi {
     reorder(projectId: string, orderedIds: string[]): Promise<ApiResult<Scene[]>>
     importSource(input: ImportSourceInput): Promise<ApiResult<ImportSourceResult>>
     prepareSource(input: PrepareSourceInput): Promise<ApiResult<PrepareSourceResult>>
-    smartSort(projectId: string): Promise<ApiResult<{ scenes: Scene[]; mode: 'time' | 'gemini'; note: string }>>
+    smartSort(projectId: string): Promise<ApiResult<{ scenes: Scene[]; mode: 'smart' | 'time' | 'gemini'; note: string }>>
     saveGemPrompt(sceneId: string, prompt: string | null): Promise<ApiResult<Scene | null>>
     saveVideoPrompt(sceneId: string, prompt: string | null): Promise<ApiResult<Scene | null>>
   },

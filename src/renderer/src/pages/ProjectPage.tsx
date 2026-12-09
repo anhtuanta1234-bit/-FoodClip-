@@ -482,16 +482,20 @@ function Step1Panel({
   }
 
   const smartSort = async (): Promise<void> => {
+    // Cho phép bấm ngay cả khi đang khóa: tự mở khóa rồi sắp xếp thông minh.
     if (project.orderLocked) {
-      toast({ kind: 'warning', message: 'Thứ tự đang bị khoá. Hãy mở khoá để đổi thứ tự.' })
-      return
+      const unlocked = await api.projects.setOrderLocked(project.id, false)
+      if (!unlocked.ok) {
+        toast({ kind: 'error', message: unlocked.error.messageVi })
+        return
+      }
     }
     const result = await api.scenes.smartSort(project.id)
     if (!result.ok) {
       toast({ kind: 'error', message: result.error.messageVi })
       return
     }
-    toast({ kind: 'success', message: result.data.note || 'Đã sắp xếp cảnh.' })
+    toast({ kind: 'success', message: result.data.note || 'Đã sắp xếp cảnh thông minh.' })
     onChanged()
   }
 
@@ -845,7 +849,8 @@ function Step1Panel({
               size="sm"
               leftIcon={Sparkles}
               onClick={() => void smartSort()}
-              disabled={scenes.length < 2 || project.orderLocked}
+              disabled={scenes.length < 2 || busy}
+              title="Tự sắp xếp lại các cảnh theo mạch hợp lý, nối cảnh mượt hơn."
             >
               Sắp xếp thông minh
             </Button>

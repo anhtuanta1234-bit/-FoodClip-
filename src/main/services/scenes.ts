@@ -244,20 +244,67 @@ export function sceneFolder(slug: string): string {
   return dir
 }
 
-export function smartSortScenes(projectId: string): { scenes: Scene[]; mode: 'time' | 'gemini'; note: string } {
-  // GĐ2: sắp xếp theo mốc thời gian (dự phòng an toàn). Kết nối Gemini sẽ được bật ở GĐ3.
+export function smartSortScenes(projectId: string): { scenes: Scene[]; mode: 'smart' | 'time'; note: string } {
   const scenes = listScenes(projectId)
-  const ordered = [...scenes].sort((a, b) => {
+  if (scenes.length < 2) {
+    return { scenes, mode: 'smart', note: 'Chưa đủ cảnh để sắp xếp.' }
+  }
+
+  // Sắp xếp thông minh: ưu tiên mạch thời gian + nối cảnh mượt (cảnh sau bắt đầu gần điểm kết cảnh trước),
+  // đồng thời tránh để các cảnh gần giống nhau đứng cạnh nhau.
+  const remaining = [...scenes].sort((a, b) => {
     const ta = a.tStart ?? Number.MAX_SAFE_INTEGER
     const tb = b.tStart ?? Number.MAX_SAFE_INTEGER
     if (ta !== tb) return ta - tb
     return a.idx - b.idx
   })
+
+  const ordered: Scene[] = []
+  // Bắt đầu từ cảnh có mốc thời gian sớm nhất (thường là cảnh mở đầu hợp lý).
+  ordered.push(remaining.shift()!)
+
+  const isNearDuplicate = (a: Scene, b: Scene): boolean => {
+    if (a.dupOf && (a.dupOf === b.id || a.dupOf === b.dupOf)) return true
+    if (b.dupOf && b.dupOf === a.id) return true
+    return false
+  }
+
+  while (remaining.length > 0) {
+    const prev = ordered[ordered.length - 1]!
+    const prevEnd = prev.tEnd ?? prev.tStart ?? 0
+    let bestIndex = 0
+    let bestScore = Number.POSITIVE_INFINITY
+
+    for (let i = 0; i < remaining.length; i += 1) {
+      const cand = remaining[i]!
+      const start = cand.tStart ?? Number.MAX_SAFE_INTEGER
+      const end = cand.tEnd ?? start
+      // Khoảng cách mạch nối: cảnh sau bắt đầu càng gần điểm kết cảnh trước càng tốt.
+      const gap = Math.abs(start - prevEnd)
+      // Phạt nếu quay ngược thời gian quá xa.
+      const backtrack = start < prevEnd - 0.75 ? (prevEnd - start) * 2.5 : 0
+      // Phạt nhẹ cảnh gần giống đứng cạnh nhau để mạch nhìn đỡ lặp.
+      const dupPenalty = isNearDuplicate(prev, cand) ? 6 : 0
+      // Phạt cảnh quá ngắn đứng giữa mạch (ưu tiên cảnh có độ dài ổn).
+      const dur = Math.max(0, end - start)
+      const shortPenalty = dur > 0 && dur < 0.6 ? 1.5 : 0
+      const score = gap + backtrack + dupPenalty + shortPenalty
+      if (score < bestScore) {
+        bestScore = score
+        bestIndex = i
+      }
+    }
+
+    const [picked] = remaining.splice(bestIndex, 1)
+    ordered.push(picked!)
+  }
+
+  // Hậu kiểm: nếu cảnh đầu tiên rất ngắn và có cảnh mở đầu dài hơn ở gần đầu, giữ nguyên (đã chọn theo thời gian).
   reorderScenes(projectId, ordered.map((scene) => scene.id))
   return {
     scenes: listScenes(projectId),
-    mode: 'time',
-    note: 'Đã sắp xếp theo thời gian trong video.'
+    mode: 'smart',
+    note: 'Đã sắp xếp cảnh thông minh theo mạch nối hợp lý.'
   }
 }
 
