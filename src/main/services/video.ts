@@ -135,19 +135,34 @@ export async function downloadSourceVideo(sourceUrl: string, sourceDir: string):
   const ytdlpBin = requireTool('yt-dlp')
   const outTemplate = path.join(sourceDir, 'source.%(ext)s')
   const args = [ytdlpBin, sourceUrl, '-f', 'bv*+ba', '--merge-output-format', 'mp4', '--no-playlist', '--newline', '-o', outTemplate]
-  const result = await runProcess(args, 10 * 60 * 1000)
-  if (result.code !== 0) {
-    const translated = translateToolError(result.stderr, result.stdout, 'NETWORK')
-    throw new FoodToolError(translated.errorCode, { messageVi: translated.messageVi, fixHint: translated.fixHint })
+  const downloadOnce = async (): Promise<string> => {
+    const result = await runProcess(args, 10 * 60 * 1000)
+    if (result.code !== 0) {
+      const translated = translateToolError(result.stderr, result.stdout, 'NETWORK')
+      throw new FoodToolError(translated.errorCode, {
+        messageVi: translated.messageVi,
+        fixHint: translated.fixHint,
+        details: { ytDlpStderr: result.stderr.trim().slice(-800), ytDlpStdout: result.stdout.trim().slice(-400) }
+      })
+    }
+    const sourcePath = path.join(sourceDir, 'source.mp4')
+    if (!fs.existsSync(sourcePath)) {
+      // yt-dlp may keep original extension in some cases
+      const files = fs.readdirSync(sourceDir).filter((name) => name.startsWith('source.'))
+      const found = files.map((name) => path.join(sourceDir, name)).find((file) => fs.existsSync(file))
+      if (found) return found
+      throw new FoodToolError('NETWORK', {
+        messageVi: 'yt-dlp chưa tạo được file video. Hãy kiểm tra lại link rồi bấm “Tải lại video”.',
+        fixHint: 'FoodClip đã thử tải qua yt-dlp nhưng chưa có file trong thư mục dự án.'
+      })
+    }
+    return sourcePath
   }
-  const sourcePath = path.join(sourceDir, 'source.mp4')
-  if (!fs.existsSync(sourcePath)) {
-    // yt-dlp may keep original extension in some cases
-    const files = fs.readdirSync(sourceDir).filter((name) => name.startsWith('source.'))
-    const found = files.map((name) => path.join(sourceDir, name)).find((file) => fs.existsSync(file))
-    if (found) return found
-    throw new FoodToolError('NETWORK', { messageVi: 'yt-dlp chưa tạo được file video. Hãy thử lại.' })
-  }
+  const sourcePath = await downloadOnce().catch(async () => {
+    // Một lần thử có thể gặp lỗi mạng tạm thời; thử lại trước khi báo lỗi.
+    await new Promise((resolve) => setTimeout(resolve, 4000))
+    return await downloadOnce()
+  })
   return sourcePath
 }
 

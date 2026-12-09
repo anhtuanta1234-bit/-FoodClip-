@@ -21,6 +21,7 @@
     "verify:step1": "node scripts/verify-step1.mjs",
     "pack": "npm run build && electron-builder --win nsis",
     "pack:dir": "npm run build && electron-builder --win dir",
+    "publish-release": "node scripts/publish-release.mjs",
     "deploy:desktop": "npm run pack:dir && node scripts/deploy-desktop.mjs"
   },
   "dependencies": {

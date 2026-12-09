@@ -29,7 +29,7 @@ function targetPath(): string {
 }
 
 function existingYtDlp(): string | null {
-  const status = getToolStatus(false)
+  const status = getToolStatus(true)
   if (status.ytdlp.ok && status.ytdlp.path && fs.existsSync(status.ytdlp.path)) return status.ytdlp.path
   const root = getBootPaths().dataRoot
   const local = root ? path.join(root, 'CongCu', 'yt-dlp.exe') : null
@@ -99,6 +99,13 @@ async function download(url: string, destination: string, total: number | null):
   } finally {
     await new Promise<void>((resolve) => stream.end(resolve))
   }
+  if (!fs.existsSync(partial) || fs.statSync(partial).size <= 0) {
+    fs.rmSync(partial, { force: true })
+    throw new FoodToolError('NETWORK', {
+      messageVi: 'Không tải được công cụ tải video. Hãy kiểm tra kết nối mạng rồi thử lại.',
+      fixHint: 'FoodClip cần mạng một lần để tải yt-dlp vào thư mục CongCu.'
+    })
+  }
   fs.renameSync(partial, destination)
 }
 
@@ -125,6 +132,7 @@ export async function ensureYtDlp(): Promise<ToolEnsureResult> {
     logger.info('tools', 'Đã tự cài yt-dlp', { destination, version: latest.version })
     return { ytdlpPath: destination, installed: true }
   } catch (error) {
+    fs.rmSync(`${destination}.tai`, { force: true })
     const message = error instanceof FoodToolError ? error.appError.messageVi : 'Không cài được công cụ tải video'
     report({ stage: 'loi', percent: null, message })
     throw error
