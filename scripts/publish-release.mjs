@@ -7,7 +7,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
 const distDir = path.join(root, 'dist')
 
-function readVersion(): string {
+function readVersion() {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
   const version = String(pkg.version ?? '').trim()
   if (!version) throw new Error('Không đọc được số phiên bản trong package.json')
@@ -34,15 +34,13 @@ async function githubFetch(url, init = {}) {
 }
 
 async function uploadAsset(release, asset) {
-  const uploadUrl =
-    release.upload_url +
-    (release.upload_url.includes('?') ? '&' : '?') +
-    `name=${encodeURIComponent(asset.name)}&size=${encodeURIComponent(String(asset.size))}`
-  const stream = Readable.toWeb(fs.createReadStream(asset.path))
+  const base = String(release.upload_url).split('{')[0]
+  const uploadUrl = `${base}?name=${encodeURIComponent(asset.name)}&size=${encodeURIComponent(String(asset.size))}`
+  const stream = fs.createReadStream(asset.path)
+  const buffer = fs.readFileSync(asset.path)
   const response = await fetch(uploadUrl, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/octet-stream' },
-    body: stream
+    body: buffer
   })
   if (!response.ok) {
     const body = await response.text()
@@ -50,7 +48,7 @@ async function uploadAsset(release, asset) {
   }
 }
 
-async function main(): Promise<void> {
+async function main() {
   const version = readVersion()
   const tag = `v${version}`
   const artifacts = [
@@ -68,7 +66,7 @@ async function main(): Promise<void> {
 
   const releases = await githubFetch(`https://api.github.com/repos/${repo}/releases?per_page=10`)
   const existing = (Array.isArray(releases) ? releases : releases?.releases ?? []).find((item) => item?.tag_name === tag)
-  if (existing) {
+  if (existing && (existing.assets?.length ?? 0) > 0) {
     console.log(`Đã có bản phát hành ${tag}, dùng lại.`)
     for (const artifact of artifacts) {
       if (artifact.name !== existing.assets?.[0]?.name) continue
@@ -76,6 +74,11 @@ async function main(): Promise<void> {
       console.log(`Đã gắn ${artifact.name} vào bản ${tag}`)
     }
     return
+  }
+
+  if (existing) {
+    // Bản cũ không có file đính kèm thì xoá để tạo bản mới đầy đủ.
+    await githubFetch(`https://api.github.com/repos/${repo}/releases/${existing.id}`, { method: 'DELETE' })
   }
 
   const release = await githubFetch(`https://api.github.com/repos/${repo}/releases`, {
