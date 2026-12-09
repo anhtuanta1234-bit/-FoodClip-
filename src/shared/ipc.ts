@@ -64,6 +64,14 @@ export const IPC = {
 
   systemStatus: 'system:status',
 
+  toolsEnsure: 'tools:ensure',
+  toolsEvent: 'tools:event',
+
+  updateCheck: 'update:check',
+  updateDownload: 'update:download',
+  updateInstall: 'update:install',
+  updateEvent: 'update:event',
+
   settingsGetAll: 'settings:get-all',
   settingsSet: 'settings:set',
   settingsResetGroup: 'settings:reset-group',

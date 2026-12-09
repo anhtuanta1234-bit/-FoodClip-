@@ -28,16 +28,16 @@ export function Spinner({ className }: { className?: string }): JSX.Element {
 }
 
 const buttonStyles = cva(
-  'inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-control font-semibold transition-all duration-150 ease-smooth disabled:cursor-not-allowed disabled:opacity-45',
+  'inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-control font-medium transition-all duration-150 ease-smooth disabled:cursor-not-allowed disabled:opacity-45',
   {
     variants: {
       variant: {
         primary:
           'bg-accent-gradient text-white shadow-[0_8px_24px_-12px_rgba(255,90,50,.85)] hover:-translate-y-px hover:brightness-110 active:translate-y-0 active:brightness-95',
         secondary:
-          'border border-border-strong bg-white/[0.02] text-text hover:border-border-strong hover:bg-white/[0.055] active:bg-white/[0.03]',
-        ghost: 'text-muted hover:bg-white/[0.055] hover:text-text active:bg-white/[0.03]',
-        soft: 'bg-white/[0.065] text-text hover:bg-white/[0.10] active:bg-white/[0.05]',
+          'border border-border-strong bg-text/[0.02] text-text hover:border-border-strong hover:bg-text/[0.055] active:bg-text/[0.03]',
+        ghost: 'text-muted hover:bg-text/[0.055] hover:text-text active:bg-text/[0.03]',
+        soft: 'bg-text/[0.065] text-text hover:bg-text/[0.10] active:bg-text/[0.05]',
         danger: 'bg-danger text-white hover:brightness-110 active:brightness-95',
         outlineDanger: 'border border-danger/40 bg-danger/[0.06] text-danger hover:bg-danger/[0.12]',
         success: 'border border-success/30 bg-success/[0.12] text-success hover:bg-success/[0.18]',
@@ -132,7 +132,7 @@ export function FieldLabel({
       <label htmlFor={htmlFor} className="flex items-center gap-1.5 text-[12px] font-medium text-muted">
         {children}
         {required && (
-          <span className="rounded-full border border-accent/35 bg-accent/[0.10] px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-wide text-accent">
+          <span className="rounded-full border border-accent/35 bg-accent/[0.10] px-1.5 py-px text-[9.5px] font-medium uppercase tracking-wide text-accent">
             bắt buộc
           </span>
         )}
@@ -228,7 +228,7 @@ export function NumberInput({
     >
       <button
         type="button"
-        className="flex h-full w-8 items-center justify-center text-muted transition-colors hover:bg-white/[0.06] hover:text-text disabled:opacity-40"
+        className="flex h-full w-8 items-center justify-center text-muted transition-colors hover:bg-text/[0.06] hover:text-text disabled:opacity-40"
         onClick={() => commit(value - step)}
         disabled={disabled || value <= min}
         aria-label="Giảm"
@@ -253,7 +253,7 @@ export function NumberInput({
       />
       <button
         type="button"
-        className="flex h-full w-8 items-center justify-center text-muted transition-colors hover:bg-white/[0.06] hover:text-text disabled:opacity-40"
+        className="flex h-full w-8 items-center justify-center text-muted transition-colors hover:bg-text/[0.06] hover:text-text disabled:opacity-40"
         onClick={() => commit(value + step)}
         disabled={disabled || value >= max}
         aria-label="Tăng"
@@ -307,7 +307,7 @@ export function Switch({
       disabled={disabled}
       aria-label={label}
       className={cn(
-        'relative h-6 w-11 shrink-0 rounded-full border border-border bg-white/[0.08] transition-colors duration-150 data-[state=checked]:border-transparent data-[state=checked]:bg-accent-gradient disabled:opacity-45'
+        'relative h-6 w-11 shrink-0 rounded-full border border-border bg-text/[0.08] transition-colors duration-150 data-[state=checked]:border-transparent data-[state=checked]:bg-accent-gradient disabled:opacity-45'
       )}
     >
       <RadixSwitch.Thumb className="block h-[18px] w-[18px] translate-x-[3px] rounded-full bg-white shadow-sm transition-transform duration-150 data-[state=checked]:translate-x-[22px]" />
@@ -342,13 +342,13 @@ export function SwitchRow({
 type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger' | 'info' | 'violet'
 
 const chipTones: Record<Tone, string> = {
-  neutral: 'bg-white/[0.06] text-muted border-white/[0.07]',
-  accent: 'bg-accent/[0.12] text-[#FF9B57] border-accent/25',
-  success: 'bg-success/[0.13] text-[#4ADE80] border-success/25',
-  warning: 'bg-warning/[0.13] text-[#FBBF24] border-warning/25',
-  danger: 'bg-danger/[0.13] text-[#F87171] border-danger/25',
-  info: 'bg-info/[0.13] text-[#67D3F9] border-info/25',
-  violet: 'bg-[#A78BFA]/[0.13] text-[#C4B5FD] border-[#A78BFA]/25'
+  neutral: 'bg-text/[0.06] text-muted border-text/[0.07]',
+  accent: 'bg-accent/[0.12] text-accent border-accent/25',
+  success: 'bg-success/[0.13] text-success border-success/25',
+  warning: 'bg-warning/[0.13] text-warning border-warning/25',
+  danger: 'bg-danger/[0.13] text-danger border-danger/25',
+  info: 'bg-info/[0.13] text-info border-info/25',
+  violet: 'bg-[#A78BFA]/[0.13] text-[#A78BFA] border-[#A78BFA]/25'
 }
 
 export function Chip({
@@ -421,7 +421,7 @@ export function ProgressBar({
 }): JSX.Element {
   const clamped = Math.max(0, Math.min(100, value))
   return (
-    <div className={cn('relative h-2 w-full overflow-hidden rounded-full bg-white/[0.07]', className)}>
+    <div className={cn('relative h-2 w-full overflow-hidden rounded-full bg-text/[0.07]', className)}>
       <div
         className="h-full rounded-full bg-accent-gradient transition-[width] duration-300 ease-smooth"
         style={{ width: `${clamped}%` }}
@@ -468,13 +468,13 @@ export function ProgressRing({
           </linearGradient>
         </defs>
       </svg>
-      {showLabel && <span className="absolute text-[10px] font-semibold text-text">{Math.round(clamped)}%</span>}
+      {showLabel && <span className="absolute text-[10px] font-medium text-text">{Math.round(clamped)}%</span>}
     </div>
   )
 }
 
 export function Skeleton({ className }: { className?: string }): JSX.Element {
-  return <div className={cn('animate-pulse rounded-lg bg-white/[0.06]', className)} />
+  return <div className={cn('animate-pulse rounded-lg bg-text/[0.06]', className)} />
 }
 
 export function EmptyState({
@@ -494,10 +494,10 @@ export function EmptyState({
 }): JSX.Element {
   return (
     <div className={cn('flex flex-col items-center justify-center text-center', compact ? 'py-6' : 'py-12', className)}>
-      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-white/[0.025]">
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-text/[0.025]">
         <Icon className="h-6 w-6 text-faint" strokeWidth={1.6} aria-hidden />
       </div>
-      <h3 className="text-[15px] font-semibold text-text">{title}</h3>
+      <h3 className="text-[15px] font-medium text-text">{title}</h3>
       {body && <p className="mt-1.5 max-w-sm text-[12.5px] leading-relaxed text-muted">{body}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
@@ -506,7 +506,7 @@ export function EmptyState({
 
 export function Kbd({ children }: { children: ReactNode }): JSX.Element {
   return (
-    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border-strong bg-white/[0.04] px-1.5 font-sans text-[10px] font-semibold text-muted">
+    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border-strong bg-text/[0.04] px-1.5 font-sans text-[10px] font-medium text-muted">
       {children}
     </kbd>
   )

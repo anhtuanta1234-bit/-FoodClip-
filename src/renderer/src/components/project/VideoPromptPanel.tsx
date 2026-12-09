@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, Film, Image as ImageIcon, Loader2, Play, SkipForward, XCircle } from 'lucide-react'
-import { Button, Chip, EmptyState, ProgressBar, Textarea } from '@/components/ui/primitives'
+import { CheckCircle2, Film, Image as ImageIcon, Loader2, Play, RotateCcw, SkipForward, XCircle } from 'lucide-react'
+import { Button, Chip, EmptyState, FieldLabel, Input, ProgressBar, Textarea } from '@/components/ui/primitives'
 import { api, errorText } from '@/lib/bridge'
 import { toast } from '@/stores/ui'
 import { cn } from '@/lib/cn'
+import { useSaveSettings, useSettings } from '@/hooks/useData'
 import { GEMINI_VIDEO_COMMAND } from '@shared/constants'
 import type { GeminiProgress, Project, Scene } from '@shared/types'
 
@@ -24,8 +25,11 @@ function sceneImage(scene: Scene): string | null {
 }
 
 export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPromptPanelProps): JSX.Element {
+  const settings = useSettings()
+  const saveSettings = useSaveSettings()
   const [running, setRunning] = useState(project.videoGemState === 'dang_chay')
   const [confirming, setConfirming] = useState(false)
+  const [command, setCommand] = useState(GEMINI_VIDEO_COMMAND)
   const [progress, setProgress] = useState<GeminiProgress | null>(
     project.videoGemMessage
       ? {
@@ -47,6 +51,21 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
     })
     return unsubscribe
   }, [project.id])
+
+  useEffect(() => {
+    if (settings.data) setCommand(settings.data.geminiVideoCommand || GEMINI_VIDEO_COMMAND)
+  }, [settings.data])
+
+  const saveCommand = async (): Promise<void> => {
+    const value = command.trim() || GEMINI_VIDEO_COMMAND
+    setCommand(value)
+    if (value === settings.data?.geminiVideoCommand) return
+    try {
+      await saveSettings.mutateAsync({ geminiVideoCommand: value })
+    } catch (error) {
+      toast({ kind: 'error', message: `Bước Prompt video: ${errorText(error)}` })
+    }
+  }
 
   const done = scenes.filter((scene) => (scene.promptVideo ?? '').trim().length > 0).length
   const ready = done > 0
@@ -112,7 +131,7 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
             leftIcon={running ? Loader2 : Play}
             loading={running}
             onClick={() => void run()}
-            title={`Tải toàn bộ ảnh đã chọn lên Gem đúng thứ tự cảnh, gửi “${GEMINI_VIDEO_COMMAND}” rồi đọc bảng trả về.`}
+            title={`Tải toàn bộ ảnh đã chọn lên Gem đúng thứ tự cảnh, gửi “${command}” rồi đọc bảng trả về.`}
           >
             {running ? 'Gemini đang làm...' : done > 0 ? 'Chạy lại prompt video' : 'Chạy prompt video bằng Gemini'}
           </Button>
@@ -144,6 +163,32 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
           </div>
         </div>
 
+        <div className="mt-3 border-t border-border/60 pt-3">
+          <FieldLabel hint="lưu ngay khi bấm ra ngoài">Câu lệnh gửi Gem</FieldLabel>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              value={command}
+              onChange={(event) => setCommand(event.target.value)}
+              onBlur={() => void saveCommand()}
+              className="min-w-[260px] flex-1"
+              placeholder={GEMINI_VIDEO_COMMAND}
+              title="Câu lệnh FoodClip gửi kèm ảnh cho Gem ở bước prompt video."
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              leftIcon={RotateCcw}
+              onClick={() => {
+                setCommand(GEMINI_VIDEO_COMMAND)
+                void saveSettings.mutateAsync({ geminiVideoCommand: GEMINI_VIDEO_COMMAND })
+              }}
+              title="Trả câu lệnh về mặc định @prompt-video-review-thực."
+            >
+              Câu lệnh chuẩn
+            </Button>
+          </div>
+        </div>
+
         <div className="mt-3">
           <ProgressBar value={Math.round((done / Math.max(1, scenes.length)) * 100)} />
         </div>
@@ -156,7 +201,7 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
                 ? 'border-danger/30 bg-danger/[0.07] text-danger'
                 : progress.state === 'cho_xac_nhan' || progress.state === 'xong'
                   ? 'border-success/30 bg-success/[0.07] text-success'
-                  : 'border-border/70 bg-white/[0.02] text-muted'
+                  : 'border-border/70 bg-text/[0.02] text-muted'
             )}
           >
             {progress.state === 'loi' ? (
@@ -172,7 +217,7 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
 
         <div className="mt-2.5 text-[10.5px] leading-relaxed text-faint">
           FoodClip tải ảnh cảnh 1 → n lên Gem theo đúng thứ tự, gửi đúng câu lệnh{' '}
-          <span className="font-medium text-muted">{GEMINI_VIDEO_COMMAND}</span>, rồi ghép prompt video cho từng cảnh.
+          <span className="font-medium text-muted">{command || GEMINI_VIDEO_COMMAND}</span>, rồi ghép prompt video cho từng cảnh.
           Cửa sổ Chrome tự đóng khi xong để nhẹ máy.
         </div>
       </div>
@@ -188,7 +233,7 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
             >
               <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
                 <div className="flex items-center gap-2">
-                  <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-accent">
+                  <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-medium text-accent">
                     Cảnh {scene.idx}
                   </span>
                   <span className="text-[11px] text-faint">

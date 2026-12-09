@@ -7,6 +7,7 @@ module.exports = {
       colors: {
         app: 'rgb(var(--c-app) / <alpha-value>)',
         card: 'rgb(var(--c-card) / <alpha-value>)',
+        sidebar: 'rgb(var(--c-sidebar) / <alpha-value>)',
         raised: 'rgb(var(--c-raised) / <alpha-value>)',
         input: 'rgb(var(--c-input) / <alpha-value>)',
         border: 'rgb(var(--c-border) / <alpha-value>)',

@@ -84,7 +84,7 @@ export function bootstrapPaths(): BootPaths {
 
   let resolved = resolveDataRoot({
     appDataDir,
-    envRoot: process.env.FOODTOOL_DATA_ROOT ?? null,
+    envRoot: process.env.FOODCLIP_DATA_ROOT ?? null,
     preferredRoot: DEFAULT_DATA_ROOT
   })
 

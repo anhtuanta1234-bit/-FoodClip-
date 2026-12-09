@@ -117,7 +117,7 @@ function MenuItem({
       onClick={onClick}
       className={cn(
         'flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors',
-        disabled ? 'cursor-not-allowed text-faint/60' : 'text-muted hover:bg-white/[0.07] hover:text-text'
+        disabled ? 'cursor-not-allowed text-faint/60' : 'text-muted hover:bg-text/[0.07] hover:text-text'
       )}
     >
       <Icon className="h-3.5 w-3.5 shrink-0" />

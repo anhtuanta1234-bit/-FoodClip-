@@ -153,33 +153,44 @@ async function editorBox(page: BrowserPage): Promise<EditorBox> {
   return box
 }
 
-type LogoPosition = 'duoi_phai' | 'duoi_trai' | 'tren_phai' | 'tren_trai' | 'giua'
+function clampPercent(value: number, fallback: number): number {
+  return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : fallback
+}
 
-function logoRegion(position: LogoPosition, sizePercent: number): { x: number; y: number; w: number; h: number } {
-  const size = Math.min(60, Math.max(5, sizePercent)) / 100
-  const margin = 0.02
-  switch (position) {
-    case 'duoi_trai':
-      return { x: margin, y: 1 - margin - size, w: size, h: size }
-    case 'tren_phai':
-      return { x: 1 - margin - size, y: margin, w: size, h: size }
-    case 'tren_trai':
-      return { x: margin, y: margin, w: size, h: size }
-    case 'giua':
-      return { x: (1 - size) / 2, y: (1 - size) / 2, w: size, h: size }
-    case 'duoi_phai':
-    default:
-      return { x: 1 - margin - size, y: 1 - margin - size, w: size, h: size }
-  }
+/**
+ * Vùng logo tính theo % ảnh 9:16. x, y là góc trên-trái; w, h là kích thước vùng.
+ * Giá trị được chặn trong khung ảnh để không quét ra ngoài.
+ */
+function logoRegion(settings: {
+  fireflyLogoX: number
+  fireflyLogoY: number
+  fireflyLogoW: number
+  fireflyLogoH: number
+}): { x: number; y: number; w: number; h: number } {
+  const x = clampPercent(settings.fireflyLogoX, 80.1) / 100
+  const y = clampPercent(settings.fireflyLogoY, 88.9) / 100
+  const w = Math.min(100 - x * 100, clampPercent(settings.fireflyLogoW, 6.8)) / 100
+  const h = Math.min(100 - y * 100, clampPercent(settings.fireflyLogoH, 3.8)) / 100
+  return { x, y, w: Math.max(0.005, w), h: Math.max(0.005, h) }
+}
+
+/** Mô tả vùng logo để hiện trong nhật ký và giao diện. */
+export function logoRegionLabel(settings: {
+  fireflyLogoX: number
+  fireflyLogoY: number
+  fireflyLogoW: number
+  fireflyLogoH: number
+}): string {
+  return `x ${settings.fireflyLogoX}% · y ${settings.fireflyLogoY}% · ${settings.fireflyLogoW}% × ${settings.fireflyLogoH}%`
 }
 
 /**
  * Quét vùng logo cố định bằng chuột thật trên khung ảnh Firefly.
- * Vùng logo được khai báo trong Cài đặt nên mọi ảnh dùng cùng một vị trí.
+ * Vùng logo được khai báo ngay trong Bước 3 nên mọi ảnh dùng cùng một vị trí.
  */
 async function paintLogoRegion(page: BrowserPage, box: EditorBox): Promise<void> {
   const settings = getAllSettings()
-  const region = logoRegion(settings.fireflyLogoPosition, settings.fireflyLogoSize)
+  const region = logoRegion(settings)
   const left = box.x + region.x * box.width
   const top = box.y + region.y * box.height
   const right = left + region.w * box.width
@@ -316,7 +327,7 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
     const target = path.join(targetDir, `canh_${scene.idx}.png`)
     const saved = saveDataUrl(image.dataUrl, target)
 
-    const updated = saveSceneLogo(sceneId, 'xong', saved, `Đã xoá logo vùng ${settings.fireflyLogoPosition}.`)
+    const updated = saveSceneLogo(sceneId, 'xong', saved, `Đã xoá logo vùng ${logoRegionLabel(settings)}.`)
     report(projectId, sceneId, 'xong', `Đã xoá logo cảnh ${scene.idx}.`, 100, mediaUrlFor(saved))
     logger.info('firefly', 'Đã xoá logo bằng Firefly', { projectId, sceneId, saved })
     closeTab(page)

@@ -25,7 +25,9 @@ import type {
   Scene,
   SkillSaveInput,
   SkillCreateInput,
-  SystemTick
+  SystemTick,
+  ToolProgress,
+  UpdateInfo
 } from '@shared/types'
 
 const invoke = <T>(channel: string, payload?: unknown): Promise<T> => ipcRenderer.invoke(channel, payload) as Promise<T>
@@ -148,6 +150,24 @@ const api: FoodToolApi = {
     getAll: () => invoke(IPC.settingsGetAll),
     set: (patch: Partial<AppSettings>) => invoke(IPC.settingsSet, patch),
     resetGroup: (keys) => invoke(IPC.settingsResetGroup, keys)
+  },
+  updates: {
+    check: () => invoke(IPC.updateCheck),
+    download: () => invoke(IPC.updateDownload),
+    install: () => invoke(IPC.updateInstall),
+    onProgress: (callback: (info: UpdateInfo) => void) => {
+      const listener = (_event: unknown, info: UpdateInfo): void => callback(info)
+      ipcRenderer.on(IPC.updateEvent, listener)
+      return () => ipcRenderer.removeListener(IPC.updateEvent, listener)
+    }
+  },
+  tools: {
+    ensure: () => invoke(IPC.toolsEnsure),
+    onProgress: (callback: (progress: ToolProgress) => void) => {
+      const listener = (_event: unknown, progress: ToolProgress): void => callback(progress)
+      ipcRenderer.on(IPC.toolsEvent, listener)
+      return () => ipcRenderer.removeListener(IPC.toolsEvent, listener)
+    }
   },
   skills: {
     list: () => invoke(IPC.skillsList),

@@ -28,7 +28,7 @@ export function StepBar({ current, statuses, onSelect, onBack, projectName, step
         </button>
         <div className="h-5 w-px bg-border" />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-semibold text-text">{projectName}</div>
+          <div className="truncate text-[13px] font-medium text-text">{projectName}</div>
           <div className="text-[10.5px] text-faint">Quy trình {steps.length} bước · bấm vào bước để mở</div>
         </div>
       </div>
@@ -65,20 +65,20 @@ export function StepBar({ current, statuses, onSelect, onBack, projectName, step
                         : review
                           ? 'border-warning/30 bg-warning/[0.07] text-text'
                           : locked
-                            ? 'cursor-not-allowed border-transparent bg-white/[0.015] text-faint'
-                            : 'border-transparent bg-white/[0.03] text-muted hover:bg-white/[0.055] hover:text-text'
+                            ? 'cursor-not-allowed border-transparent bg-text/[0.015] text-faint'
+                            : 'border-transparent bg-text/[0.03] text-muted hover:bg-text/[0.055] hover:text-text'
                   )}
                 >
                   <span
                     className={cn(
-                      'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold',
+                      'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-medium',
                       doing
                         ? 'bg-accent-gradient text-white'
                         : done
                           ? 'bg-success/20 text-success'
                           : review
                             ? 'bg-warning/20 text-warning'
-                            : 'bg-white/[0.07] text-faint'
+                            : 'bg-text/[0.07] text-faint'
                     )}
                   >
                     {done ? <Check className="h-3 w-3" /> : locked ? <Lock className="h-2.5 w-2.5" /> : step.id}

@@ -17,6 +17,7 @@ import { DiagnosticsPage } from '@/pages/DiagnosticsPage'
 import { OnboardingPage } from '@/pages/OnboardingPage'
 import { useOnboarding } from '@/hooks/useData'
 import { useTickStore } from '@/stores/tick'
+import { useUpdateStore } from '@/stores/update'
 import { useUi } from '@/stores/ui'
 import { api } from '@/lib/bridge'
 import { Button } from '@/components/ui/primitives'
@@ -36,7 +37,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
     if (this.state.error) {
       return (
         <div className="flex h-full flex-col items-center justify-center gap-4 bg-app px-8 text-center">
-          <div className="text-[16px] font-semibold text-text">Giao diện gặp lỗi</div>
+          <div className="text-[16px] font-medium text-text">Giao diện gặp lỗi</div>
           <p className="max-w-md text-[12.5px] leading-relaxed text-muted">
             Có gì đó không ổn khi vẽ màn hình. Bạn thử tải lại giao diện. Dữ liệu dự án vẫn an toàn.
           </p>
@@ -60,9 +61,12 @@ function AppShell(): JSX.Element {
     const unsubscribeAttention = api.system.onAttention(() => {
       void queryClient.invalidateQueries({ queryKey: ['attention'] })
     })
+    const unsubscribeUpdate = api.updates.onProgress((info) => useUpdateStore.getState().setInfo(info))
+    void useUpdateStore.getState().check(true)
     return () => {
       unsubscribeTick()
       unsubscribeAttention()
+      unsubscribeUpdate()
     }
   }, [queryClient])
 
@@ -70,6 +74,11 @@ function AppShell(): JSX.Element {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         useUi.getState().closeContextMenu()
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'r') {
+        // Ctrl+R kiểm tra bản mới; nếu có thì hiện nút cập nhật thay vì tải lại giao diện.
+        event.preventDefault()
+        void useUpdateStore.getState().check(false)
       }
     }
     window.addEventListener('keydown', onKey)

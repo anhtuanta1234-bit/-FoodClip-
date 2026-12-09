@@ -2,7 +2,36 @@
 
 Mọi thay đổi đáng chú ý của FoodClip được ghi ở đây. Dự án đang trong quá trình xây dựng; số phiên bản chỉ mang tính tham chiếu.
 
-## [0.3.1] — Đóng gói FoodClip và biểu tượng đồ ăn
+## [0.4.0] – Tự cập nhật, tự tải công cụ, giao diện gọn hơn
+
+### Cập nhật phiên bản
+
+- Hiện số phiên bản ở thanh trên. Khi có bản mới, header hiện nút **Phiên bản mới** kèm số phiên bản; bấm là tải và cập nhật.
+- Tải xong, FoodClip báo sẽ tự đóng sau 3 giây, chép bản mới rồi tự mở lại; dữ liệu dự án giữ nguyên.
+- `Ctrl+R` kiểm tra bản mới và hiện lời mời cập nhật nếu có.
+- Cài đặt có nút **Kiểm tra phiên bản mới** và ô **Kho phát hành GitHub** để trỏ tới nơi phát hành.
+- Thêm cấu hình `publish` GitHub Releases cho `electron-builder`; phiên bản nâng lên 0.4.0.
+
+### Bước 1: tải video từ link tự động
+
+- Dán link là FoodClip tự tải video về ngay, hoặc bấm Enter; không còn báo “thiếu công cụ” rồi bắt người dùng tự cài.
+- Nếu máy chưa có `yt-dlp`, FoodClip tự tải bản mới nhất vào `CongCu\yt-dlp.exe` và hiện tiến trình tải.
+- Bỏ khung nhập Tên sản phẩm / Caption / Hashtag bị lặp lại ở giữa màn hình; các ô này chỉ còn ở cột trái.
+- “Lấy cảnh” chỉ tách cảnh; “Tải lại video” tải lại từ link hoặc file đã chọn.
+
+### Câu lệnh Gem và xoá logo
+
+- Bỏ câu lệnh “bắt đầu làm”. Ảnh dùng đúng `@nano-banana-doi-boi-canh-san-pham`, video dùng đúng `@prompt-video-review-thực`.
+- Ô câu lệnh Gem nằm ngay trong Bước 2 và bước Prompt video, tự lưu khi bấm ra ngoài, có nút trả về câu lệnh chuẩn.
+- Bật/tắt xoá logo và chỉnh vùng logo chuyển vào Bước 3. Vùng logo dùng toạ độ `x`, `y` theo % từ góc trên-trái ảnh 9:16 cùng chiều rộng, chiều cao theo % ảnh (mặc định x 80,1 · y 88,9 · rộng 6,8 · cao 3,8).
+
+### Cài đặt và giao diện
+
+- Cài đặt chỉ còn **Cập nhật phiên bản** và **Thư mục dữ liệu**; thông số dịch vụ và câu lệnh Gem đã về đúng từng bước.
+- Sửa giao diện sáng: thanh bên đọc được chữ, bỏ nền tối cứng.
+- Font mảnh hơn, giảm độ đậm tiêu đề và nút, khoảng chữ gọn hơn cho dễ nhìn.
+
+## [0.3.1] – Đóng gói FoodClip và biểu tượng đồ ăn
 
 ### Đã có
 

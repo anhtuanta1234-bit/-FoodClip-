@@ -205,7 +205,7 @@ export function DiagnosticsPage(): JSX.Element {
                 {sessions.map((session) => (
                   <div
                     key={session.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-white/[0.02] px-3 py-2"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-text/[0.02] px-3 py-2"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 text-[11.5px] font-medium text-text">
@@ -250,7 +250,7 @@ export function DiagnosticsPage(): JSX.Element {
             <SectionTitle title="Tiến trình nền" hint="Hai tiến trình giữ giao diện mượt khi máy đang chạy nặng." />
             <div className="grid gap-2 sm:grid-cols-2">
               {(data.workers ?? []).map((worker) => (
-                <div key={worker.name} className="flex items-center justify-between rounded-lg border border-border/70 bg-white/[0.02] px-3 py-2">
+                <div key={worker.name} className="flex items-center justify-between rounded-lg border border-border/70 bg-text/[0.02] px-3 py-2">
                   <div className="flex items-center gap-2">
                     <span
                       className={cn(
@@ -275,7 +275,7 @@ export function DiagnosticsPage(): JSX.Element {
 
           {data.notes.length > 0 && (
             <div className="rounded-xl border border-warning/20 bg-warning/[0.05] px-4 py-3">
-              <div className="mb-1.5 flex items-center gap-2 text-[12px] font-semibold text-warning">
+              <div className="mb-1.5 flex items-center gap-2 text-[12px] font-medium text-warning">
                 <ShieldAlert className="h-4 w-4" />
                 Cần lưu ý
               </div>
@@ -337,7 +337,7 @@ function CheckCard({
         {check.ok ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
       </span>
       <div className="min-w-0">
-        <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-text">
+        <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-text">
           <Icon className="h-3 w-3 shrink-0 text-faint" />
           {label}
         </div>
@@ -375,7 +375,7 @@ function ResourceRow({
         </span>
         <span className={warn ? 'font-medium text-warning' : 'font-medium text-text'}>{value}</span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
+      <div className="h-1.5 overflow-hidden rounded-full bg-text/[0.07]">
         <div
           className={cn('h-full rounded-full transition-all', warn ? 'bg-warning' : clamped > 80 ? 'bg-danger' : 'bg-accent-gradient')}
           style={{ width: `${clamped}%` }}

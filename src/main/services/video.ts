@@ -2,6 +2,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { getToolStatus } from './system'
+import { ensureYtDlp } from './tools'
 import { FoodToolError } from '@shared/errors'
 import { buildScenes, parseFfmpegSceneLog, type SceneSegment } from '@shared/scene-utils'
 
@@ -60,9 +61,12 @@ function missingTool(name: 'yt-dlp' | 'ffmpeg' | 'ffprobe'): FoodToolError {
   return new FoodToolError('TOOL_MISSING', {
     messageVi:
       name === 'yt-dlp'
-        ? 'Máy chưa có công cụ tải video từ link'
+        ? 'Chưa tải được công cụ tải video từ link'
         : `Máy chưa có ${name} để xử lý video`,
-    fixHint: 'Vào Cài đặt → Công cụ để cài tự động, rồi thử lại. Hoặc kéo thả video từ máy để bỏ qua bước tải.'
+    fixHint:
+      name === 'yt-dlp'
+        ? 'FoodClip đã thử tự tải công cụ nhưng chưa xong. Kiểm tra mạng rồi bấm tải lại, hoặc kéo thả video từ máy.'
+        : 'Hãy cài ffmpeg cho máy rồi thử lại, hoặc kéo thả video đã tải sẵn từ máy.'
   })
 }
 
@@ -121,12 +125,13 @@ function translateToolError(stderr: string, stdout: string, fallbackCode: string
     return { errorCode: 'NETWORK', messageVi: 'Mất kết nối mạng', fixHint: 'Kiểm tra Wi-Fi hoặc cáp mạng rồi thử lại.' }
   }
   if (text.includes('ffmpeg') || text.includes('ffmpeg.exe')) {
-    return { errorCode: fallbackCode, messageVi: 'Không chạy được ffmpeg để tách cảnh', fixHint: 'Cài ffmpeg hoặc kiểm tra Cài đặt → Công cụ.' }
+    return { errorCode: fallbackCode, messageVi: 'Không chạy được ffmpeg để tách cảnh', fixHint: 'Hãy cài ffmpeg cho máy rồi thử lại.' }
   }
   return { errorCode: fallbackCode, messageVi: 'Không thể tải hoặc xử lý video', fixHint: 'Thử lại sau khi kiểm tra kết nối mạng.' }
 }
 
 export async function downloadSourceVideo(sourceUrl: string, sourceDir: string): Promise<string> {
+  await ensureYtDlp()
   const ytdlpBin = requireTool('yt-dlp')
   const outTemplate = path.join(sourceDir, 'source.%(ext)s')
   const args = [ytdlpBin, sourceUrl, '-f', 'bv*+ba', '--merge-output-format', 'mp4', '--no-playlist', '--newline', '-o', outTemplate]

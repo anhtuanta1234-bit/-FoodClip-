@@ -59,7 +59,7 @@ function NavItem({
       onClick={() => navigate(entry.route)}
       className={cn(
         'group relative flex h-9 w-full items-center gap-3 rounded-[9px] px-2.5 text-[12.5px] font-medium transition-colors duration-150',
-        active ? 'bg-white/[0.075] text-text' : 'text-muted hover:bg-white/[0.04] hover:text-text',
+        active ? 'bg-text/[0.07] text-text' : 'text-muted hover:bg-text/[0.045] hover:text-text',
         collapsed && 'justify-center px-0'
       )}
       aria-current={active ? 'page' : undefined}
@@ -90,7 +90,7 @@ export function Sidebar(): JSX.Element {
   return (
     <aside
       className={cn(
-        'relative z-30 flex shrink-0 flex-col border-r border-border/70 bg-[#10131A]/80 transition-[width] duration-200 ease-smooth',
+        'relative z-30 flex shrink-0 flex-col border-r border-border/70 bg-sidebar/80 transition-[width] duration-200 ease-smooth',
         collapsed ? 'w-[68px]' : 'w-[236px]'
       )}
     >
@@ -106,14 +106,14 @@ export function Sidebar(): JSX.Element {
       </div>
 
       <nav className={cn('flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-3', collapsed && 'items-stretch')}>
-        <div className={cn('mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-[0.13em] text-faint/70', collapsed && 'sr-only')}>
+        <div className={cn('mb-1.5 px-2.5 text-[10px] font-medium uppercase tracking-[0.13em] text-faint/70', collapsed && 'sr-only')}>
           Làm việc
         </div>
         {NAV_MAIN.map((entry) => (
           <NavItem key={entry.key} entry={entry} collapsed={collapsed} active={itemActive(route, entry)} />
         ))}
 
-        <div className={cn('mb-1.5 mt-4 px-2.5 text-[10px] font-semibold uppercase tracking-[0.13em] text-faint/70', collapsed && 'sr-only')}>
+        <div className={cn('mb-1.5 mt-4 px-2.5 text-[10px] font-medium uppercase tracking-[0.13em] text-faint/70', collapsed && 'sr-only')}>
           Khác
         </div>
         {NAV_SIDE.map((entry) => (
@@ -121,9 +121,9 @@ export function Sidebar(): JSX.Element {
         ))}
 
         {!collapsed && (
-          <div className="mt-5 rounded-xl border border-border/80 bg-white/[0.02] p-3">
+          <div className="mt-5 rounded-xl border border-border/80 bg-text/[0.02] p-3">
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold text-muted">
+              <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
                 <Cpu className="h-3.5 w-3.5 text-faint" />
                 Máy đang chạy
               </span>
@@ -149,7 +149,7 @@ export function Sidebar(): JSX.Element {
           <button
             type="button"
             onClick={() => useUi.getState().navigate({ name: 'guide' })}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-faint transition-colors hover:bg-white/[0.05] hover:text-text"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-faint transition-colors hover:bg-text/[0.05] hover:text-text"
             aria-label="Trợ giúp nhanh"
           >
             <CircleHelp className="h-[17px] w-[17px]" />
@@ -163,7 +163,7 @@ export function Sidebar(): JSX.Element {
         <button
           type="button"
           onClick={toggleCollapsed}
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-faint transition-colors hover:bg-white/[0.05] hover:text-text"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-faint transition-colors hover:bg-text/[0.05] hover:text-text"
           aria-label={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
         >
           {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
@@ -178,7 +178,7 @@ function Meter({ label, value }: { label: string; value: number }): JSX.Element 
   return (
     <div className="flex items-center gap-2">
       <span className="w-7 text-[9.5px] font-medium uppercase tracking-wider text-faint">{label}</span>
-      <span className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.07]">
+      <span className="h-1 flex-1 overflow-hidden rounded-full bg-text/[0.08]">
         <span
           className={cn(
             'block h-full rounded-full transition-[width] duration-700 ease-smooth',

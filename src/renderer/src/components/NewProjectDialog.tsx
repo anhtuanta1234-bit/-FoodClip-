@@ -149,7 +149,7 @@ export function NewProjectDialog({
               <span>Tự tách riêng caption và hashtag khi bạn dán vào.</span>
             )}
             {split.tags.length > 0 && (
-              <span className="rounded-full border border-border bg-white/[0.04] px-2 py-0.5 text-muted">
+              <span className="rounded-full border border-border bg-text/[0.04] px-2 py-0.5 text-muted">
                 {split.tags.length} hashtag
               </span>
             )}

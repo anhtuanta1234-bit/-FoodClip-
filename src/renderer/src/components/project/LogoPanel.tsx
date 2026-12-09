@@ -14,13 +14,7 @@ interface LogoPanelProps {
   onNext: () => void
 }
 
-const POSITION_LABEL: Record<string, string> = {
-  duoi_phai: 'góc dưới bên phải',
-  duoi_trai: 'góc dưới bên trái',
-  tren_phai: 'góc trên bên phải',
-  tren_trai: 'góc trên bên trái',
-  giua: 'chính giữa'
-}
+const EMPTY = '—'
 
 function sourceImage(scene: Scene): string | null {
   const chosen = scene.flowImages.find((image) => image.chosen && image.url)
@@ -46,8 +40,10 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
 
   const doneCount = scenes.filter((scene) => scene.logoStatus === 'xong' && scene.logoImagePath).length
   const canConfirm = doneCount === scenes.length && scenes.length > 0 && !runningAll && !busyScene
-  const position = POSITION_LABEL[settings.data?.fireflyLogoPosition ?? 'duoi_phai'] ?? 'góc dưới bên phải'
-  const size = settings.data?.fireflyLogoSize ?? 18
+  const logo = settings.data
+  const region = logo
+    ? `x ${logo.fireflyLogoX}% · y ${logo.fireflyLogoY}% · rộng ${logo.fireflyLogoW}% · cao ${logo.fireflyLogoH}%`
+    : EMPTY
 
   const runScene = async (sceneId: string): Promise<void> => {
     setBusyScene(sceneId)
@@ -172,9 +168,9 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
           <ProgressBar value={Math.round((doneCount / Math.max(1, scenes.length)) * 100)} />
         </div>
         <div className="mt-2.5 text-[10.5px] leading-relaxed text-faint">
-          Firefly tự quét vùng logo <span className="font-medium text-muted">{position}</span>, cỡ{' '}
-          <span className="font-medium text-muted">{size}%</span> ảnh. Ảnh kết quả lưu tên <span className="font-medium text-muted">canh_1</span>,{' '}
-          <span className="font-medium text-muted">canh_2</span>… đúng thứ tự cảnh. Đổi vùng logo trong Cài đặt.
+          Firefly tự quét vùng logo <span className="font-medium text-muted">{region}</span> trên ảnh 9:16. Ảnh kết quả lưu tên{' '}
+          <span className="font-medium text-muted">canh_1</span>, <span className="font-medium text-muted">canh_2</span>… đúng
+          thứ tự cảnh. Chỉnh vùng logo ngay trong Bước 3.
         </div>
       </div>
 
@@ -194,7 +190,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
               )}
             >
               <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
-                <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-accent">
+                <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-medium text-accent">
                   Cảnh {scene.idx}
                 </span>
                 {busy || scene.logoStatus === 'dang_chay' ? (
@@ -237,7 +233,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                         {busy ? (
                           <>
                             <Loader2 className="h-5 w-5 animate-spin text-accent" />
-                            {percent !== null && <span className="text-[12px] font-semibold text-accent">{percent}%</span>}
+                            {percent !== null && <span className="text-[12px] font-medium text-accent">{percent}%</span>}
                           </>
                         ) : (
                           <Wand2 className="h-4 w-4" />

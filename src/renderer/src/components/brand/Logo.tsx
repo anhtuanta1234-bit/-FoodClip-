@@ -51,7 +51,7 @@ export function LogoLockup({ collapsed = false, className }: LogoLockupProps): J
       {!collapsed && (
         <span className="flex flex-col leading-none">
           <span className="text-[17px] tracking-[-0.02em]">
-            <span className="text-gradient font-bold">Food</span>
+            <span className="text-gradient font-medium">Food</span>
             <span className="font-medium text-text">Clip</span>
           </span>
           <span className="mt-1 text-[9px] font-medium uppercase tracking-[0.14em] text-faint">xưởng video</span>

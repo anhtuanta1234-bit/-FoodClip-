@@ -33,14 +33,14 @@ function chromeCandidates(override: string): string[] {
 }
 
 function checkBinary(file: string | null, versionArgs: string[]): SystemCheck {
-  if (!file) return { ok: false, detail: 'Chưa tìm thấy', version: null }
+  if (!file) return { ok: false, detail: 'Chưa tìm thấy', version: null, path: null }
   try {
     const result = spawnSync(file, versionArgs, { encoding: 'utf8', windowsHide: true, timeout: 5000 })
     const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`.trim()
     const version = output.split(/\r?\n/)[0]?.slice(0, 120) ?? null
-    return { ok: result.status === 0, detail: version ?? file, version }
+    return { ok: result.status === 0, detail: version ?? file, version, path: file }
   } catch {
-    return { ok: false, detail: 'Không chạy được', version: null }
+    return { ok: false, detail: 'Không chạy được', version: null, path: file }
   }
 }
 

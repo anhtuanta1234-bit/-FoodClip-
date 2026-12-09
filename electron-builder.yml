@@ -6,6 +6,14 @@ directories:
   output: dist
   buildResources: resources
 
+# Khi phát hành: thay owner bằng tài khoản GitHub của bạn, rồi chạy
+# `npm run pack -- --publish always` với biến môi trường GH_TOKEN.
+publish:
+  provider: github
+  owner: ten-tai-khoan
+  repo: FoodClip
+  releaseType: release
+
 files:
   - out/**/*
   - package.json
@@ -24,6 +32,10 @@ win:
   icon: resources/icon.ico
   target:
     - target: nsis
+      arch:
+        - x64
+    # Gói zip để FoodClip tự tải, giải nén và cập nhật tại chỗ.
+    - target: zip
       arch:
         - x64
 

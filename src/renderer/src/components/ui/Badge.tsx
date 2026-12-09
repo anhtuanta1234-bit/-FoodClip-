@@ -4,12 +4,12 @@ import { cn } from '@/lib/cn'
 type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger' | 'info' | 'violet'
 
 const tones: Record<Tone, string> = {
-  neutral: 'border-border-strong bg-white/[0.05] text-muted',
-  accent: 'border-accent/30 bg-accent/[0.11] text-[#FFA365]',
-  success: 'border-success/30 bg-success/[0.12] text-[#56D98A]',
-  warning: 'border-warning/30 bg-warning/[0.12] text-[#F7C948]',
-  danger: 'border-danger/30 bg-danger/[0.12] text-[#F98C8C]',
-  info: 'border-info/30 bg-info/[0.12] text-[#7DD8FA]',
+  neutral: 'border-border-strong bg-text/[0.05] text-muted',
+  accent: 'border-accent/30 bg-accent/[0.11] text-accent',
+  success: 'border-success/30 bg-success/[0.12] text-success',
+  warning: 'border-warning/30 bg-warning/[0.12] text-warning',
+  danger: 'border-danger/30 bg-danger/[0.12] text-danger',
+  info: 'border-info/30 bg-info/[0.12] text-info',
   violet: 'border-[#A78BFA]/30 bg-[#A78BFA]/[0.12] text-[#C9B8FF]'
 }
 

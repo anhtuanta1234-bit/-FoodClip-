@@ -32,6 +32,9 @@ import type {
   SkillSaveInput,
   SystemStatus,
   SystemTick,
+  ToolEnsureResult,
+  ToolProgress,
+  UpdateInfo,
   UpdateProjectMetaInput,
   ApiResult,
   ExcelRowProjectInput,
@@ -132,6 +135,16 @@ export interface FoodToolApi {
     getAll(): Promise<ApiResult<AppSettings>>
     set(patch: Partial<AppSettings>): Promise<ApiResult<AppSettings>>
     resetGroup(keys: Array<keyof AppSettings>): Promise<ApiResult<AppSettings>>
+  }
+  updates: {
+    check(): Promise<ApiResult<UpdateInfo>>
+    download(): Promise<ApiResult<UpdateInfo>>
+    install(): Promise<ApiResult<UpdateInfo>>
+    onProgress(callback: (info: UpdateInfo) => void): () => void
+  }
+  tools: {
+    ensure(): Promise<ApiResult<ToolEnsureResult>>
+    onProgress(callback: (progress: ToolProgress) => void): () => void
   }
   skills: {
     list(): Promise<ApiResult<Skill[]>>

@@ -82,7 +82,7 @@ export function SkillsPage(): JSX.Element {
         </div>
       )}
 
-      <div className="mt-5 rounded-xl border border-border/70 bg-white/[0.02] px-4 py-3.5">
+      <div className="mt-5 rounded-xl border border-border/70 bg-text/[0.02] px-4 py-3.5">
         <div className="flex items-start gap-2.5">
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-accent/80" />
           <p className="text-[11.5px] leading-relaxed text-muted">
@@ -227,7 +227,7 @@ function SkillCard({ skill, onEdit }: { skill: Skill; onEdit: () => void }): JSX
           )}
         </div>
       </div>
-      <h3 className="mt-3 text-[13px] font-semibold text-text">{skill.name}</h3>
+      <h3 className="mt-3 text-[13px] font-medium text-text">{skill.name}</h3>
       <p className="mt-1 text-[11px] text-faint">
         {group?.label ?? skill.group} · bản {skill.version} · {lines} dòng
       </p>
@@ -360,7 +360,7 @@ function SkillEditor({ skill, onClose }: { skill: Skill | null; onClose: () => v
             </div>
           </div>
           <div className="rounded-lg border border-border bg-input/50 px-3 py-2.5">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-faint">Bản đang sửa</div>
+            <div className="text-[10px] font-medium uppercase tracking-[0.1em] text-faint">Bản đang sửa</div>
             <div className="mt-1 text-[12px] text-text">Bản {skill?.version ?? 1}</div>
             <div className="mt-0.5 text-[10.5px] text-faint">Sửa lần cuối {skill ? formatRelative(skill.updatedAt) : '—'}</div>
           </div>

@@ -78,7 +78,7 @@ export function AccountsPage(): JSX.Element {
 
       <div className="mb-5 grid gap-3 lg:grid-cols-3">
         <div className="card px-4 py-4 lg:col-span-2">
-          <div className="flex items-center gap-2 text-[12.5px] font-semibold text-text">
+          <div className="flex items-center gap-2 text-[12.5px] font-medium text-text">
             <KeyRound className="h-4 w-4 text-accent" />
             Ba bước để đăng nhập
           </div>
@@ -88,9 +88,9 @@ export function AccountsPage(): JSX.Element {
               { step: '2', title: 'Mở Chrome & đăng nhập', body: 'Bấm “Đăng nhập”, rồi đăng nhập như bình thường.' },
               { step: '3', title: 'Kiểm tra', body: 'Quay lại bấm “Kiểm tra”. Xong là dùng được.' }
             ].map((item) => (
-              <li key={item.step} className="rounded-lg border border-border/70 bg-white/[0.02] px-3 py-2.5">
+              <li key={item.step} className="rounded-lg border border-border/70 bg-text/[0.02] px-3 py-2.5">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent/15 text-[10px] font-bold text-accent">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent/15 text-[10px] font-medium text-accent">
                     {item.step}
                   </span>
                   <span className="text-[11.5px] font-medium text-text">{item.title}</span>
@@ -102,7 +102,7 @@ export function AccountsPage(): JSX.Element {
         </div>
 
         <div className="card border-warning/25 bg-warning/[0.05] px-4 py-4">
-          <div className="flex items-center gap-2 text-[12.5px] font-semibold text-warning">
+          <div className="flex items-center gap-2 text-[12.5px] font-medium text-warning">
             <Globe className="h-4 w-4" />
             Google báo “không an toàn”?
           </div>
@@ -134,7 +134,7 @@ export function AccountsPage(): JSX.Element {
                 <div className="flex items-center justify-between border-b border-border/70 px-3.5 py-3">
                   <div className="flex items-center gap-2.5">
                     <span
-                      className="flex h-8 w-8 items-center justify-center rounded-[9px] border text-[11px] font-bold"
+                      className="flex h-8 w-8 items-center justify-center rounded-[9px] border text-[11px] font-medium"
                       style={{
                         color: service.color,
                         borderColor: `${service.color}44`,
@@ -144,7 +144,7 @@ export function AccountsPage(): JSX.Element {
                       {service.name.slice(0, 2).toUpperCase()}
                     </span>
                     <div>
-                      <div className="text-[12.5px] font-semibold text-text">{service.name}</div>
+                      <div className="text-[12.5px] font-medium text-text">{service.name}</div>
                       <div className="text-[10px] text-faint">
                         {serviceAccounts.length === 0
                           ? 'chưa có tài khoản'
@@ -178,7 +178,7 @@ export function AccountsPage(): JSX.Element {
                     serviceAccounts.map((account) => (
                       <div
                         key={account.id}
-                        className="group rounded-lg border border-border/70 bg-white/[0.02] transition-colors hover:border-border-strong"
+                        className="group rounded-lg border border-border/70 bg-text/[0.02] transition-colors hover:border-border-strong"
                       >
                         <button
                           type="button"
@@ -189,7 +189,7 @@ export function AccountsPage(): JSX.Element {
                           <span
                             className={cn(
                               'flex h-7 w-7 shrink-0 items-center justify-center rounded-full',
-                              account.loggedIn ? 'bg-success/15 text-success' : 'bg-white/[0.06] text-faint'
+                              account.loggedIn ? 'bg-success/15 text-success' : 'bg-text/[0.06] text-faint'
                             )}
                           >
                             {account.loggedIn ? (
@@ -247,7 +247,7 @@ export function AccountsPage(): JSX.Element {
         </div>
       )}
 
-      <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-border/60 bg-white/[0.015] px-4 py-3 text-[10.5px] text-faint">
+      <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-border/60 bg-text/[0.015] px-4 py-3 text-[10.5px] text-faint">
         <span className="flex items-center gap-1.5">
           <Users className="h-3.5 w-3.5" /> Mỗi tài khoản một thư mục Chrome riêng
         </span>
@@ -409,14 +409,14 @@ function AccountSessionDialog({ account, onClose }: { account: Account | null; o
       }
     >
       <div className="space-y-4">
-        <div className="flex items-center justify-between rounded-lg border border-border bg-white/[0.02] px-3 py-2.5">
+        <div className="flex items-center justify-between rounded-lg border border-border bg-text/[0.02] px-3 py-2.5">
           <span className="text-[11.5px] text-muted">Trạng thái đăng nhập</span>
           <Chip tone={status.tone} icon={status.icon}>
             {status.label}
           </Chip>
         </div>
 
-        <div className="rounded-lg border border-border/70 bg-white/[0.02] px-3 py-2.5 text-[11px]">
+        <div className="rounded-lg border border-border/70 bg-text/[0.02] px-3 py-2.5 text-[11px]">
           <div className="flex items-center justify-between">
             <span className="text-faint">Cửa sổ Chrome</span>
             <span className="text-muted">
@@ -565,7 +565,7 @@ function CreateAccountDialog({
         </div>
 
         {service === 'muse' && (
-          <div className="flex items-center justify-between rounded-lg border border-border bg-white/[0.02] px-3 py-2.5">
+          <div className="flex items-center justify-between rounded-lg border border-border bg-text/[0.02] px-3 py-2.5">
             <div>
               <div className="text-[12px] font-medium text-text">Số phiên song song</div>
               <div className="mt-0.5 text-[10.5px] text-faint">Mỗi phiên là một làn riêng, tối đa 2 phiên.</div>
@@ -575,7 +575,7 @@ function CreateAccountDialog({
         )}
 
         {service === 'firefly' && (
-          <div className="flex items-center justify-between rounded-lg border border-border bg-white/[0.02] px-3 py-2.5">
+          <div className="flex items-center justify-between rounded-lg border border-border bg-text/[0.02] px-3 py-2.5">
             <div>
               <div className="text-[12px] font-medium text-text">Tài khoản Adobe Pro</div>
               <div className="mt-0.5 text-[10.5px] text-faint">Bật nếu tài khoản có gói trả phí.</div>

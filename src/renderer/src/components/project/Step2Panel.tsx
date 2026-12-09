@@ -4,14 +4,16 @@ import {
   Image as ImageIcon,
   Loader2,
   Play,
+  RotateCcw,
   SkipForward,
   Sparkles,
   XCircle
 } from 'lucide-react'
-import { Button, Chip, EmptyState, ProgressBar, Textarea } from '@/components/ui/primitives'
+import { Button, Chip, EmptyState, FieldLabel, Input, ProgressBar, Textarea } from '@/components/ui/primitives'
 import { api, errorText } from '@/lib/bridge'
 import { toast } from '@/stores/ui'
 import { cn } from '@/lib/cn'
+import { useSaveSettings, useSettings } from '@/hooks/useData'
 import type { GeminiProgress, Project, Scene } from '@shared/types'
 import { GEMINI_IMAGE_COMMAND } from '@shared/constants'
 
@@ -23,8 +25,11 @@ interface Step2PanelProps {
 }
 
 export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelProps): JSX.Element {
+  const settings = useSettings()
+  const saveSettings = useSaveSettings()
   const [running, setRunning] = useState(project.gemState === 'dang_chay')
   const [confirming, setConfirming] = useState(false)
+  const [command, setCommand] = useState(GEMINI_IMAGE_COMMAND)
   const [progress, setProgress] = useState<GeminiProgress | null>(
     project.gemMessage
       ? {
@@ -45,6 +50,21 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
     })
     return unsubscribe
   }, [project.id])
+
+  useEffect(() => {
+    if (settings.data) setCommand(settings.data.geminiImageCommand || GEMINI_IMAGE_COMMAND)
+  }, [settings.data])
+
+  const saveCommand = async (): Promise<void> => {
+    const value = command.trim() || GEMINI_IMAGE_COMMAND
+    setCommand(value)
+    if (value === settings.data?.geminiImageCommand) return
+    try {
+      await saveSettings.mutateAsync({ geminiImageCommand: value })
+    } catch (error) {
+      toast({ kind: 'error', message: `Bước 2: ${errorText(error)}` })
+    }
+  }
 
   const done = scenes.filter((scene) => (scene.gemPrompt ?? '').trim().length > 0).length
   const withImages = scenes.filter((scene) => scene.gemImages.length > 0).length
@@ -111,7 +131,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
             leftIcon={running ? Loader2 : Play}
             loading={running}
             onClick={() => void run()}
-            title={`Tải toàn bộ ảnh cảnh lên Gem theo đúng thứ tự, gửi “${GEMINI_IMAGE_COMMAND}” rồi đọc bảng Gem trả về.`}
+            title={`Tải toàn bộ ảnh cảnh lên Gem theo đúng thứ tự, gửi “${command}” rồi đọc bảng Gem trả về.`}
           >
             {running ? 'Gemini đang làm...' : done > 0 ? 'Chạy lại Bước 2' : 'Chạy Bước 2 bằng Gemini'}
           </Button>
@@ -145,6 +165,32 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
           </div>
         </div>
 
+        <div className="mt-3 border-t border-border/60 pt-3">
+          <FieldLabel hint="lưu ngay khi bấm ra ngoài">Câu lệnh gửi Gem</FieldLabel>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              value={command}
+              onChange={(event) => setCommand(event.target.value)}
+              onBlur={() => void saveCommand()}
+              className="min-w-[260px] flex-1"
+              placeholder={GEMINI_IMAGE_COMMAND}
+              title="Câu lệnh FoodClip gửi kèm ảnh cảnh cho Gem ở bước này."
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              leftIcon={RotateCcw}
+              onClick={() => {
+                setCommand(GEMINI_IMAGE_COMMAND)
+                void saveSettings.mutateAsync({ geminiImageCommand: GEMINI_IMAGE_COMMAND })
+              }}
+              title="Trả câu lệnh về mặc định @nano-banana-doi-boi-canh-san-pham."
+            >
+              Câu lệnh chuẩn
+            </Button>
+          </div>
+        </div>
+
         <div className="mt-3">
           <ProgressBar value={Math.round((done / Math.max(1, scenes.length)) * 100)} />
         </div>
@@ -157,7 +203,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
                 ? 'border-danger/30 bg-danger/[0.07] text-danger'
                 : progress.state === 'cho_xac_nhan' || progress.state === 'xong'
                   ? 'border-success/30 bg-success/[0.07] text-success'
-                  : 'border-border/70 bg-white/[0.02] text-muted'
+                  : 'border-border/70 bg-text/[0.02] text-muted'
             )}
           >
             {progress.state === 'loi' ? (
@@ -173,7 +219,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
 
         <div className="mt-2.5 text-[10.5px] leading-relaxed text-faint">
           FoodClip tải ảnh cảnh 1 → n lên Gem đúng thứ tự trái sang phải, gửi đúng câu lệnh{' '}
-          <span className="font-medium text-muted">{GEMINI_IMAGE_COMMAND}</span>, rồi ghép lại prompt và ảnh đính kèm
+          <span className="font-medium text-muted">{command || GEMINI_IMAGE_COMMAND}</span>, rồi ghép lại prompt và ảnh đính kèm
           cho từng cảnh. Cửa sổ Chrome tự đóng khi xong để nhẹ máy.
         </div>
       </div>
@@ -191,7 +237,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
             >
               <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
                 <div className="flex items-center gap-2">
-                  <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-accent">
+                  <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-medium text-accent">
                     Cảnh {scene.idx}
                   </span>
                   <span className="text-[11px] text-faint">

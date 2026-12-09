@@ -42,7 +42,7 @@ export function Dialog({
         >
           <div className="flex items-start justify-between gap-4 px-6 pb-4 pt-5">
             <div className="min-w-0">
-              <RadixDialog.Title className="text-[15px] font-semibold text-text">{title}</RadixDialog.Title>
+              <RadixDialog.Title className="text-[15px] font-medium text-text">{title}</RadixDialog.Title>
               {description && (
                 <RadixDialog.Description className="mt-1 text-[12.5px] leading-relaxed text-muted">
                   {description}
@@ -52,7 +52,7 @@ export function Dialog({
             <RadixDialog.Close asChild>
               <button
                 type="button"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-faint transition-colors hover:bg-white/[0.06] hover:text-text"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-faint transition-colors hover:bg-text/[0.06] hover:text-text"
                 aria-label="Đóng"
               >
                 <X className="h-4 w-4" />
@@ -61,7 +61,7 @@ export function Dialog({
           </div>
           {children && <div className="px-6 pb-5">{children}</div>}
           {footer && (
-            <div className="flex items-center justify-end gap-2 rounded-b-card border-t border-border bg-white/[0.015] px-6 py-3.5">
+            <div className="flex items-center justify-end gap-2 rounded-b-card border-t border-border bg-text/[0.015] px-6 py-3.5">
               {footer}
             </div>
           )}

@@ -5,7 +5,7 @@ export const APP_TAGLINE = 'Xưởng làm video đồ ăn vặt tự động'
 export const PACKAGE_NAME = 'food-clip'
 export const APP_ID = 'com.foodclip.app'
 // Giữ khớp với trường "version" trong package.json.
-export const APP_VERSION = '0.3.1'
+export const APP_VERSION = '0.4.0'
 export const MIN_WINDOW = { width: 1280, height: 760 }
 export const DEFAULT_WINDOW = { width: 1400, height: 900 }
 
@@ -122,13 +122,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
   museClipSeconds: 8,
   museTimeoutMs: 600000,
   geminiMode: 'web',
-  geminiStartCommand: 'bắt đầu làm',
   geminiImageCommand: GEMINI_IMAGE_COMMAND,
   geminiVideoCommand: GEMINI_VIDEO_COMMAND,
   removeLogo: false,
   fireflyUrl: 'https://firefly.adobe.com',
-  fireflyLogoPosition: 'duoi_phai',
-  fireflyLogoSize: 18,
+  fireflyLogoX: 80.1,
+  fireflyLogoY: 88.9,
+  fireflyLogoW: 6.8,
+  fireflyLogoH: 3.8,
   keepBrowserOpen: true,
   chromeWindowSize: '1440x920',
   autoLaunch: false,
@@ -139,7 +140,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hardwareEncode: 'auto',
   theme: 'dark',
   gemUrl: '',
-  flowUrl: 'https://labs.google/fx/vi/tools/flow'
+  flowUrl: 'https://labs.google/fx/vi/tools/flow',
+  updateRepo: ''
 }
 
 export const DEFAULT_SKILLS = [

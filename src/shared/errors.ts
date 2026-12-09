@@ -81,8 +81,8 @@ export const ERROR_MESSAGES: Record<string, AppError> = {
   CHROME_NOT_FOUND: {
     code: 'CHROME_NOT_FOUND',
     messageVi: 'Chưa tìm thấy Google Chrome trên máy.',
-    fixHint: 'Cài Chrome hoặc chọn đường dẫn Chrome trong Cài đặt.',
-    actionLabel: 'Chọn đường dẫn Chrome'
+    fixHint: 'Cài Chrome bản mới rồi mở lại FoodClip.',
+    actionLabel: 'Mở lại'
   },
   SESSION_MISMATCH: {
     code: 'SESSION_MISMATCH',

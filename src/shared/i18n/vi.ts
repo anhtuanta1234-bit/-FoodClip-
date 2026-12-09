@@ -157,7 +157,7 @@ export const vi = {
     gemHint: 'Dán link Gem đã chứa sẵn kỹ năng. Có thể bổ sung sau trong mục Kỹ năng.',
     gemPlaceholder: 'https://gemini.google.com/gem/…',
     testRunTitle: 'Sẵn sàng làm video đầu tiên',
-    testRunBody: 'Tạo một dự án trống và làm theo 7 bước. Bạn có thể mở Hướng dẫn bất cứ lúc nào.',
+    testRunBody: 'Tạo một dự án trống rồi làm theo từng bước. Bạn có thể mở Hướng dẫn bất cứ lúc nào.',
     createTrial: 'Tạo dự án đầu tiên',
     needChrome: 'Cần tìm thấy Chrome trước khi tiếp tục.',
     needGem: 'Cần ít nhất link Gem cho ảnh và video.'

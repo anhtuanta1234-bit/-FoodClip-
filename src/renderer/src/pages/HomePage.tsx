@@ -79,7 +79,7 @@ export function HomePage(): JSX.Element {
       {(chromeMissing || disk?.low) && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-warning/25 bg-warning/[0.07] px-4 py-3">
           <AlertCircle className="h-[18px] w-[18px] shrink-0 text-warning" />
-          <div className="min-w-0 flex-1 text-[12px] leading-relaxed text-[#F7D08A]">
+          <div className="min-w-0 flex-1 text-[12px] leading-relaxed text-warning">
             {chromeMissing && <span>Chưa thấy Google Chrome. Bạn cần cài Chrome để chạy các bước tự động. </span>}
             {disk?.low && <span>Ổ dữ liệu chỉ còn {formatBytes(disk.freeBytes)}. Hãy dọn bớt trước khi làm video dài.</span>}
           </div>
@@ -133,7 +133,7 @@ export function HomePage(): JSX.Element {
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[12.5px] font-semibold text-text">{item.title}</div>
+                  <div className="text-[12.5px] font-medium text-text">{item.title}</div>
                   <div className="mt-0.5 text-[11.5px] leading-relaxed text-muted">{item.detail}</div>
                 </div>
                 <Button
@@ -301,12 +301,12 @@ function ProjectCard({
 
       <div className="flex flex-1 flex-col px-3.5 pb-3.5 pt-2.5">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="line-clamp-2 text-[12.5px] font-semibold leading-snug text-text">{project.name}</h3>
+          <h3 className="line-clamp-2 text-[12.5px] font-medium leading-snug text-text">{project.name}</h3>
           {project.exportedAt && <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />}
         </div>
         <div className="mt-auto pt-3">
           <div className="mb-1.5 flex items-center justify-between text-[10.5px] text-faint">
-            <span>{project.sceneCount} cảnh · {completed}/7 bước</span>
+            <span>{project.sceneCount} cảnh · {completed}/{totalSteps} bước</span>
             <span>{formatRelative(project.updatedAt)}</span>
           </div>
           <ProgressBar value={progress} className="h-1.5" />
@@ -334,7 +334,7 @@ function MenuAction({
       }}
       className={cn(
         'flex h-8 cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 text-[12px] font-medium outline-none transition-colors',
-        danger ? 'text-danger focus:bg-danger/10' : 'text-muted focus:bg-white/[0.07] focus:text-text'
+        danger ? 'text-danger focus:bg-danger/10' : 'text-muted focus:bg-text/[0.07] focus:text-text'
       )}
     >
       <Icon className="h-3.5 w-3.5" />

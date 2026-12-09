@@ -28,7 +28,7 @@ function ToastCard({ item }: { item: ToastItem }): JSX.Element {
         {item.action && (
           <button
             type="button"
-            className="mt-1.5 text-[11.5px] font-semibold text-accent hover:underline"
+            className="mt-1.5 text-[11.5px] font-medium text-accent hover:underline"
             onClick={() => {
               item.action?.onClick()
               remove(item.id)
@@ -40,7 +40,7 @@ function ToastCard({ item }: { item: ToastItem }): JSX.Element {
       </div>
       <button
         type="button"
-        className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded text-faint transition-colors hover:bg-white/[0.06] hover:text-text"
+        className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded text-faint transition-colors hover:bg-text/[0.06] hover:text-text"
         onClick={() => remove(item.id)}
         aria-label="Đóng thông báo"
       >

@@ -78,16 +78,16 @@ export function OnboardingPage(): JSX.Element {
 
   return (
     <div className="app-glow flex h-full items-stretch bg-app">
-      <aside className="relative hidden w-[42%] max-w-[560px] shrink-0 flex-col justify-between overflow-hidden border-r border-border/70 bg-[#0B0D12] p-9 lg:flex">
+      <aside className="relative hidden w-[42%] max-w-[560px] shrink-0 flex-col justify-between overflow-hidden border-r border-border/70 bg-sidebar p-9 lg:flex">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(520px_420px_at_20%_0%,rgba(255,122,26,.16),transparent_62%),radial-gradient(520px_420px_at_100%_100%,rgba(255,61,110,.13),transparent_60%)]" />
         <div className="relative">
           <div className="flex items-center gap-2.5">
             <LogoMark size={34} />
-            <span className="text-[18px] font-bold tracking-[-0.02em]">
-              <span className="text-gradient">food</span> <span className="font-medium text-text">tool</span>
+            <span className="text-[18px] font-medium tracking-[-0.02em]">
+              <span className="text-gradient">FoodClip</span>
             </span>
           </div>
-          <h1 className="mt-10 max-w-sm text-[30px] font-bold leading-[1.15] tracking-[-0.03em] text-text">
+          <h1 className="mt-10 max-w-sm text-[30px] font-medium leading-[1.15] tracking-[-0.03em] text-text">
             Xưởng làm video đồ ăn vặt, ngay trên máy bạn.
           </h1>
           <p className="mt-4 max-w-sm text-[13px] leading-relaxed text-muted">
@@ -103,7 +103,7 @@ export function OnboardingPage(): JSX.Element {
               const Icon = item.icon
               return (
                 <div key={item.text} className="flex items-center gap-3 text-[12px] text-muted">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-white/[0.03] text-accent">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-text/[0.03] text-accent">
                     <Icon className="h-3.5 w-3.5" />
                   </span>
                   {item.text}
@@ -122,7 +122,7 @@ export function OnboardingPage(): JSX.Element {
         <div className="flex h-14 items-center justify-between border-b border-border/60 px-6">
           <div className="flex items-center gap-2 lg:hidden">
             <LogoMark size={24} />
-            <span className="text-[13px] font-semibold text-text">FoodClip</span>
+            <span className="text-[13px] font-medium text-text">FoodClip</span>
           </div>
           <div className="ml-auto flex items-center gap-2">
             {Array.from({ length: TOTAL }, (_, index) => (
@@ -130,7 +130,7 @@ export function OnboardingPage(): JSX.Element {
                 key={index}
                 className={cn(
                   'h-1.5 rounded-full transition-all duration-300',
-                  index + 1 === step ? 'w-6 bg-accent-gradient' : index + 1 < step ? 'w-3 bg-success/70' : 'w-3 bg-white/10'
+                  index + 1 === step ? 'w-6 bg-accent-gradient' : index + 1 < step ? 'w-3 bg-success/70' : 'w-3 bg-text/10'
                 )}
               />
             ))}
@@ -161,7 +161,7 @@ export function OnboardingPage(): JSX.Element {
                           <Icon className="h-4 w-4" />
                         </span>
                         <div>
-                          <div className="text-[12px] font-semibold text-text">{item.title}</div>
+                          <div className="text-[12px] font-medium text-text">{item.title}</div>
                           <div className="mt-0.5 text-[11px] leading-relaxed text-muted">{item.body}</div>
                         </div>
                       </div>
@@ -197,9 +197,9 @@ export function OnboardingPage(): JSX.Element {
                     Nếu chọn thư mục khác, FoodClip cần mở lại để áp dụng. Dữ liệu cũ vẫn giữ nguyên tại chỗ cũ.
                   </div>
                   {status.data?.disk && (
-                    <div className="mt-3 flex items-center justify-between rounded-lg border border-border/70 bg-white/[0.02] px-3 py-2 text-[11px]">
+                    <div className="mt-3 flex items-center justify-between rounded-lg border border-border/70 bg-text/[0.02] px-3 py-2 text-[11px]">
                       <span className="text-muted">Ổ hiện tại còn trống</span>
-                      <span className={status.data.disk.low ? 'font-semibold text-warning' : 'font-semibold text-text'}>
+                      <span className={status.data.disk.low ? 'font-medium text-warning' : 'font-medium text-text'}>
                         {formatBytes(status.data.disk.freeBytes)}
                       </span>
                     </div>
@@ -222,11 +222,11 @@ export function OnboardingPage(): JSX.Element {
                 <div className="rounded-xl border border-border bg-card/60 px-4 py-4">
                   <div className="flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-white/[0.03] text-[#7DD8FA]">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-text/[0.03] text-info">
                         <Compass className="h-5 w-5" />
                       </span>
                       <div>
-                        <div className="text-[12.5px] font-semibold text-text">Google Chrome</div>
+                        <div className="text-[12.5px] font-medium text-text">Google Chrome</div>
                         <div className="mt-0.5 max-w-[380px] truncate text-[10.5px] text-faint">
                           {status.data?.chrome.path ?? status.data?.chrome.detail ?? 'đang tìm…'}
                         </div>
@@ -246,7 +246,7 @@ export function OnboardingPage(): JSX.Element {
                       { title: 'Thư mục riêng', body: 'Mỗi tài khoản một nơi.' },
                       { title: 'Không cổng lạ', body: 'Chỉ nối đúng phiên của app.' }
                     ].map((item) => (
-                      <div key={item.title} className="rounded-lg border border-border/70 bg-white/[0.02] px-2.5 py-2">
+                      <div key={item.title} className="rounded-lg border border-border/70 bg-text/[0.02] px-2.5 py-2">
                         <div className="text-[10.5px] font-medium text-text">{item.title}</div>
                         <div className="mt-0.5 text-[9.5px] text-faint">{item.body}</div>
                       </div>
@@ -254,8 +254,7 @@ export function OnboardingPage(): JSX.Element {
                   </div>
                   {!status.data?.chrome.ok && (
                     <div className="mt-3 text-[11px] leading-relaxed text-warning">
-                      Chưa thấy Chrome. Bạn vẫn có thể vào app, nhưng các bước tự động cần Chrome. Hãy cài Chrome hoặc chọn
-                      đường dẫn trong Cài đặt.
+                      Chưa thấy Chrome. Bạn vẫn có thể vào app, nhưng các bước tự động cần Chrome. Hãy cài Chrome bản mới rồi mở lại FoodClip.
                     </div>
                   )}
                 </div>
@@ -284,13 +283,13 @@ export function OnboardingPage(): JSX.Element {
                         <Check className="h-4 w-4" />
                       </span>
                       <div className="min-w-0">
-                        <div className="text-[12px] font-semibold text-text">{item.name}</div>
+                        <div className="text-[12px] font-medium text-text">{item.name}</div>
                         <div className="mt-0.5 text-[11px] text-muted">{item.desc}</div>
                       </div>
                     </div>
                   ))}
                 </div>
-                <div className="mt-4 rounded-xl border border-accent/20 bg-accent-soft px-4 py-3 text-[11.5px] leading-relaxed text-[#F0C9AE]">
+                <div className="mt-4 rounded-xl border border-accent/20 bg-accent-soft px-4 py-3 text-[11.5px] leading-relaxed text-accent">
                   Bạn có thể sửa kỹ năng sau. FoodClip giữ lại phiên bản cũ để quay lại nếu cần.
                 </div>
                 <NavRow onBack={() => void persistStep(3)}>
@@ -320,8 +319,8 @@ function StepShell({
 }): JSX.Element {
   return (
     <div>
-      <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.15em] text-accent/85">{eyebrow}</div>
-      <h2 className="text-[24px] font-bold leading-tight tracking-[-0.025em] text-text">{title}</h2>
+      <div className="mb-1.5 text-[10px] font-medium uppercase tracking-[0.15em] text-accent/85">{eyebrow}</div>
+      <h2 className="text-[24px] font-medium leading-tight tracking-[-0.025em] text-text">{title}</h2>
       <p className="mt-2 text-[12.5px] leading-relaxed text-muted">{body}</p>
       <div className="mt-5">{children}</div>
     </div>

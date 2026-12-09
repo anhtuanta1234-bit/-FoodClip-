@@ -51,8 +51,6 @@ export interface Project extends ProjectSummary {
   videoGemMessage: string | null
 }
 
-export type LogoPosition = 'duoi_phai' | 'duoi_trai' | 'tren_phai' | 'tren_trai' | 'giua'
-
 export type GeminiState = 'chua' | 'dang_chay' | 'cho_xac_nhan' | 'xong' | 'loi'
 export type FlowStatus = 'chua' | 'dang_chay' | 'xong' | 'loi'
 
@@ -277,7 +275,6 @@ export interface Skill {
   group: string
   gemUrl: string | null
   accountId: string | null
-  startCommand: string
   bodyMd: string
   version: number
   updatedAt: number
@@ -288,6 +285,8 @@ export interface SystemCheck {
   ok: boolean
   detail: string
   version?: string | null
+  /** Đường dẫn thật của công cụ sau khi dò, nếu tìm thấy. */
+  path?: string | null
 }
 
 export interface ServiceHealth {
@@ -406,13 +405,18 @@ export interface AppSettings {
   museClipSeconds: number
   museTimeoutMs: number
   geminiMode: 'web' | 'api'
-  geminiStartCommand: string
   geminiImageCommand: string
   geminiVideoCommand: string
   removeLogo: boolean
   fireflyUrl: string
-  fireflyLogoPosition: LogoPosition
-  fireflyLogoSize: number
+  /** Toạ độ góc trên-trái của vùng logo, tính theo % chiều rộng ảnh 9:16. */
+  fireflyLogoX: number
+  /** Toạ độ góc trên-trái của vùng logo, tính theo % chiều cao ảnh 9:16. */
+  fireflyLogoY: number
+  /** Chiều rộng vùng logo, tính theo % chiều rộng ảnh 9:16. */
+  fireflyLogoW: number
+  /** Chiều cao vùng logo, tính theo % chiều cao ảnh 9:16. */
+  fireflyLogoH: number
   keepBrowserOpen: boolean
   chromeWindowSize: string
   autoLaunch: boolean
@@ -424,6 +428,39 @@ export interface AppSettings {
   theme: 'dark' | 'light'
   gemUrl: string
   flowUrl: string
+  /** Kho GitHub phát hành bản mới, dạng "ten-tai-khoan/FoodClip" hoặc link đầy đủ. */
+  updateRepo: string
+}
+
+export type UpdateState = 'chua_kiem_tra' | 'dang_kiem_tra' | 'moi_nhat' | 'co_ban_moi' | 'dang_tai' | 'san_sang' | 'loi'
+
+export interface UpdateInfo {
+  state: UpdateState
+  currentVersion: string
+  latestVersion: string | null
+  configured: boolean
+  repo: string
+  notes: string | null
+  publishedAt: string | null
+  assetName: string | null
+  assetSize: number | null
+  downloadUrl: string | null
+  pageUrl: string | null
+  percent: number | null
+  messageVi: string
+  checkedAt: number
+}
+
+export interface ToolEnsureResult {
+  ytdlpPath: string
+  installed: boolean
+}
+
+/** Tiến trình tự cài công cụ tải video (yt-dlp). */
+export interface ToolProgress {
+  stage: 'kiem_tra' | 'dang_tai' | 'xong' | 'loi'
+  percent: number | null
+  message: string
 }
 
 export interface AppError {
@@ -496,7 +533,6 @@ export interface SkillSaveInput {
   group?: string
   gemUrl?: string | null
   accountId?: string | null
-  startCommand?: string
   bodyMd?: string
 }
 

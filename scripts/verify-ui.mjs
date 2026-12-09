@@ -40,7 +40,7 @@ async function launch() {
       ...process.env,
       APPDATA: appData,
       LOCALAPPDATA: appData,
-      FOODTOOL_DATA_ROOT: dataRoot,
+      FOODCLIP_DATA_ROOT: dataRoot,
       ELECTRON_ENABLE_LOGGING: '1'
     }
   })

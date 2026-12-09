@@ -24,7 +24,6 @@ function toSkill(row: SkillRow): Skill {
     group: row.group_name,
     gemUrl: row.gem_url,
     accountId: row.account_id,
-    startCommand: row.start_command,
     bodyMd: row.body_md,
     version: row.version,
     updatedAt: row.updated_at,
@@ -62,7 +61,7 @@ export function createSkill(input: SkillCreateInput): Skill {
     id,
     name,
     group,
-    'bắt đầu làm',
+    '',
     `# ${name}\n\nViết hướng dẫn cho Gem ở đây. Càng rõ ràng, prompt trả về càng đúng ý.\n`,
     now
   )
@@ -81,7 +80,6 @@ export function saveSkill(input: SkillSaveInput): Skill {
     group_name: input.group ?? current.group_name,
     gem_url: input.gemUrl === undefined ? current.gem_url : input.gemUrl,
     account_id: input.accountId === undefined ? current.account_id : input.accountId,
-    start_command: input.startCommand?.trim() || current.start_command,
     body_md: input.bodyMd ?? current.body_md,
     version: nextVersion,
     gem_status: input.gemUrl === undefined ? current.gem_status : 'unknown',

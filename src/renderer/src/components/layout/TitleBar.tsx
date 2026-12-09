@@ -24,8 +24,8 @@ export function TitleBar(): JSX.Element {
     <header className="drag-region relative z-40 flex h-10 shrink-0 items-center justify-between border-b border-border/70 bg-app/85 pl-3 pr-1">
       <div className="flex items-center gap-2.5">
         <LogoMark size={20} />
-        <span className="text-[12px] font-semibold tracking-[-0.01em] text-text">
-          food <span className="font-medium text-faint">tool</span>
+        <span className="text-[12px] font-medium tracking-[-0.01em] text-text">
+          FoodClip
         </span>
         <span className="hidden text-[10px] font-medium uppercase tracking-[0.14em] text-faint/80 sm:inline">
           xưởng video
@@ -37,7 +37,7 @@ export function TitleBar(): JSX.Element {
         <button
           type="button"
           onClick={() => void api.app.minimize()}
-          className="flex h-8 w-11 items-center justify-center text-muted transition-colors hover:bg-white/[0.06] hover:text-text"
+          className="flex h-8 w-11 items-center justify-center text-muted transition-colors hover:bg-text/[0.06] hover:text-text"
           aria-label="Thu nhỏ"
           title="Thu nhỏ"
         >
@@ -46,7 +46,7 @@ export function TitleBar(): JSX.Element {
         <button
           type="button"
           onClick={() => void toggleMaximize()}
-          className="flex h-8 w-11 items-center justify-center text-muted transition-colors hover:bg-white/[0.06] hover:text-text"
+          className="flex h-8 w-11 items-center justify-center text-muted transition-colors hover:bg-text/[0.06] hover:text-text"
           aria-label={maximized ? 'Thu về' : 'Phóng to'}
           title={maximized ? 'Thu về' : 'Phóng to'}
         >

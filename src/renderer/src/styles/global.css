@@ -6,6 +6,7 @@
   :root {
     --c-app: 14 16 20;
     --c-card: 22 26 33;
+    --c-sidebar: 16 19 26;
     --c-raised: 28 33 42;
     --c-input: 18 21 27;
     --c-border: 36 42 51;
@@ -27,6 +28,7 @@
   html.light {
     --c-app: 244 246 249;
     --c-card: 255 255 255;
+    --c-sidebar: 251 252 254;
     --c-raised: 255 255 255;
     --c-input: 255 255 255;
     --c-border: 223 228 235;
@@ -54,6 +56,8 @@
   body {
     @apply bg-app text-text font-sans antialiased;
     font-size: 14px;
+    font-weight: 400;
+    letter-spacing: -0.004em;
     overflow: hidden;
     user-select: none;
   }
@@ -155,7 +159,7 @@
   }
 
   .skeleton {
-    @apply animate-pulse rounded-lg bg-white/[0.06];
+    @apply animate-pulse rounded-lg bg-text/[0.06];
   }
 
   .scroll-area {

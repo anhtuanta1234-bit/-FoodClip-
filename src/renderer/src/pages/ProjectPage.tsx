@@ -31,9 +31,9 @@ import { Step3Panel } from '@/components/project/Step3Panel'
 import { VideoPromptPanel } from '@/components/project/VideoPromptPanel'
 import { LogoPanel } from '@/components/project/LogoPanel'
 import { Badge } from '@/components/ui/Badge'
-import { Button, Chip, EmptyState, FieldLabel, Input, ProgressBar, Skeleton, Textarea } from '@/components/ui/primitives'
+import { Button, Chip, EmptyState, FieldLabel, Input, NumberInput, ProgressBar, Skeleton, Textarea } from '@/components/ui/primitives'
 import { ConfirmDialog } from '@/components/ui/Dialog'
-import { qk, useProject, useSettings } from '@/hooks/useData'
+import { qk, useProject, useSaveSettings, useSettings } from '@/hooks/useData'
 import { api, errorText } from '@/lib/bridge'
 import { formatDuration, formatRelative } from '@/lib/format'
 import { toast, useUi } from '@/stores/ui'
@@ -62,7 +62,7 @@ const STEP_COPY: Record<string, StepCopy> = {
   },
   removeLogo: {
     title: 'Xoá logo bằng Adobe Firefly',
-    body: 'FoodClip tự mở Firefly, quét đúng vùng logo đã khai báo trong Cài đặt cho từng ảnh rồi tải kết quả về.'
+    body: 'FoodClip tự mở Firefly và quét đúng vùng logo bạn chỉnh trong Bước 3 cho từng ảnh, rồi tải kết quả về theo thứ tự cảnh.'
   },
   promptVideo: {
     title: 'Viết prompt video',
@@ -154,7 +154,7 @@ export function ProjectPage({ projectId, step }: { projectId: string; step: numb
               {project.exportedAt && <Chip tone="success">Đã xuất video</Chip>}
               {project.orderLocked && <Chip tone="warning" icon={Lock}>Đã khoá thứ tự cảnh</Chip>}
             </div>
-            <h1 className="text-[21px] font-bold leading-tight tracking-[-0.02em] text-text">{copy.title}</h1>
+            <h1 className="text-[21px] font-medium leading-tight tracking-[-0.02em] text-text">{copy.title}</h1>
             <p className="mt-1.5 max-w-2xl text-[12.5px] leading-relaxed text-muted">{copy.body}</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -228,6 +228,8 @@ function Step1Panel({
   onNext: () => void
 }): JSX.Element {
   const queryClient = useQueryClient()
+  const settings = useSettings()
+  const saveSettings = useSaveSettings()
   const [sourceUrl, setSourceUrl] = useState(project.sourceUrl ?? '')
   const [localPath, setLocalPath] = useState<string | null>(null)
   const [caption, setCaption] = useState(project.caption ?? '')
@@ -313,6 +315,9 @@ function Step1Panel({
     if (preparing) return
     setPreparing(true)
     setPreparingText(options.file ? 'Đang đưa video vào dự án...' : 'Đang tải video...')
+    const unsubscribe = api.tools.onProgress((progress) => {
+      if (progress.stage === 'dang_tai' || progress.stage === 'kiem_tra') setPreparingText(progress.message)
+    })
     try {
       const result = await api.scenes.prepareSource({
         projectId: project.id,
@@ -335,6 +340,7 @@ function Step1Panel({
     } catch (error) {
       toast({ kind: 'error', message: `Bước 1: ${errorText(error)}` })
     } finally {
+      unsubscribe()
       setPreparing(false)
       setPreparingText('')
     }
@@ -544,7 +550,7 @@ function Step1Panel({
         >
           <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3">
             <div>
-              <div className="text-[13px] font-semibold text-text">Nguồn video</div>
+              <div className="text-[13px] font-medium text-text">Nguồn video</div>
               <div className="mt-0.5 text-[11px] text-faint">Dán link, kéo thả hoặc dán video từ bộ nhớ tạm.</div>
             </div>
             {busy || preparing ? (
@@ -560,7 +566,7 @@ function Step1Panel({
 
           <div className="border-b border-border/70">
             <div className="flex items-stretch">
-              <span className="flex w-10 shrink-0 items-center justify-center border-r border-border/70 bg-white/[0.02] text-faint">
+              <span className="flex w-10 shrink-0 items-center justify-center border-r border-border/70 bg-text/[0.02] text-faint">
                 <Link2 className="h-4 w-4" />
               </span>
               <div className="min-w-0 flex-1">
@@ -602,7 +608,7 @@ function Step1Panel({
             <div
               className={cn(
                 'rounded-xl border border-dashed px-4 py-4 text-center transition-colors',
-                dragOver ? 'border-accent bg-accent/10' : 'border-border bg-white/[0.02]'
+                dragOver ? 'border-accent bg-accent/10' : 'border-border bg-text/[0.02]'
               )}
             >
               <ClipboardPaste className="mx-auto mb-2 h-5 w-5 text-faint" />
@@ -680,9 +686,51 @@ function Step1Panel({
                 disabled={busy}
               />
             </div>
+
+            <div className="border-t border-border/60 pt-3">
+              <div className="text-[10px] font-medium uppercase tracking-[0.12em] text-faint">Thông số tách cảnh</div>
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                <div>
+                  <FieldLabel hint="0,05 – 0,9">Độ nhạy</FieldLabel>
+                  <NumberInput
+                    value={settings.data?.sceneThreshold ?? 0.25}
+                    min={0.05}
+                    max={0.9}
+                    step={0.05}
+                    disabled={!settings.data || busy}
+                    onChange={(value) => saveSettings.mutate({ sceneThreshold: value })}
+                    aria-label="Độ nhạy tách cảnh"
+                  />
+                </div>
+                <div>
+                  <FieldLabel hint="giây">Cảnh ngắn nhất</FieldLabel>
+                  <NumberInput
+                    value={settings.data?.sceneMinDuration ?? 0.6}
+                    min={0.2}
+                    max={5}
+                    step={0.1}
+                    disabled={!settings.data || busy}
+                    onChange={(value) => saveSettings.mutate({ sceneMinDuration: value })}
+                    aria-label="Độ dài cảnh ngắn nhất"
+                  />
+                </div>
+                <div>
+                  <FieldLabel hint="0,5 – 1">Bỏ cảnh giống</FieldLabel>
+                  <NumberInput
+                    value={settings.data?.duplicateThreshold ?? 0.9}
+                    min={0.5}
+                    max={1}
+                    step={0.01}
+                    disabled={!settings.data || busy}
+                    onChange={(value) => saveSettings.mutate({ duplicateThreshold: value })}
+                    aria-label="Ngưỡng bỏ cảnh gần giống"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 border-t border-border/70 bg-white/[0.012] px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2 border-t border-border/70 bg-text/[0.012] px-4 py-3">
             <Button
               variant="primary"
               leftIcon={busy ? Loader2 : Scissors}
@@ -722,7 +770,7 @@ function Step1Panel({
         <div className="card flex h-full min-h-[520px] flex-col overflow-hidden">
           <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3">
             <div>
-              <div className="text-[13px] font-semibold text-text">Video nguồn</div>
+              <div className="text-[13px] font-medium text-text">Video nguồn</div>
               <div className="mt-0.5 text-[11px] text-faint">Xem lại video đã lưu trong dự án.</div>
             </div>
             {sourcePreview && (
@@ -760,67 +808,10 @@ function Step1Panel({
         </div>
       </div>
 
-      <div className="card px-4 py-3">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[190px] flex-[1.1]">
-            <FieldLabel hint="tự lưu vào Excel">Tên sản phẩm</FieldLabel>
-            <Input
-              value={productName}
-              onChange={(event) => setProductName(event.target.value)}
-              placeholder="Tên sản phẩm"
-            />
-          </div>
-          <div className="min-w-[240px] flex-[2]">
-            <FieldLabel>Caption</FieldLabel>
-            <Input value={caption} onChange={(event) => setCaption(event.target.value)} placeholder="Caption video" />
-          </div>
-          <div className="min-w-[170px] flex-[1.2]">
-            <FieldLabel>Hashtag</FieldLabel>
-            <Input
-              value={hashtags}
-              onChange={(event) => setHashtags(event.target.value)}
-              placeholder="#doanvat #snack"
-            />
-          </div>
-          <div className="min-w-[210px] flex-[1.4]">
-            <FieldLabel>Thông tin sản phẩm</FieldLabel>
-            <Input
-              value={productInfo}
-              onChange={(event) => setProductInfo(event.target.value)}
-              placeholder="Mô tả ngắn"
-            />
-          </div>
-        </div>
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[10.5px] text-faint">
-          <span className="flex items-center gap-1.5">
-            <Save className="h-3 w-3" />
-            {saving ? 'Đang lưu...' : `Đã lưu ${formatRelative(savedAt)}`}
-          </span>
-          <span>
-            Dự án: <span className="text-muted">{project.name}</span>
-          </span>
-          <span>
-            {scenes.length} cảnh · {scenes.filter((scene) => scene.selected).length} đang chọn
-          </span>
-          <Chip tone={project.orderLocked ? 'success' : 'warning'} icon={project.orderLocked ? Lock : LockOpen}>
-            {project.orderLocked ? 'Đã khoá thứ tự' : 'Chưa khoá thứ tự'}
-          </Chip>
-          <Button
-            variant="ghost"
-            size="xs"
-            leftIcon={FileSpreadsheet}
-            className="ml-auto"
-            onClick={() => void openExcelToday()}
-          >
-            Mở thư mục Excel hôm nay
-          </Button>
-        </div>
-      </div>
-
       <div className="card px-4 py-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="text-[13px] font-semibold text-text">Cảnh đã tách</div>
+            <div className="text-[13px] font-medium text-text">Cảnh đã tách</div>
             <div className="mt-0.5 text-[11px] text-faint">
               {scenes.length > 0
                 ? `${scenes.length} cảnh · đánh số 1..n từ trái sang phải`
@@ -890,7 +881,7 @@ function Step1Panel({
                 <div
                   key={scene.id}
                   className={cn(
-                    'group overflow-hidden rounded-xl border bg-white/[0.02] transition-colors',
+                    'group overflow-hidden rounded-xl border bg-text/[0.02] transition-colors',
                     selected ? 'border-accent/60 ring-1 ring-accent/40' : 'border-border hover:border-border-strong'
                   )}
                 >
@@ -907,11 +898,11 @@ function Step1Panel({
                         <Image className="h-5 w-5" />
                       </div>
                     )}
-                    <div className="absolute left-2 top-2 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                    <div className="absolute left-2 top-2 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white">
                       Cảnh {index + 1}
                     </div>
                     {scene.dupCount > 1 && (
-                      <div className="absolute bottom-2 left-2 rounded-md bg-warning/90 px-1.5 py-0.5 text-[9px] font-semibold text-black">
+                      <div className="absolute bottom-2 left-2 rounded-md bg-warning/90 px-1.5 py-0.5 text-[9px] font-medium text-black">
                         Gần giống
                       </div>
                     )}
@@ -995,7 +986,7 @@ function PlaceholderStep({
       <div className="card overflow-hidden">
         <div className="flex items-center justify-between border-b border-border/70 px-4 py-3">
           <div>
-            <div className="text-[12.5px] font-semibold text-text">Khu vực làm việc của bước {current}</div>
+            <div className="text-[12.5px] font-medium text-text">Khu vực làm việc của bước {current}</div>
             <div className="mt-0.5 text-[11px] text-faint">{scenes.length > 0 ? `${scenes.length} cảnh đã có trong dự án` : 'Chưa có cảnh nào trong dự án'}</div>
           </div>
           <Badge tone="warning">Chưa mở ở giai đoạn này</Badge>
@@ -1008,7 +999,7 @@ function PlaceholderStep({
             compact
           />
         </div>
-        <div className="border-t border-border/70 bg-white/[0.012] px-4 py-3">
+        <div className="border-t border-border/70 bg-text/[0.012] px-4 py-3">
           <div className="mb-1.5 flex items-center justify-between text-[10.5px] text-faint">
             <span>Tiến độ toàn dự án</span>
             <span>{completed}/{steps.length} bước hoàn thành</span>
@@ -1017,13 +1008,13 @@ function PlaceholderStep({
         </div>
       </div>
       <aside className="card px-4 py-4">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-faint">Quy trình {steps.length} bước</div>
+        <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-faint">Quy trình {steps.length} bước</div>
         <div className="mt-3 space-y-1.5">
           {steps.map((item, index) => {
             const status = project.stepStatus[index] ?? 0
             return (
               <div key={item.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5">
-                <span className={status === 2 ? 'h-1.5 w-1.5 rounded-full bg-success' : item.id === current ? 'h-1.5 w-1.5 rounded-full bg-accent' : 'h-1.5 w-1.5 rounded-full bg-white/20'} />
+                <span className={status === 2 ? 'h-1.5 w-1.5 rounded-full bg-success' : item.id === current ? 'h-1.5 w-1.5 rounded-full bg-accent' : 'h-1.5 w-1.5 rounded-full bg-text/20'} />
                 <span className={item.id === current ? 'text-[11.5px] font-medium text-text' : 'text-[11.5px] text-muted'}>{item.name}</span>
                 {status === 2 && <span className="ml-auto text-[9.5px] text-success">xong</span>}
               </div>

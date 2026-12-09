@@ -2,7 +2,7 @@
 
 Xưởng làm video đồ ăn vặt ngay trên máy Windows. Từ một link TikTok đến video dọc 9:16 hoàn chỉnh: tách cảnh, viết prompt, tạo ảnh, tạo video, lồng giọng đọc và xuất video.
 
-> **Trạng thái:** đã có Bước 1 (video nguồn hiện ngay, lấy cảnh, lưu Excel theo ngày), Bước 2 (Gemini viết prompt ảnh), Bước 3 (Google Flow tạo 4 ảnh mỗi cảnh trong Chrome riêng), Bước Prompt video (Gemini viết prompt chuyển động) và bước xoá logo bằng Adobe Firefly (bật trong Cài đặt để thành quy trình 8 bước). Các bước tạo video, dựng và xuất sẽ lần lượt được bật ở các chặng sau.
+> **Trạng thái:** đã có Bước 1 (video nguồn hiện ngay, lấy cảnh, lưu Excel theo ngày), Bước 2 (Gemini viết prompt ảnh), Bước 3 (Google Flow tạo 4 ảnh mỗi cảnh trong Chrome riêng, kèm bật/tắt xoá logo), Bước Prompt video (Gemini viết prompt chuyển động) và bước xoá logo bằng Adobe Firefly (bật ngay trong Bước 3 để thành quy trình 8 bước). Các bước tạo video, dựng và xuất sẽ lần lượt được bật ở các chặng sau.
 
 ## Miễn phí và riêng tư
 
@@ -20,7 +20,7 @@ Xưởng làm video đồ ăn vặt ngay trên máy Windows. Từ một link Tik
 | Ổ dữ liệu còn trống | Khuyến nghị từ 30 GB cho video |
 | RAM | 8 GB trở lên, 16 GB thoải mái hơn khi chạy song song |
 
-`ffmpeg`, `ffprobe` và `yt-dlp` đang được tìm trên `PATH` (hoặc trong `CongCu` của thư mục dữ liệu). Bản đóng gói hiện dùng các công cụ sẵn có trên máy; việc đóng gói kèm công cụ sẽ làm ở chặng sau.
+`ffmpeg`, `ffprobe` và `yt-dlp` được tìm trên `PATH` hoặc trong `CongCu` của thư mục dữ liệu. Nếu máy chưa có `yt-dlp`, FoodClip tự tải bản mới nhất vào `CongCu\yt-dlp.exe` ngay lần đầu bạn dán link video — bạn không phải cài tay.
 
 ## Chạy từ mã nguồn
 
@@ -41,7 +41,18 @@ Khi cần cập nhật bản mới sau này:
 npm run deploy:desktop
 ```
 
-Lệnh này dựng bản chạy, chép sang `E:\FoodClip` rồi tạo lại lối tắt trên màn hình chính. Bộ cài đặt chia sẻ cho máy khác nằm trong `dist\FoodClip-0.3.1-setup.exe` (tạo bằng `npm run pack`).
+Lệnh này dựng bản chạy, chép sang `E:\FoodClip` rồi tạo lại lối tắt trên màn hình chính. Bộ cài đặt chia sẻ cho máy khác nằm trong `dist\FoodClip-0.4.0-setup.exe` (tạo bằng `npm run pack`).
+
+### Tự cập nhật phiên bản
+
+FoodClip có số phiên bản ở thanh trên. Khi có bản mới:
+
+1. Header hiện nút **Phiên bản mới** kèm số phiên bản; bấm vào là tải và cập nhật ngay.
+2. Trong **Cài đặt → Cập nhật phiên bản** có nút kiểm tra tay và ô khai báo kho phát hành GitHub.
+3. `Ctrl+R` cũng kiểm tra bản mới; nếu có, FoodClip hiện lời mời cập nhật thay vì tải lại giao diện.
+4. Tải xong, app báo sẽ tự đóng sau 3 giây, chép bản mới rồi tự mở lại. Bản mới dùng đúng dữ liệu cũ, không di chuyển dự án.
+
+Bản phát hành đặt trên GitHub Releases của kho bạn khai báo (ví dụ `ten-tai-khoan/FoodClip`). Khi phát hành, chạy `npm run pack -- --publish always` với biến môi trường `GH_TOKEN`.
 
 ### Lệnh thường dùng
 
@@ -100,8 +111,10 @@ output\video\DD-MM-YYYY\
 
 ## Bước 1: Lấy cảnh
 
-- Dán link TikTok hoặc kéo thả/chọn video từ máy (`.mp4`, `.mov`, `.webm`).
-- FoodClip tải/lưu video vào `01_nguon`, đọc thời lượng và tách cảnh bằng `ffmpeg`.
+- Dán link TikTok là FoodClip tự tải video về ngay và hiện trong khung nguồn; bấm Enter cũng tải. Nếu máy chưa có công cụ tải, FoodClip tự cài vào `CongCu` rồi tải tiếp.
+- Kéo thả hoặc chọn video từ máy (`.mp4`, `.mov`, `.webm`) cũng được đưa vào dự án và hiện trong khung nguồn.
+- Nút “Tải lại video” tải lại từ link hoặc file đã chọn; nút “Lấy cảnh” chỉ tách cảnh từ video đã có, không tải lại.
+- FoodClip đọc thời lượng và tách cảnh bằng `ffmpeg`.
 - Mỗi cảnh có ảnh xem trước; bạn có thể chọn, bỏ chọn, đổi thứ tự lên/xuống, khoá thứ tự hoặc xoá cảnh.
 - Caption được tách hashtag tự động; thông tin sản phẩm được lưu cùng dự án.
 - Sau khi tách cảnh, ứng dụng ghi một dòng vào file Excel của ngày trong `output\video\DD-MM-YYYY\Excel DD-MM-YYYY.xlsx`.
@@ -109,7 +122,8 @@ output\video\DD-MM-YYYY\
 
 ## Bước 2: Gemini viết prompt ảnh
 
-- FoodClip mở Gem trong cửa sổ Chrome riêng, tải toàn bộ ảnh cảnh theo đúng thứ tự 1 → n, gửi câu lệnh “bắt đầu làm”.
+- FoodClip mở Gem trong cửa sổ Chrome riêng, tải toàn bộ ảnh cảnh theo đúng thứ tự 1 → n, gửi câu lệnh `@nano-banana-doi-boi-canh-san-pham`.
+- Ô câu lệnh nằm ngay trong Bước 2, sửa xong bấm ra ngoài là tự lưu; nút “Câu lệnh chuẩn” trả về mặc định.
 - Gem trả về bảng gồm Cảnh / Tên cảnh / Đính ảnh (và Prompt nếu có). FoodClip đọc bảng, ghép đúng ảnh đính kèm theo thứ tự Gem ghi (ví dụ cảnh 2 = ảnh 3 + ảnh 2) rồi lưu prompt vào từng cảnh.
 - Bạn xem lại prompt và ảnh đính kèm, sửa tay nếu cần (bấm ra ngoài để tự lưu), rồi bấm “Xác nhận và sang Bước 3”.
 - Xong việc, tab Gemini tự đóng để không tốn RAM/CPU.
@@ -120,6 +134,9 @@ output\video\DD-MM-YYYY\
 - Flow báo “không tìm thấy dự án” thì FoodClip tự bấm “quay lại dự án” rồi tiếp tục.
 - Ảnh trả về được tải ngay về `05_anh_flow` để xem nét. Bạn chọn ảnh ưng ý hoặc bấm “Làm lại” ngay trên ảnh đó (không tải lại ảnh sản phẩm).
 - Nút “Chạy tất cả” chạy mọi cảnh còn thiếu; “Đóng Chrome Flow” đóng các tab Flow khi đã xong.
+- Ngay trong Bước 3 có công tắc **Xoá logo**. Bật lên thì quy trình thành 8 bước, thêm bước Xoá logo bằng Adobe Firefly ngay sau bước này.
+- Vùng logo chỉnh trực tiếp trong Bước 3 bằng toạ độ `x`, `y` tính theo % từ góc trên-trái ảnh 9:16, cùng chiều rộng và chiều cao vùng theo % ảnh. Mặc định: x 80,1% · y 88,9% · rộng 6,8% · cao 3,8%.
+- Ảnh đã xoá logo lưu tên `canh_1`, `canh_2`… đúng thứ tự cảnh trong `04_anh\_tamanhxoalogo`.
 
 ## Cách ly trình duyệt
 
@@ -140,10 +157,11 @@ output\video\DD-MM-YYYY\
 
 ## Giao diện
 
-- Giao diện tối mặc định, có nút chuyển nhanh giao diện sáng/tối ở thanh bên; lựa chọn được nhớ cho lần mở sau.
-- Mọi chữ trên màn hình bằng tiếng Việt có dấu, không dùng thuật ngữ kỹ thuật.
+- Giao diện tối mặc định, có nút chuyển nhanh giao diện sáng/tối ở thanh trên; lựa chọn được nhớ cho lần mở sau.
+- Chữ dùng font Be Vietnam Pro mảnh, hiện đại; mọi chữ trên màn hình bằng tiếng Việt có dấu, không dùng thuật ngữ kỹ thuật.
 - Nút nào cũng có chú thích cơ chế khi rê chuột; ô bắt buộc có nhãn “bắt buộc” kèm dòng gợi ý nhỏ.
-- Phím tắt: `Ctrl+R` tải lại giao diện, `F12` mở công cụ khi chạy từ mã nguồn.
+- Cài đặt chỉ còn **Cập nhật phiên bản** và **Thư mục dữ liệu**. Thông số từng dịch vụ và câu lệnh Gem nằm ngay trong bước làm việc tương ứng.
+- Phím tắt: `Ctrl+R` kiểm tra phiên bản mới, `F12` mở công cụ khi chạy từ mã nguồn.
 
 ## Kiến trúc
 

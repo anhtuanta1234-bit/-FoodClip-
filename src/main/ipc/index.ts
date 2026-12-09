@@ -28,12 +28,16 @@ import type {
   SkillSaveInput,
   AccountCreateInput,
   ApiResult,
-  UpdateProjectMetaInput
+  UpdateProjectMetaInput,
+  ToolEnsureResult,
+  UpdateInfo
 } from '@shared/types'
 import { FoodToolError, makeError } from '@shared/errors'
 import { getBootPaths, hasDataRoot, relaunchApp, resourcesDir, saveChosenRoot } from '../paths'
 import { getSystemStatus } from '../services/system'
 import { getAllSettings, resetSettingsGroup, setSettings } from '../services/settings'
+import { ensureYtDlp } from '../services/tools'
+import { checkForUpdate, downloadUpdate, installUpdate } from '../services/update'
 import {
   createProject,
   duplicateProject,
@@ -462,6 +466,15 @@ export function registerIpc(): void {
       return fail(error)
     }
   })
+
+  handle<void, ToolEnsureResult>(IPC.toolsEnsure, async () => {
+    requireRoot()
+    return ensureYtDlp()
+  })
+
+  handle<void, UpdateInfo>(IPC.updateCheck, async () => checkForUpdate())
+  handle<void, UpdateInfo>(IPC.updateDownload, async () => downloadUpdate())
+  handle<void, UpdateInfo>(IPC.updateInstall, async () => installUpdate())
 
   handle<void, AppSettings>(IPC.settingsGetAll, () => {
     requireRoot()
