@@ -64,11 +64,11 @@ export function SettingsPage(): JSX.Element {
     setDraft((current) => (current ? { ...current, [key]: value } : current))
   }
 
-  const persist = async (keys: GroupKey[]): Promise<void> => {
+  const persist = async (keys: GroupKey[], overrides?: Partial<AppSettings>): Promise<void> => {
     if (!draft) return
     const payload: Partial<AppSettings> = {}
     for (const key of keys) {
-      ;(payload as Record<string, unknown>)[key] = draft[key]
+      ;(payload as Record<string, unknown>)[key] = overrides?.[key] ?? draft[key]
     }
     try {
       await save.mutateAsync(payload)
@@ -356,7 +356,7 @@ export function SettingsPage(): JSX.Element {
                 checked={draft.removeLogo}
                 onCheckedChange={(value) => {
                   patch('removeLogo', value)
-                  void persist(['removeLogo'])
+                  void persist(['removeLogo'], { removeLogo: value })
                 }}
                 title="Bật bước xoá logo"
                 description="Firefly tự quét đúng vùng logo đã khai báo cho mọi ảnh rồi tải kết quả về."
