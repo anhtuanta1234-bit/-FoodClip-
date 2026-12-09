@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { api, errorText } from '@/lib/bridge'
-import { toast } from './ui'
+import { toast, useUi } from './ui'
 import type { UpdateInfo } from '@shared/types'
 
 interface UpdateStore {
@@ -10,6 +10,26 @@ interface UpdateStore {
   setInfo: (info: UpdateInfo) => void
   check: (silent?: boolean) => Promise<UpdateInfo | null>
   updateNow: () => Promise<void>
+}
+
+function setCountdownToast(id: number, target: string, secondsLeft: number): void {
+  // Cập nhật đúng 1 dòng thông báo đang hiển thị (không tạo thông báo mới).
+  useUi.setState((state) => ({
+    toasts: state.toasts.map((t) =>
+      t.id === id
+        ? {
+            ...t,
+            kind: 'success' as const,
+            message: `Tải xong & cập nhật rồi${target ? ` (phiên bản ${target})` : ''}`,
+            detail:
+              secondsLeft > 0
+                ? `Sẽ đóng app sau ${secondsLeft} giây...`
+                : 'Đang đóng app để cập nhật...',
+            duration: 60000
+          }
+        : t
+    )
+  }))
 }
 
 export const useUpdateStore = create<UpdateStore>((set, get) => ({
@@ -78,22 +98,18 @@ export const useUpdateStore = create<UpdateStore>((set, get) => ({
       }
 
       const target = (ready.latestVersion ?? info.latestVersion ?? '').replace(/^v/i, '')
-      // Đếm ngược 3 -> 1 rồi mới đóng app để cập nhật.
+      // Một dòng thông báo duy nhất, tự đếm ngược 3 -> 2 -> 1.
+      const toastId = toast({
+        kind: 'success',
+        message: `Tải xong & cập nhật rồi${target ? ` (phiên bản ${target})` : ''}`,
+        detail: 'Sẽ đóng app sau 3 giây...',
+        duration: 60000
+      })
       for (let s = 3; s >= 1; s -= 1) {
-        toast({
-          kind: 'success',
-          message: `Tải xong & cập nhật rồi${target ? ` (phiên bản ${target})` : ''}`,
-          detail: `Sẽ đóng app sau ${s}s...`,
-          duration: 1200
-        })
+        setCountdownToast(toastId, target, s)
         await new Promise((resolve) => setTimeout(resolve, 1000))
       }
-      toast({
-        kind: 'info',
-        message: 'Đang đóng app để cập nhật...',
-        detail: 'App sẽ tự mở lại trong giây lát.',
-        duration: 2000
-      })
+      setCountdownToast(toastId, target, 0)
 
       const installed = await api.updates.install()
       if (!installed.ok) {
