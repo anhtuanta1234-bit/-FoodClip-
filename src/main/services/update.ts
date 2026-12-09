@@ -372,8 +372,8 @@ export function installUpdate(): UpdateInfo {
   writeSuccessMarker(targetVersion)
 
   logger.info('update', 'Bắt đầu cập nhật', { installDir, downloaded, targetVersion })
-  publish({ ...info, percent: 100, messageVi: `Đã tải xong phiên bản ${targetVersion}. FoodClip sẽ đóng sau 3 giây để cập nhật.` })
-  setTimeout(() => app.quit(), 3000)
+  publish({ ...info, percent: 100, messageVi: `Đã tải xong phiên bản ${targetVersion}. FoodClip sẽ đóng để cập nhật và tự mở lại.` })
+  setTimeout(() => app.quit(), 800)
   return getUpdateInfo()
 }
 

@@ -140,6 +140,33 @@ function cleanYtDlpError(text: string): string {
     .slice(0, 240)
 }
 
+async function hasVideoStream(file: string): Promise<boolean> {
+  try {
+    const size = fs.existsSync(file) ? fs.statSync(file).size : 0
+    if (size <= 0) return false
+    const ffprobePath = resolveTool('ffprobe')
+    if (ffprobePath === 'ffprobe') {
+      // Không có ffprobe để kiểm tra, chấp nhận file có dung lượng hợp lý.
+      return size > 64 * 1024
+    }
+    const result = await runProcess(
+      [ffprobePath, '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_type', '-of', 'default=noprint_wrappers=1:nokey=1', file],
+      20_000
+    )
+    return result.stdout.toLowerCase().includes('video')
+  } catch {
+    return false
+  }
+}
+
+function cleanupSourceFiles(sourceDir: string): void {
+  for (const name of fs.readdirSync(sourceDir)) {
+    if (name.startsWith('source.')) {
+      fs.rmSync(path.join(sourceDir, name), { force: true })
+    }
+  }
+}
+
 export async function downloadSourceVideo(sourceUrl: string, sourceDir: string): Promise<string> {
   let ytdlpBin: string | null = null
   try {
@@ -149,6 +176,8 @@ export async function downloadSourceVideo(sourceUrl: string, sourceDir: string):
     // Nếu tự tải thất bại, thử dùng yt-dlp đã có sẵn trên máy/PATH.
   }
   if (!ytdlpBin) ytdlpBin = requireTool('yt-dlp')
+
+  const ffmpegPath = resolveTool('ffmpeg')
   const outTemplate = path.join(sourceDir, 'source.%(ext)s')
 
   const baseArgs = [
@@ -157,56 +186,84 @@ export async function downloadSourceVideo(sourceUrl: string, sourceDir: string):
     '--no-playlist',
     '--newline',
     '--no-warnings',
-    '--retries', '3',
-    '--fragment-retries', '3',
+    '--no-progress',
+    '--retries', '5',
+    '--fragment-retries', '5',
     '--socket-timeout', '30',
+    '--force-overwrites',
     '-o', outTemplate
   ]
+  if (ffmpegPath !== 'ffmpeg' && fs.existsSync(ffmpegPath)) {
+    baseArgs.push('--ffmpeg-location', path.dirname(ffmpegPath))
+  }
 
-  // Thử theo thứ tự: ưu tiên mp4 chất lượng tốt, rồi fallback "best" cho TikTok/link đặc biệt.
+  // Ưu tiên tải video+âm thanh đầy đủ, ghép về mp4. Thử nhiều kiểu vì TikTok/link khác nhau.
   const formatAttempts: string[][] = [
-    ['-f', 'bv*+ba/best', '--merge-output-format', 'mp4'],
-    ['-f', 'best[ext=mp4]/best', '--merge-output-format', 'mp4'],
+    ['-f', 'bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b', '--merge-output-format', 'mp4', '--remux-video', 'mp4'],
+    ['-f', 'bestvideo*+bestaudio/best', '--merge-output-format', 'mp4'],
+    ['-f', 'best[ext=mp4]/best'],
     ['-f', 'best']
   ]
 
   let lastError: { code: string; message: string; fixHint?: string; stderr: string; stdout: string } | null = null
 
   for (let i = 0; i < formatAttempts.length; i += 1) {
-    // Dọn file tạm từ lần thử trước để tránh yt-dlp bị kẹt vì file dở dang.
-    for (const name of fs.readdirSync(sourceDir)) {
-      if (name.startsWith('source.') && (name.endsWith('.part') || name.endsWith('.ytdl'))) {
-        fs.rmSync(path.join(sourceDir, name), { force: true })
+    // Dọn file cũ/tạm để không bị nhận nhầm file chỉ có âm thanh.
+    try {
+      cleanupSourceFiles(sourceDir)
+    } catch {
+      // ignore
+    }
+
+    const args = [...baseArgs.slice(0, 2), ...formatAttempts[i]!, ...baseArgs.slice(2)]
+    const result = await runProcess(args, 10 * 60 * 1000)
+
+    // Tìm file kết quả (ưu tiên source.mp4).
+    const mp4Path = path.join(sourceDir, 'source.mp4')
+    const candidates = fs.existsSync(mp4Path)
+      ? [mp4Path]
+      : fs
+          .readdirSync(sourceDir)
+          .filter((name) => name.startsWith('source.') && !name.endsWith('.part') && !name.endsWith('.ytdl'))
+          .map((name) => path.join(sourceDir, name))
+
+    for (const file of candidates) {
+      if (!fs.existsSync(file) || fs.statSync(file).size <= 0) continue
+      if (await hasVideoStream(file)) {
+        // Chuẩn hóa tên về source.mp4 nếu đã là mp4.
+        if (path.extname(file).toLowerCase() === '.mp4' && file !== mp4Path) {
+          try {
+            fs.renameSync(file, mp4Path)
+            return mp4Path
+          } catch {
+            return file
+          }
+        }
+        return file
       }
     }
 
-    const args = [baseArgs[0]!, baseArgs[1]!, ...formatAttempts[i]!, ...baseArgs.slice(2), '--force-overwrites']
-    const result = await runProcess(args, 10 * 60 * 1000)
-    if (result.code === 0) {
-      const sourcePath = path.join(sourceDir, 'source.mp4')
-      if (fs.existsSync(sourcePath) && fs.statSync(sourcePath).size > 0) return sourcePath
-      const files = fs.readdirSync(sourceDir).filter((name) => name.startsWith('source.') && !name.endsWith('.part') && !name.endsWith('.ytdl'))
-      const found = files
-        .map((name) => path.join(sourceDir, name))
-        .find((file) => fs.existsSync(file) && fs.statSync(file).size > 0)
-      if (found) return found
+    if (result.code !== 0) {
+      const translated = translateToolError(result.stderr, result.stdout, 'NETWORK')
+      lastError = {
+        code: translated.errorCode,
+        message: translated.messageVi,
+        fixHint: translated.fixHint,
+        stderr: result.stderr,
+        stdout: result.stdout
+      }
+      if (translated.errorCode === 'TIKTOK_PRIVATE' || translated.errorCode === 'TIKTOK_BLOCKED') break
+    } else {
+      // Tải "xong" nhưng file không có video (thường là chỉ có âm thanh).
+      lastError = {
+        code: 'NETWORK',
+        message: 'Link này chỉ tải được âm thanh, chưa lấy được hình ảnh video',
+        fixHint: 'Hãy kiểm tra lại link video (không phải link nhạc). Nếu vẫn vậy, tải video về máy rồi kéo thả vào FoodClip.',
+        stderr: result.stderr,
+        stdout: result.stdout
+      }
     }
 
-    const translated = translateToolError(result.stderr, result.stdout, 'NETWORK')
-    lastError = {
-      code: translated.errorCode,
-      message: translated.messageVi,
-      fixHint: translated.fixHint,
-      stderr: result.stderr,
-      stdout: result.stdout
-    }
-
-    // Nếu là lỗi riêng tư/xoá/chặn rõ ràng thì không thử lại format khác.
-    if (translated.errorCode === 'TIKTOK_PRIVATE' || translated.errorCode === 'TIKTOK_BLOCKED') {
-      break
-    }
-
-    // Đợi nhẹ trước khi thử kiểu tải khác.
     if (i < formatAttempts.length - 1) {
       await new Promise((resolve) => setTimeout(resolve, 1500))
     }
@@ -217,7 +274,9 @@ export async function downloadSourceVideo(sourceUrl: string, sourceDir: string):
   const messageVi = detail ? `${baseMessage}. ${detail}` : baseMessage
   throw new FoodToolError(lastError?.code ?? 'NETWORK', {
     messageVi,
-    fixHint: lastError?.fixHint ?? 'Kiểm tra lại link, kết nối mạng, rồi bấm “Tải lại video”. Nếu vẫn lỗi, hãy tải video về máy rồi kéo thả vào.',
+    fixHint:
+      lastError?.fixHint ??
+      'Kiểm tra lại link, kết nối mạng, rồi bấm “Tải lại video”. Nếu vẫn lỗi, hãy tải video về máy rồi kéo thả vào.',
     details: {
       ytDlpStderr: (lastError?.stderr ?? '').trim().slice(-1200),
       ytDlpStdout: (lastError?.stdout ?? '').trim().slice(-500),

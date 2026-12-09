@@ -78,11 +78,21 @@ export const useUpdateStore = create<UpdateStore>((set, get) => ({
       }
 
       const target = (ready.latestVersion ?? info.latestVersion ?? '').replace(/^v/i, '')
+      // Đếm ngược 3 -> 1 rồi mới đóng app để cập nhật.
+      for (let s = 3; s >= 1; s -= 1) {
+        toast({
+          kind: 'success',
+          message: `Tải xong & cập nhật rồi${target ? ` (phiên bản ${target})` : ''}`,
+          detail: `Sẽ đóng app sau ${s}s...`,
+          duration: 1200
+        })
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+      }
       toast({
-        kind: 'success',
-        message: `Đã tải xong 100%${target ? ` (phiên bản ${target})` : ''}`,
-        detail: `FoodClip sẽ đóng sau 3 giây để cập nhật${target ? ` lên ${target}` : ''}, rồi tự mở lại.`,
-        duration: 5000
+        kind: 'info',
+        message: 'Đang đóng app để cập nhật...',
+        detail: 'App sẽ tự mở lại trong giây lát.',
+        duration: 2000
       })
 
       const installed = await api.updates.install()
