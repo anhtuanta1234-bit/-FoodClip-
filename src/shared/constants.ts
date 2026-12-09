@@ -141,7 +141,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   gemUrl: '',
   flowUrl: 'https://labs.google/fx/vi/tools/flow',
-  updateRepo: ''
+  updateRepo: 'anhtuanta1234-bit/-FoodClip-'
 }
 
 export const DEFAULT_SKILLS = [
