@@ -378,10 +378,25 @@ function Step1Panel({
   }
 
   const onPaste = (event: ClipboardEvent<HTMLDivElement>): void => {
+    if (event.defaultPrevented) return
+    const target = event.target as HTMLElement | null
+    const tag = target?.tagName?.toLowerCase()
+    // Nếu đang dán vào ô nhập liệu, để ô đó tự xử lý.
+    if (tag === 'input' || tag === 'textarea') return
+
     const file = event.clipboardData.files?.[0]
     if (file) {
       event.preventDefault()
       acceptFile(file)
+      return
+    }
+    const text = event.clipboardData.getData('text')
+    const url = extractUrl(text)
+    if (url && /^https?:\/\//i.test(url)) {
+      event.preventDefault()
+      setSourceUrl(url)
+      setLocalPath(null)
+      void prepareSource({ url, force: true })
     }
   }
 
