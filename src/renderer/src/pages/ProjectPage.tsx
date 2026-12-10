@@ -870,12 +870,11 @@ function Step1Panel({
                   >
                     {locked ? 'Đã khoá thứ tự' : 'Khoá thứ tự (bắt buộc)'}
                   </Button>
-                  {allSelected && !locked && (
+                  {selectedIds.size > 0 && (
                     <Button
                       variant="outlineDanger"
                       size="sm"
                       leftIcon={Trash2}
-                      disabled={selectedIds.size === 0}
                       onClick={() => setConfirmDelete(true)}
                     >
                       Xoá ảnh

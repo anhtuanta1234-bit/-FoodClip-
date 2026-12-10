@@ -229,7 +229,10 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
       <div className="grid gap-3 xl:grid-cols-2">
         {scenes.map((scene) => {
           const hasPrompt = (scene.gemPrompt ?? '').trim().length > 0
-          const imageNumbers = scene.gemImages
+          // Đảm bảo ảnh của chính cảnh (ảnh scene.idx) luôn xuất hiện, kèm theo ảnh đính kèm.
+          const imageNumbers = scene.gemImages.includes(scene.idx)
+            ? scene.gemImages
+            : [scene.idx, ...scene.gemImages]
           return (
             <div
               key={scene.id}
