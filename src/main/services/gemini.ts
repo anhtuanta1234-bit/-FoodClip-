@@ -268,10 +268,17 @@ async function collectPromptCards(page: BrowserPage): Promise<PromptCard[]> {
           const m = text.match(/(?:^|\\n)\\s*(?:\\*\\*|#+\\s*)?(?:cảnh|canh|scene)\\s*#?\\s*(\\d+)\\b/i)
           if (m) scene = Number(m[1])
           if (!scene) {
+            const a = text.match(/(?:^|\\n)\\s*(?:\\*\\*|#+\\s*)?(?:ảnh|anh|hinh|image|img)\\s*#?\\s*(\\d+)\\s*[:.)\\-–—]/i)
+            if (a) scene = Number(a[1])
+          }
+          if (!scene) {
             let prev = card.previousElementSibling
             for (let i = 0; i < 3 && prev; i++) {
-              const pm = (prev.innerText || '').match(/(?:cảnh|canh|scene)\\s*#?\\s*(\\d+)/i)
+              const t = prev.innerText || ''
+              const pm = t.match(/(?:cảnh|canh|scene)\\s*#?\\s*(\\d+)/i)
               if (pm) { scene = Number(pm[1]); break }
+              const pa = t.match(/(?:ảnh|anh|hinh|image|img)\\s*#?\\s*(\\d+)\\s*[:.)\\-–—]/i)
+              if (pa) { scene = Number(pa[1]); break }
               prev = prev.previousElementSibling
             }
           }
@@ -307,6 +314,7 @@ function cleanCopiedPrompt(raw: string): string {
   const text = (raw ?? '')
     .replace(/\r\n/g, '\n')
     .replace(/^(?:\*\*|#+\s*)?(?:cảnh|canh|scene)\s*#?\s*\d+\s*[:.)\-–—]*\s*/i, '')
+    .replace(/^(?:\*\*|#+\s*)?(?:ảnh|anh|hinh|image|img)\s*#?\s*\d+\s*[:.)\-–—]*\s*/i, '')
     .split('\n')
     .filter((line) => {
       const trimmed = line.trim()
@@ -314,6 +322,8 @@ function cleanCopiedPrompt(raw: string): string {
       if (/^(?:sao chép|sao chep|copy|content_copy|chỉnh sửa|edit|plaintext|plain text|markdown|arrow_circle\w*)$/i.test(trimmed)) return false
       if (/^[\w .-]+\.(?:webp|png|jpe?g|gif|mp4)$/i.test(trimmed)) return false
       if (/^\d+\s+nguồn\s+khác$/i.test(trimmed)) return false
+      const f = trimmed.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
+      if (/^(dinh anh|anh dinh|dinh kem|ten canh|ten|scene name|attach)\s*[:-]/.test(f)) return false
       return true
     })
     .join('\n')

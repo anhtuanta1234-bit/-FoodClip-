@@ -147,10 +147,19 @@ function cleanPromptText(text: string): string {
 }
 
 function isSceneHeading(line: string): number | null {
+  // "Cảnh 1..." / "Scene 1..." hoặc "Ảnh 1:" (định dạng khung prompt Gem)
   const m = line.match(/^\s*(?:\*\*|#+\s*)?(?:cảnh|canh|scene)\s*#?\s*(\d+)\b/i)
-  if (!m) return null
-  const n = Number(m[1])
-  return Number.isFinite(n) && n >= 1 && n <= 999 ? n : null
+  if (m) {
+    const n = Number(m[1])
+    return Number.isFinite(n) && n >= 1 && n <= 999 ? n : null
+  }
+  // "Ảnh 1: ..." / "ảnh 1 - ..." (đầu dòng + có dấu ngăn cách) => tiêu đề cảnh
+  const a = line.match(/^\s*(?:\*\*|#+\s*)?(?:ảnh|anh|hinh|image|img)\s*#?\s*(\d+)\s*[:.)\-–—]/i)
+  if (a) {
+    const n = Number(a[1])
+    return Number.isFinite(n) && n >= 1 && n <= 999 ? n : null
+  }
+  return null
 }
 
 function parsePromptBlocks(text: string): Map<number, string> {
@@ -196,9 +205,10 @@ function parsePromptBlocks(text: string): Map<number, string> {
     if (sceneNo != null) {
       flush()
       currentScene = sceneNo
-      // Nếu cùng dòng có nội dung sau "Cảnh N:" / "Cảnh N -" thì giữ lại phần đó
+      // Nếu cùng dòng có nội dung sau "Cảnh N:" / "Ảnh N:" thì giữ lại phần đó
       const rest = line
         .replace(/^\s*(?:\*\*|#+\s*)?(?:cảnh|canh|scene)\s*#?\s*\d+\b\s*[:.)\-–—]?\s*/i, '')
+        .replace(/^\s*(?:\*\*|#+\s*)?(?:ảnh|anh|hinh|image|img)\s*#?\s*\d+\s*[:.)\-–—]?\s*/i, '')
         .trim()
       if (rest) body.push(rest)
       continue

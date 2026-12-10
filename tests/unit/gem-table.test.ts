@@ -76,6 +76,22 @@ describe('parseGemResponse', () => {
     expect(result.rows[1]!.images).toEqual([3, 2])
   })
 
+  it('đọc định dạng "Ảnh N:" có dòng Đính kèm', () => {
+    const text = [
+      'ảnh 1: Gắp khô mực trên vỉ nướng (vỉ nướng và đĩa sứ xám) – three-quarter side angle',
+      'Đính kèm: Ảnh 1 + Ảnh 2 (nền có bày túi khô mực)',
+      'Vertical 9:16 photo. Replace the entire original background...',
+      '',
+      'ảnh 2: Đổ khô mực từ túi ra đĩa (túi zipper trong suốt và đĩa sứ viền xanh) – 45-degree high angle',
+      'Đính kèm: Ảnh 2',
+      'Vertical 9:16 photo. Another prompt...'
+    ].join('\n')
+    const result = parseGemResponse(text)
+    expect(result.rows.map((r) => r.sceneNo)).toEqual([1, 2])
+    expect(result.rows[0]!.prompt).toContain('Vertical 9:16 photo')
+    expect(result.rows[0]!.prompt).not.toContain('Đính kèm')
+  })
+
   it('trả rỗng khi câu trả lời chưa có dữ liệu', () => {
     expect(parseGemResponse('Mình chưa hiểu yêu cầu.').rows).toEqual([])
   })
