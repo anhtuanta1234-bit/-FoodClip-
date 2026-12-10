@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildExcelRow, dailyExcelFileName, dayFolderName, emptyStatus, statusAfterFetchScenes, statusAfterExport, toSheetModel, vietnamDateKey, isValidStatus } from '@shared/excel-utils'
+import { buildExcelRow, dailyExcelFileName, dayFolderName, emptyStatus, separateAdjacentSameProduct, statusAfterFetchScenes, statusAfterExport, toSheetModel, vietnamDateKey, isValidStatus } from '@shared/excel-utils'
 
 describe('excel daily row', () => {
   it('tao duong dan file theo ngay Viet Nam', () => {
@@ -76,5 +76,36 @@ describe('excel daily row', () => {
     expect(model.columns).toHaveLength(11)
     expect(model.rows[0]!.status).toBe('ch\u1edd')
     expect(model.rows[0]!.caption).toBeNull()
+  })
+
+  it('tach hai dong cung ten san pham khong dung canh nhau', () => {
+    const rows = [
+      { name: 'Banh dua nuong - video 1', product: 'Banh dua nuong' },
+      { name: 'Banh dua nuong - video 2', product: 'Banh dua nuong' },
+      { name: 'Banh trang - video 1', product: 'Banh trang' }
+    ]
+    const separated = separateAdjacentSameProduct(rows, (row) => row.product)
+    expect(separated.map((row) => row.name)).toEqual([
+      'Banh dua nuong - video 1',
+      'Banh trang - video 1',
+      'Banh dua nuong - video 2'
+    ])
+  })
+
+  it('giua nguyen thu tu khi khong co cap nao cung ten san pham', () => {
+    const rows = [
+      { name: 'A - video 1', product: 'A' },
+      { name: 'B - video 1', product: 'B' },
+      { name: 'A - video 2', product: 'a' }
+    ]
+    expect(separateAdjacentSameProduct(rows, (row) => row.product)).toEqual(rows)
+  })
+
+  it('khong dao khi tat ca deu cung mot ten san pham', () => {
+    const rows = [
+      { name: 'A - video 1', product: 'A' },
+      { name: 'A - video 2', product: 'A' }
+    ]
+    expect(separateAdjacentSameProduct(rows, (row) => row.product)).toEqual(rows)
   })
 })

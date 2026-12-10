@@ -9,6 +9,7 @@ import {
   EXCEL_STATUSES,
   dailyExcelFileName,
   dayFolderName,
+  separateAdjacentSameProduct,
   type ExcelRowInput
 } from '@shared/excel-utils'
 import type { ExcelRowProjectInput, ExcelWriteOutcome } from '@shared/types'
@@ -178,6 +179,56 @@ function enqueue(item: Omit<QueuedWrite, 'attempts' | 'nextAt' | 'createdAt'>): 
   schedulePump()
 }
 
+interface SheetDataRow {
+  oldRowNumber: number
+  values: ExcelJS.CellValue[]
+  projectName: string
+  productName: string
+}
+
+/**
+ * Nếu có dòng liên tiếp cùng tên sản phẩm thì đảo thứ tự các dòng dữ liệu trong sheet,
+ * đánh lại STT 1..n và cập nhật excel_row trong DB cho từng dự án (tìm theo tên dự án là duy nhất).
+ * Dòng "Tổng" ở cuối (nếu có) không bị đụng. Trả về bản đồ số dòng cũ -> số dòng mới.
+ */
+function separateSameProductRows(sheet: ExcelJS.Worksheet): Map<number, number> {
+  const mapping = new Map<number, number>()
+  if (sheet.rowCount < 3) return mapping
+  const lastRowNumber = sheet.getRow(sheet.rowCount).getCell(1).value === 'Tổng' ? sheet.rowCount - 1 : sheet.rowCount
+  if (lastRowNumber < 3) return mapping
+
+  const dataRows: SheetDataRow[] = []
+  for (let r = 2; r <= lastRowNumber; r += 1) {
+    const sheetRow = sheet.getRow(r)
+    const values: ExcelJS.CellValue[] = []
+    for (let c = 1; c <= EXCEL_COLUMNS.length; c += 1) values.push(sheetRow.getCell(c).value ?? null)
+    dataRows.push({
+      oldRowNumber: r,
+      values,
+      projectName: typeof values[2] === 'string' ? values[2] : '',
+      productName: typeof values[6] === 'string' ? values[6] : ''
+    })
+  }
+
+  const reordered = separateAdjacentSameProduct(dataRows, (row) => row.productName)
+  if (reordered.every((row, index) => row.oldRowNumber === dataRows[index]!.oldRowNumber)) return mapping
+
+  reordered.forEach((row, index) => {
+    const newRowNumber = index + 2
+    const sheetRow = sheet.getRow(newRowNumber)
+    row.values.forEach((value, cellIndex) => {
+      sheetRow.getCell(cellIndex + 1).value = value
+    })
+    sheetRow.getCell(1).value = index + 1
+    sheetRow.commit()
+    mapping.set(row.oldRowNumber, newRowNumber)
+    if (row.projectName) {
+      getDb().run('UPDATE projects SET excel_row = ? WHERE lower(name) = lower(?)', newRowNumber, row.projectName)
+    }
+  })
+  return mapping
+}
+
 async function appendProjectRowNow(project: ExcelRowProjectInput): Promise<ExcelWriteOutcome> {
   let filePath = excelFilePath(project.projectId)
   ensureDir(filePath)
@@ -221,7 +272,7 @@ async function appendProjectRowNow(project: ExcelRowProjectInput): Promise<Excel
     }
   }
   row.stt = Math.max(1, sheet.rowCount) // header is row 1
-  sheet.addRow([
+  const addedRow = sheet.addRow([
     row.stt,
     stampNow(),
     row.projectName,
@@ -234,6 +285,10 @@ async function appendProjectRowNow(project: ExcelRowProjectInput): Promise<Excel
     row.status,
     row.note ?? ''
   ])
+  const addedRowNumber = addedRow.number
+  // Cùng tên sản phẩm đứng cạnh nhau thì đảo thứ tự các dòng để tách chúng ra.
+  const rowMapping = separateSameProductRows(sheet)
+  const finalRowNumber = rowMapping.get(addedRowNumber) ?? addedRowNumber
   // Thêm dòng tổng ở cuối
   const totalRow = sheet.rowCount
   sheet.addRow([
@@ -253,7 +308,7 @@ async function appendProjectRowNow(project: ExcelRowProjectInput): Promise<Excel
   const buffer = (await workbook.xlsx.writeBuffer()) as unknown as Buffer
   fs.writeFileSync(tmpPath, buffer)
   fs.renameSync(tmpPath, filePath)
-  return { ok: true, file: filePath, row: totalRow }
+  return { ok: true, file: filePath, row: finalRowNumber }
 }
 
 async function updateExcelRowStatusNow(projectId: string): Promise<ExcelWriteOutcome> {
@@ -288,11 +343,14 @@ async function updateExcelRowStatusNow(projectId: string): Promise<ExcelWriteOut
   target.getCell(8).value = project.productInfo ?? ''
   target.getCell(statusIndex > 0 ? statusIndex : 10).value = status
   target.commit()
+  // Tên sản phẩm vừa sửa có thể tạo cặp liên tiếp trùng tên: đảo lại thứ tự rồi ghi file.
+  const rowMapping = separateSameProductRows(sheet)
+  const finalRowNumber = rowMapping.get(targetRow) ?? targetRow
   const tmpPath = `${filePath}.tmp`
   const buffer = (await workbook.xlsx.writeBuffer()) as unknown as Buffer
   fs.writeFileSync(tmpPath, buffer)
   fs.renameSync(tmpPath, filePath)
-  return { ok: true, file: filePath, row: targetRow }
+  return { ok: true, file: filePath, row: finalRowNumber }
 }
 
 export async function appendProjectRow(project: ExcelRowProjectInput): Promise<ExcelWriteOutcome> {
