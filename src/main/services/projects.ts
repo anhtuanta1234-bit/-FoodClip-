@@ -54,6 +54,8 @@ interface SceneRow {
   prompt_video_edited: number
   gem_prompt: string | null
   gem_images: string | null
+  gem_name: string | null
+  gem_angle: string | null
   product_image_path: string | null
   flow_status: string | null
   flow_images: string | null
@@ -199,6 +201,8 @@ function toScene(row: SceneRow): Scene {
     promptVideoEdited: Boolean(row.prompt_video_edited),
     gemPrompt: row.gem_prompt,
     gemImages,
+    gemName: row.gem_name ?? null,
+    gemAngle: row.gem_angle ?? null,
     productImagePath: row.product_image_path,
     productImageUrl: mediaUrlFor(row.product_image_path),
     flowStatus,

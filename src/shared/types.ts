@@ -78,6 +78,8 @@ export interface Scene {
   promptVideoEdited: boolean
   gemPrompt: string | null
   gemImages: number[]
+  gemName: string | null
+  gemAngle: string | null
   productImagePath: string | null
   productImageUrl: string | null
   flowStatus: FlowStatus

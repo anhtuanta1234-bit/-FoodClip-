@@ -38,6 +38,8 @@ interface SceneRow {
   prompt_video_edited: number
   gem_prompt: string | null
   gem_images: string | null
+  gem_name: string | null
+  gem_angle: string | null
   product_image_path: string | null
   flow_status: string | null
   flow_images: string | null
@@ -100,6 +102,8 @@ function toScene(row: SceneRow): Scene {
     promptVideoEdited: row.prompt_video_edited === 1,
     gemPrompt: row.gem_prompt,
     gemImages: parseImageList(row.gem_images),
+    gemName: row.gem_name ?? null,
+    gemAngle: row.gem_angle ?? null,
     productImagePath: row.product_image_path,
     productImageUrl: null,
     flowStatus,
@@ -154,6 +158,8 @@ export function createScenes(projectId: string, payload: CreateScenesInput): Sce
         promptVideoEdited: false,
         gemPrompt: null,
         gemImages: [],
+        gemName: null,
+        gemAngle: null,
         productImagePath: null,
         productImageUrl: null,
         flowStatus: 'chua',
@@ -512,11 +518,18 @@ export async function importSourceVideo(input: ImportSourceInput): Promise<Impor
 }
 
 /** Lưu kết quả Bước 2 (Gem) cho một cảnh. */
-export function saveSceneGem(sceneId: string, prompt: string | null, images: number[]): void {
+export function saveSceneGem(
+  sceneId: string,
+  prompt: string | null,
+  images: number[],
+  meta?: { name?: string | null; angle?: string | null }
+): void {
   getDb().run(
-    'UPDATE scenes SET gem_prompt = ?, gem_images = ? WHERE id = ?',
+    'UPDATE scenes SET gem_prompt = ?, gem_images = ?, gem_name = ?, gem_angle = ? WHERE id = ?',
     prompt,
     JSON.stringify(images),
+    meta?.name ?? null,
+    meta?.angle ?? null,
     sceneId
   )
 }

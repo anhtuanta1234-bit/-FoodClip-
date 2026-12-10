@@ -4,6 +4,7 @@
 export interface GemRow {
   sceneNo: number
   name: string | null
+  angle: string | null
   prompt: string | null
   images: number[]
   raw: string
@@ -73,13 +74,14 @@ export function parseImageRefs(cell: string | null | undefined): number[] {
   return result
 }
 
-function headerKind(header: string): 'scene' | 'name' | 'prompt' | 'images' | 'skip' | null {
+function headerKind(header: string): 'scene' | 'name' | 'angle' | 'prompt' | 'images' | 'skip' | null {
   const key = foldVi(header)
   if (!key) return 'skip'
   // "Đính ảnh (từ trái qua phải)" => ưu tiên nhận là cột ảnh đính kèm
   if (/(dinh|attach|reference|ref image|gan anh)/.test(key)) return 'images'
   if (/(^prompt$|cau lenh|mo ta|noi dung anh|yeu cau)/.test(key)) return 'prompt'
   if (/^(canh|scene|stt|so thu tu|#)\b/.test(key) || key === 'canh' || key === 'scene') return 'scene'
+  if (/(goc|goc may|camera|angle)/.test(key)) return 'angle'
   if (/(ten|name|tieu de|title)/.test(key)) return 'name'
   if (/(anh|hinh|image|photo)/.test(key)) return 'images'
   return null
@@ -87,7 +89,7 @@ function headerKind(header: string): 'scene' | 'name' | 'prompt' | 'images' | 's
 
 function buildRow(
   cells: string[],
-  map: { scene: number; name: number; prompt: number; images: number },
+  map: { scene: number; name: number; angle: number; prompt: number; images: number },
   raw: string
 ): GemRow | null {
   const sceneCell = map.scene >= 0 ? cells[map.scene] ?? '' : ''
@@ -96,10 +98,11 @@ function buildRow(
   const sceneNo = Number(sceneMatch[0])
   if (!Number.isFinite(sceneNo) || sceneNo < 1) return null
   const name = map.name >= 0 ? (cells[map.name] ?? '').trim() || null : null
+  const angle = map.angle >= 0 ? (cells[map.angle] ?? '').trim() || null : null
   const promptCell = map.prompt >= 0 ? (cells[map.prompt] ?? '').trim() : ''
   const prompt = promptCell || null
   const images = map.images >= 0 ? parseImageRefs(cells[map.images]) : []
-  return { sceneNo, name, prompt, images, raw }
+  return { sceneNo, name, angle, prompt, images, raw }
 }
 
 function parseMarkdownTable(lines: string[]): { rows: GemRow[]; usedPromptColumn: boolean } {
@@ -125,7 +128,8 @@ function parseMarkdownTable(lines: string[]): { rows: GemRow[]; usedPromptColumn
     const images = kinds.indexOf('images')
     if (name < 0 && prompt < 0 && images < 0) continue
 
-    const map = { scene, name, prompt, images }
+    const angle = kinds.indexOf('angle')
+    const map = { scene, name, angle, prompt, images }
     const rows: GemRow[] = []
     for (const line of block.slice(1)) {
       const cells = splitCells(line)
@@ -257,7 +261,7 @@ function parseLooseSections(lines: string[]): GemRow[] {
       }
     }
     if (name || prompt) {
-      rows.push({ sceneNo: current.sceneNo, name, prompt: prompt ?? name, images, raw: text })
+      rows.push({ sceneNo: current.sceneNo, name, angle: null, prompt: prompt ?? name, images, raw: text })
     }
     current = null
   }
@@ -307,7 +311,7 @@ export function parseGemResponse(text: string): GemParseResult {
   if (promptBlocks.size > 0) {
     const rows: GemRow[] = [...promptBlocks.entries()]
       .sort((a, b) => a[0] - b[0])
-      .map(([sceneNo, prompt]) => ({ sceneNo, name: null, prompt, images: [], raw: prompt }))
+      .map(([sceneNo, prompt]) => ({ sceneNo, name: null, angle: null, prompt, images: [], raw: prompt }))
     return { rows, tableFound: false, usedPromptColumn: true }
   }
 

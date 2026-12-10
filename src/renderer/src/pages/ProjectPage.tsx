@@ -838,42 +838,55 @@ function Step1Panel({
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" size="sm" leftIcon={Check} onClick={selectAll} disabled={scenes.length === 0}>
-              Chọn hết
-            </Button>
-            <Button variant="ghost" size="sm" onClick={clearSelection} disabled={selectedIds.size === 0}>
-              Bỏ chọn
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              leftIcon={Sparkles}
-              onClick={() => void smartSort()}
-              disabled={scenes.length < 2 || busy}
-              title="Tự sắp xếp lại các cảnh theo mạch hợp lý, nối cảnh mượt hơn."
-            >
-              Sắp xếp thông minh
-            </Button>
-            <Button
-              variant={project.orderLocked ? 'soft' : 'primary'}
-              size="sm"
-              leftIcon={project.orderLocked ? Lock : LockOpen}
-              onClick={() => void toggleLockOrder()}
-            >
-              {project.orderLocked ? 'Đã khoá thứ tự' : 'Khoá thứ tự (bắt buộc)'}
-            </Button>
-            <Button
-              variant="outlineDanger"
-              size="sm"
-              leftIcon={Trash2}
-              disabled={selectedIds.size === 0}
-              onClick={() => setConfirmDelete(true)}
-            >
-              Xoá cảnh
-            </Button>
-            <Button variant="primary" size="sm" leftIcon={Check} onClick={goNext}>
-              Sang Bước 2
-            </Button>
+            {(() => {
+              const allSelected = scenes.length > 0 && selectedIds.size === scenes.length
+              const locked = project.orderLocked
+              return (
+                <>
+                  <Button variant="secondary" size="sm" leftIcon={Check} onClick={selectAll} disabled={scenes.length === 0 || locked}>
+                    Chọn hết
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={clearSelection} disabled={selectedIds.size === 0 || locked}>
+                    Bỏ chọn
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    leftIcon={Sparkles}
+                    onClick={() => void smartSort()}
+                    disabled={scenes.length < 2 || busy}
+                    title="Tự sắp xếp (đảo vị trí) các ảnh để mạch nối liền mạch, video mượt hơn."
+                  >
+                    Sắp xếp thông minh
+                  </Button>
+                  <Button
+                    variant={locked ? 'soft' : 'primary'}
+                    size="sm"
+                    leftIcon={locked ? Lock : LockOpen}
+                    onClick={() => void toggleLockOrder()}
+                    disabled={!locked && !allSelected}
+                    disabledHint="Bấm Chọn hết để chọn đủ ảnh rồi mới khoá thứ tự."
+                    title={locked ? 'Mở khoá để chỉnh lại thứ tự/chọn ảnh' : 'Khoá thứ tự (bắt buộc) trước khi sang Bước 2'}
+                  >
+                    {locked ? 'Đã khoá thứ tự' : 'Khoá thứ tự (bắt buộc)'}
+                  </Button>
+                  {allSelected && !locked && (
+                    <Button
+                      variant="outlineDanger"
+                      size="sm"
+                      leftIcon={Trash2}
+                      disabled={selectedIds.size === 0}
+                      onClick={() => setConfirmDelete(true)}
+                    >
+                      Xoá ảnh
+                    </Button>
+                  )}
+                  <Button variant="primary" size="sm" leftIcon={Check} onClick={goNext}>
+                    Sang Bước 2
+                  </Button>
+                </>
+              )
+            })()}
           </div>
         </div>
 
@@ -909,7 +922,7 @@ function Step1Panel({
                     {scene.thumbUrl ? (
                       <img
                         src={scene.thumbUrl}
-                        alt={`Cảnh ${index + 1}`}
+                        alt={`Ảnh ${index + 1}`}
                         className="aspect-[9/16] w-full bg-black/40 object-cover"
                         loading="lazy"
                       />
@@ -919,7 +932,7 @@ function Step1Panel({
                       </div>
                     )}
                     <div className="absolute left-2 top-2 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white">
-                      Cảnh {index + 1}
+                      Ảnh {index + 1}
                     </div>
                     {scene.dupCount > 1 && (
                       <div className="absolute bottom-2 left-2 rounded-md bg-warning/90 px-1.5 py-0.5 text-[9px] font-medium text-black">

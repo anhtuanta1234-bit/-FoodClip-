@@ -99,9 +99,9 @@ describe('parseGemResponse', () => {
 
 describe('matchPromptCard', () => {
   const rows = [
-    { sceneNo: 1, name: 'Vớt cá cơm chiên giòn', prompt: null, images: [1, 3], raw: '' },
-    { sceneNo: 2, name: 'Đĩa cá cơm rim mặn ngọt', prompt: null, images: [2, 3], raw: '' },
-    { sceneNo: 7, name: 'Chấm khô mực vào nước mắm ớt', prompt: null, images: [7, 2], raw: '' }
+    { sceneNo: 1, name: 'Vớt cá cơm chiên giòn', angle: null, prompt: null, images: [1, 3], raw: '' },
+    { sceneNo: 2, name: 'Đĩa cá cơm rim mặn ngọt', angle: null, prompt: null, images: [2, 3], raw: '' },
+    { sceneNo: 7, name: 'Chấm khô mực vào nước mắm ớt', angle: null, prompt: null, images: [7, 2], raw: '' }
   ]
 
   it('ưu tiên số cảnh ghi trong khung', () => {

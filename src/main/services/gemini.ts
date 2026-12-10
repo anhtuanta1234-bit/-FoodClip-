@@ -384,27 +384,34 @@ function productImageForRow(row: GemRow, byIdx: Map<number, Scene>): string | nu
   return null
 }
 
-function applyRows(projectId: string, rows: GemRow[]): { updated: number; missing: number } {
+function applyRows(projectId: string, rows: GemRow[]): { updated: number; missing: number; missingScenes: number[] } {
   const scenes = listScenes(projectId)
   const byIdx = new Map(scenes.map((scene) => [scene.idx, scene]))
+  const seen = new Set<number>()
   let updated = 0
   for (const row of rows) {
     const scene = byIdx.get(row.sceneNo)
     if (!scene) continue
+    seen.add(row.sceneNo)
     // Ưu tiên prompt chi tiết Gem trả về; nếu thiếu thì dùng tên cảnh (không ghi đè prompt rỗng).
-    const prompt = (row.prompt ?? '').trim() || (row.name ?? '').trim() || null
+    let prompt = (row.prompt ?? '').trim() || null
+    // Không nhận nhầm câu lệnh/tiêu đề rác làm prompt.
+    if (prompt && /^@?[a-z0-9_-]{3,}$/i.test(prompt)) prompt = null
+    if (prompt && prompt === (GEMINI_IMAGE_COMMAND || '').trim()) prompt = null
+    if (!prompt) prompt = (row.name ?? '').trim() || null
     // Chỉ ghi đè ảnh đính kèm khi Gem có trả ảnh; giữ ảnh cũ nếu dòng thiếu cột ảnh.
     // Giữ đúng thứ tự "từ trái qua phải" như bảng Gem, chỉ bỏ ảnh trùng.
     const images =
       row.images.length > 0
         ? [...new Set(row.images)]
         : [...new Set(scene.gemImages ?? [])]
-    saveSceneGem(scene.id, prompt, images)
+    saveSceneGem(scene.id, prompt, images, { name: row.name ?? null, angle: row.angle ?? null })
     const productImage = productImageForRow({ ...row, images }, byIdx)
     if (productImage) setSceneProductImage(scene.id, productImage)
     updated += 1
   }
-  return { updated, missing: Math.max(0, scenes.length - updated) }
+  const missingScenes = scenes.filter((scene) => !seen.has(scene.idx)).map((scene) => scene.idx)
+  return { updated, missing: missingScenes.length, missingScenes }
 }
 
 function applyVideoRows(projectId: string, rows: GemRow[]): { updated: number; missing: number } {
@@ -527,17 +534,19 @@ export async function runGeminiStep(
           })
         : rows
 
-    const { updated, missing } = isVideo ? applyVideoRows(projectId, mergedRows) : applyRows(projectId, mergedRows)
+    const applied = isVideo ? { ...applyVideoRows(projectId, mergedRows), missingScenes: [] as number[] } : applyRows(projectId, mergedRows)
+    const { updated, missing, missingScenes } = applied
     if (updated === 0) {
       throw new FoodToolError('UNKNOWN', {
         messageVi: 'Gem có trả lời nhưng chưa đọc được bảng cảnh',
         fixHint: 'Mở cửa sổ Chrome để xem câu trả lời. Nếu Gem dùng bảng khác mẫu, hãy chỉnh kỹ năng cho đúng cột Cảnh / Tên cảnh / Đính ảnh.'
       })
     }
+    const missingDetail = missingScenes.length > 0 ? ` (thiếu cảnh ${missingScenes.join(', ')})` : ''
     const summary =
       missing > 0
-        ? `Đã đọc ${updated}/${scenes.length} cảnh. Còn ${missing} cảnh chưa thấy trong bảng Gem.`
-        : `Đã đọc đủ ${updated} cảnh từ Gem.`
+        ? `Đã đọc ${updated}/${scenes.length} cảnh. Còn ${missing} cảnh chưa khớp${missingDetail}. Bấm "Lấy lại" hoặc dán tay cảnh thiếu, chưa sang Bước 3.`
+        : `Đã đọc đủ ${updated}/${scenes.length} cảnh từ Gem. Kiểm tra rồi bấm xác nhận.`
     setState(projectId, 'cho_xac_nhan', summary)
     emit(projectId, 'cho_xac_nhan', summary, updated, scenes.length, kind)
     logger.info('gemini', 'Đã đọc bảng Gem', { projectId, kind, updated, missing, rows: rows.length })

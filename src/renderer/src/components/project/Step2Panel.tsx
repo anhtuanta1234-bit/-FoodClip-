@@ -135,7 +135,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
             onClick={() => void run()}
             title={`Tải toàn bộ ảnh cảnh lên Gem theo đúng thứ tự, gửi “${command}” rồi đọc bảng Gem trả về.`}
           >
-            {running ? 'Gemini đang làm...' : done > 0 ? 'Chạy lại Bước 2' : 'Chạy Bước 2 bằng Gemini'}
+            {running ? 'Gemini đang làm...' : done > 0 ? 'Lấy lại (chạy lại Bước 2)' : 'Chạy Bước 2 bằng Gemini'}
           </Button>
           <Button
             variant={ready ? 'success' : 'secondary'}
@@ -239,15 +239,23 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
               )}
             >
               <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
-                <div className="flex items-center gap-2">
-                  <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-medium text-accent">
-                    Cảnh {scene.idx}
-                  </span>
-                  <span className="text-[11px] text-faint">
-                    {imageNumbers.length > 0
-                      ? `ảnh ${imageNumbers.join(' + ')}`
-                      : 'Không đính ảnh'}
-                  </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-medium text-accent">
+                      Cảnh {scene.idx}
+                    </span>
+                    {scene.gemName ? (
+                      <span className="truncate text-[11px] font-medium text-text/90" title={scene.gemName}>
+                        {scene.gemName}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-faint">
+                    {scene.gemAngle ? <span>Góc máy: {scene.gemAngle}</span> : null}
+                    <span>
+                      {imageNumbers.length > 0 ? `Đính ảnh: ${imageNumbers.map((n) => `ảnh ${n}`).join(' + ')}` : 'Không đính ảnh'}
+                    </span>
+                  </div>
                 </div>
                 {hasPrompt ? (
                   <Chip tone="success" icon={CheckCircle2}>
@@ -298,6 +306,26 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
                 </div>
 
                 <div className="min-w-0 flex-1">
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <span className="text-[10px] text-faint">Prompt (nguyên văn từ Gem)</span>
+                    <button
+                      type="button"
+                      className="rounded-md border border-border/70 px-2 py-0.5 text-[10px] text-muted hover:bg-text/[0.04]"
+                      title="Sao chép prompt cảnh này"
+                      onClick={() => {
+                        const text = (scene.gemPrompt ?? '').trim()
+                        if (!text) {
+                          toast({ kind: 'warning', message: `Cảnh ${scene.idx} chưa có prompt để sao chép.` })
+                          return
+                        }
+                        void navigator.clipboard.writeText(text).then(() => {
+                          toast({ kind: 'success', message: `Đã sao chép prompt cảnh ${scene.idx}.` })
+                        })
+                      }}
+                    >
+                      Sao chép
+                    </button>
+                  </div>
                   <Textarea
                     key={`${scene.id}:${scene.gemPrompt ?? ''}`}
                     defaultValue={scene.gemPrompt ?? ''}
