@@ -28,6 +28,7 @@ export const EXCEL_COLUMNS = [
   'Link ngu\u1ed3n',
   'Caption',
   'Hashtag',
+  'T\u00ean s\u1ea3n ph\u1ea9m',
   'Th\u00f4ng tin s\u1ea3n ph\u1ea9m',
   'T\u00ean file video',
   'Tr\u1ea1ng th\u00e1i',
@@ -52,7 +53,8 @@ export function dayFolderName(date: Date = new Date()): string {
 }
 
 export function dailyExcelFileName(date: Date = new Date()): string {
-  return `Excel ${dayFolderName(date)}.xlsx`
+  // Windows không cho phép dấu "/" trong tên file, JSON ngày dùng "-" thay cho "/".
+  return `foodclip - ${dayFolderName(date)}.xlsx`
 }
 
 function statusKey(value: string): string {

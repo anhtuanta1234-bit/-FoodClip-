@@ -24,6 +24,34 @@ export function validateProjectName(
   return { ok: true, value }
 }
 
+export type VideoSuffixKind = 'none' | 'bare' | 'numbered'
+
+export function parseVideoSuffix(name: string): { base: string; kind: VideoSuffixKind } {
+  const match = /^(.*?)\s*-\s*video(?:\s*(\d+))?\s*$/i.exec(name.trim())
+  if (!match) return { base: name.trim(), kind: 'none' }
+  return { base: (match[1] ?? '').trim(), kind: match[2] ? 'numbered' : 'bare' }
+}
+
+/**
+ * "- video 1" và "- video 2" không trùng nhau, nhưng "- video" (không số) thì trùng
+ * với mọi dự án cùng phần gốc tên — theo cả hai chiều tạo mới/đổi tên.
+ */
+export function findBareVideoConflict<T extends { id: string; name: string }>(
+  newName: string,
+  existing: readonly T[],
+  excludeId?: string
+): T | undefined {
+  const parsed = parseVideoSuffix(newName)
+  if (parsed.kind === 'none' || !parsed.base) return undefined
+  return existing.find((row) => {
+    if (row.id === excludeId) return false
+    const other = parseVideoSuffix(row.name)
+    if (other.base.toLowerCase() !== parsed.base.toLowerCase()) return false
+    if (parsed.kind === 'bare') return true
+    return other.kind === 'bare'
+  })
+}
+
 export function slugify(raw: string, fallback = 'du-an'): string {
   const withoutMarks = raw
     .normalize('NFD')

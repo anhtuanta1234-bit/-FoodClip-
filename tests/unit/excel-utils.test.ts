@@ -3,7 +3,7 @@ import { buildExcelRow, dailyExcelFileName, dayFolderName, emptyStatus, statusAf
 
 describe('excel daily row', () => {
   it('tao duong dan file theo ngay Viet Nam', () => {
-    expect(dailyExcelFileName(new Date(2026, 10, 7))).toBe('Excel 07-11-2026.xlsx')
+    expect(dailyExcelFileName(new Date(2026, 10, 7))).toBe('foodclip - 07-11-2026.xlsx')
     expect(dayFolderName(new Date(2026, 10, 7))).toBe('07-11-2026')
     expect(vietnamDateKey(new Date(2026, 10, 7))).toBe('2026-11-07')
   })
@@ -73,7 +73,7 @@ describe('excel daily row', () => {
       'Excel\\20261107.xlsx',
       'Du an'
     )
-    expect(model.columns).toHaveLength(10)
+    expect(model.columns).toHaveLength(11)
     expect(model.rows[0]!.status).toBe('ch\u1edd')
     expect(model.rows[0]!.caption).toBeNull()
   })

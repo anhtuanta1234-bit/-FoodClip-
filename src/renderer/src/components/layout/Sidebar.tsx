@@ -163,10 +163,20 @@ export function Sidebar(): JSX.Element {
         <button
           type="button"
           onClick={toggleCollapsed}
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-faint transition-colors hover:bg-text/[0.05] hover:text-text"
+          className={cn(
+            'flex h-8 items-center justify-center gap-1.5 rounded-lg text-faint transition-colors hover:bg-text/[0.05] hover:text-text',
+            collapsed ? 'w-8 px-0' : 'w-auto px-2'
+          )}
           aria-label={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
         >
-          {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+          {collapsed ? (
+            <ChevronRight className="h-4 w-4" />
+          ) : (
+            <>
+              <ChevronLeft className="h-4 w-4" />
+              <span className="text-[11px] font-medium whitespace-nowrap">Thu gọn</span>
+            </>
+          )}
         </button>
       </div>
     </aside>

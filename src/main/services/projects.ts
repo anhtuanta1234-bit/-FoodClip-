@@ -7,6 +7,7 @@ import { ensureProjectFolders, getDataRoot } from '../paths'
 import { writeJsonAtomic } from '../path-utils'
 import { mediaUrlFor } from '../protocol'
 import { assertInside, uniqueSlug, validateProjectName } from '@shared/paths-core'
+import { findBareVideoConflict } from '@shared/name-utils'
 import { dayFolderName } from '@shared/excel-utils'
 import { getDb } from '../db'
 import { dayDirFor, pickProjectFolder, projectDirFromRel } from '../storage'
@@ -226,6 +227,12 @@ export function getProjectById(id: string): Project {
   return toProject(row)
 }
 
+function bareConflictError(conflict: { name: string }): FoodToolError {
+  return new FoodToolError('DUPLICATE_NAME', {
+    messageVi: `Tên này bị trùng với dự án "${conflict.name}". "… - video 1" và "… - video 2" không trùng nhau, nhưng "… - video" (không số) thì trùng. Hãy thêm số video hoặc đổi tên khác.`
+  })
+}
+
 export function createProject(input: CreateProjectInput): Project {
   const validation = validateProjectName(input.name ?? '')
   if (!validation.ok) {
@@ -237,12 +244,16 @@ export function createProject(input: CreateProjectInput): Project {
     })
   }
   const db = getDb()
-  const existing = db.all<{ slug: string }>('SELECT slug FROM projects')
+  const existing = db.all<{ id: string; slug: string; name: string }>('SELECT id, slug, name FROM projects')
   const slug = uniqueSlug(validation.value, existing.map((row) => row.slug))
+  // Kiểm tra trùng tên chính xác
   const duplicate = db.get<{ id: string }>('SELECT id FROM projects WHERE lower(name) = lower(?)', validation.value)
   if (duplicate) {
     throw new FoodToolError('DUPLICATE_NAME')
   }
+  // "- video" không số thì trùng; "- video 1" / "- video 2" khác số thì không trùng
+  const conflict = findBareVideoConflict(validation.value, existing)
+  if (conflict) throw bareConflictError(conflict)
   const id = randomUUID()
   const now = Date.now()
   const dayKey = dayFolderName(new Date(now))
@@ -337,6 +348,9 @@ export function renameProject(id: string, name: string): Project {
     id
   )
   if (duplicate) throw new FoodToolError('DUPLICATE_NAME')
+  const others = db.all<{ id: string; name: string }>('SELECT id, name FROM projects WHERE id <> ?', id)
+  const conflict = findBareVideoConflict(validation.value, others, id)
+  if (conflict) throw bareConflictError(conflict)
   const currentDir = dirForRow(current)
   const targetDir = pickProjectFolder(path.dirname(currentDir), validation.value, id)
   let relDir = current.rel_dir

@@ -451,6 +451,7 @@ function Step1Panel({
   }
 
   const toggleSelect = (id: string): void => {
+    if (project.orderLocked) return
     setSelectedIds((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
@@ -482,13 +483,9 @@ function Step1Panel({
   }
 
   const smartSort = async (): Promise<void> => {
-    // Cho phép bấm ngay cả khi đang khóa: tự mở khóa rồi sắp xếp thông minh.
     if (project.orderLocked) {
-      const unlocked = await api.projects.setOrderLocked(project.id, false)
-      if (!unlocked.ok) {
-        toast({ kind: 'error', message: unlocked.error.messageVi })
-        return
-      }
+      toast({ kind: 'warning', message: 'Thứ tự đang bị khoá. Hãy mở khoá để sắp xếp thông minh.' })
+      return
     }
     const result = await api.scenes.smartSort(project.id)
     if (!result.ok) {
@@ -854,7 +851,7 @@ function Step1Panel({
                     size="sm"
                     leftIcon={Sparkles}
                     onClick={() => void smartSort()}
-                    disabled={scenes.length < 2 || busy}
+                    disabled={scenes.length < 2 || busy || locked}
                     title="Tự sắp xếp (đảo vị trí) các ảnh để mạch nối liền mạch, video mượt hơn."
                   >
                     Sắp xếp thông minh
@@ -917,7 +914,16 @@ function Step1Panel({
                     selected ? 'border-accent/60 ring-1 ring-accent/40' : 'border-border hover:border-border-strong'
                   )}
                 >
-                  <button type="button" className="relative block w-full" onClick={() => toggleSelect(scene.id)}>
+                  <button
+                    type="button"
+                    className={cn(
+                      'relative block w-full',
+                      project.orderLocked && 'cursor-not-allowed'
+                    )}
+                    disabled={project.orderLocked}
+                    title={project.orderLocked ? 'Đã khoá thứ tự — mở khoá để chọn ảnh' : undefined}
+                    onClick={() => toggleSelect(scene.id)}
+                  >
                     {scene.thumbUrl ? (
                       <img
                         src={scene.thumbUrl}

@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { dayFolderName } from '@shared/excel-utils'
+import { dailyExcelFileName, dayFolderName } from '@shared/excel-utils'
 import { normalizeProjectName } from '@shared/name-utils'
 import { VIDEO_OUTPUT_PARTS } from '@shared/constants'
 import { getDataRoot } from './paths'
@@ -136,7 +136,7 @@ export function migrateProjectFolders(): void {
 
 /**
  * Chuyển <nơi lưu>/Excel/20261107.xlsx thành
- * <nơi lưu>/output/video/07-11-2026/Excel 07-11-2026.xlsx.
+ * <nơi lưu>/output/video/07-11-2026/foodclip - 07-11-2026.xlsx.
  * Trả về bản đồ tên cũ -> đường dẫn tương đối mới.
  */
 function buildExcelMoveMap(): Map<string, string> {
@@ -150,7 +150,7 @@ function buildExcelMoveMap(): Map<string, string> {
     const [, year, month, day] = match
     const dayKey = `${day}-${month}-${year}`
     const dayDir = path.join(videoRoot(), dayKey)
-    const newName = `Excel ${dayKey}.xlsx`
+    const newName = dailyExcelFileName(new Date(Number(year), Number(month) - 1, Number(day)))
     const target = path.join(dayDir, newName)
     try {
       fs.mkdirSync(dayDir, { recursive: true })
@@ -168,7 +168,7 @@ function buildExcelMoveMap(): Map<string, string> {
 
 /** Excel của một dự án: đặt cùng thư mục ngày với dự án. */
 export function excelPathForProject(relDir: string, createdAt: number): string {
-  const dayKey = dayFolderName(new Date(createdAt))
-  const dayDir = path.join(videoRoot(), dayKey)
-  return path.join(dayDir, `Excel ${dayKey}.xlsx`)
+  const date = new Date(createdAt)
+  const dayDir = path.join(videoRoot(), dayFolderName(date))
+  return path.join(dayDir, dailyExcelFileName(date))
 }

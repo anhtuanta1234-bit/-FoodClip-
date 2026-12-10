@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  findBareVideoConflict,
   hasInvalidNameChars,
   normalizeProjectName,
+  parseVideoSuffix,
   slugify,
   uniqueSlug,
   validateProjectName
@@ -34,6 +36,23 @@ describe('tên dự án', () => {
     expect(slugify('   ')).toBe('du-an')
     expect(slugify('!!!')).toBe('du-an')
     expect(slugify('a'.repeat(100)).length).toBeLessThanOrEqual(60)
+  })
+
+  it('nhận diện hậu tố - video có số và không số', () => {
+    expect(parseVideoSuffix('Bánh dừa nướng - video 1')).toEqual({ base: 'Bánh dừa nướng', kind: 'numbered' })
+    expect(parseVideoSuffix('Bánh dừa nướng - video')).toEqual({ base: 'Bánh dừa nướng', kind: 'bare' })
+    expect(parseVideoSuffix('Bánh dừa nướng')).toEqual({ base: 'Bánh dừa nướng', kind: 'none' })
+  })
+
+  it('"- video 1" và "- video 2" không trùng, còn "- video" không số thì trùng', () => {
+    const existing = [
+      { id: '1', name: 'Bánh dừa nướng - video 1' },
+      { id: '2', name: 'Bánh tráng - video' }
+    ]
+    expect(findBareVideoConflict('Bánh dừa nướng - video 2', existing)).toBeUndefined()
+    expect(findBareVideoConflict('bánh dừa nướng - video', existing)?.id).toBe('1')
+    expect(findBareVideoConflict('Bánh tráng - video 3', existing)?.id).toBe('2')
+    expect(findBareVideoConflict('Bánh dừa nướng - video 1', existing, '1')).toBeUndefined()
   })
 
   it('đánh số khi slug đã tồn tại', () => {

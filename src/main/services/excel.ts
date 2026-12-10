@@ -4,7 +4,13 @@ import ExcelJS from 'exceljs'
 import { getBootPaths } from '../paths'
 import { getProjectById } from './projects'
 import { getDb } from '../db'
-import { EXCEL_COLUMNS, EXCEL_STATUSES, dayFolderName, type ExcelRowInput } from '@shared/excel-utils'
+import {
+  EXCEL_COLUMNS,
+  EXCEL_STATUSES,
+  dailyExcelFileName,
+  dayFolderName,
+  type ExcelRowInput
+} from '@shared/excel-utils'
 import type { ExcelRowProjectInput, ExcelWriteOutcome } from '@shared/types'
 import { addAttention } from './attention'
 import { logger } from './logger'
@@ -31,12 +37,58 @@ function isLockError(error: unknown): boolean {
 function excelFilePath(projectId?: string | null): string {
   const root = getBootPaths().dataRoot
   if (!root) throw new Error('Ch\u01b0a ch\u1ecdn th\u01b0 m\u1ee5c d\u1eef li\u1ec7u')
-  let dayKey = dayFolderName()
+  let date = new Date()
   if (projectId) {
     const row = getDb().get<{ created_at: number }>('SELECT created_at FROM projects WHERE id = ?', projectId)
-    if (row) dayKey = dayFolderName(new Date(row.created_at))
+    if (row) date = new Date(row.created_at)
   }
-  return path.join(root, 'output', 'video', dayKey, `Excel ${dayKey}.xlsx`)
+  const dayKey = dayFolderName(date)
+  return path.join(root, 'output', 'video', dayKey, dailyExcelFileName(date))
+}
+
+/** Đổi file Excel cũ "Excel DD-MM-YYYY.xlsx" sang tên mới cùng thư mục; cập nhật DB cho khớp. */
+function migrateLegacyExcelFile(filePath: string): string {
+  const match = /^Excel (.+)\.xlsx$/i.exec(path.basename(filePath))
+  if (!match || !fs.existsSync(filePath)) return filePath
+  const newPath = path.join(path.dirname(filePath), `foodclip - ${match[1]}.xlsx`)
+  if (path.resolve(newPath) === path.resolve(filePath) || fs.existsSync(newPath)) return filePath
+  try {
+    fs.renameSync(filePath, newPath)
+    const root = getBootPaths().dataRoot ?? ''
+    getDb().run(
+      'UPDATE projects SET excel_file = ? WHERE excel_file = ?',
+      path.relative(root, newPath),
+      path.relative(root, filePath)
+    )
+    return newPath
+  } catch {
+    return filePath
+  }
+}
+
+/** File cũ thiếu cột "Tên sản phẩm" (10 cột): chèn cột mới trước "Thông tin sản phẩm" để không lệch dữ liệu. */
+function ensureExcelColumns(sheet: ExcelJS.Worksheet): void {
+  const header = sheet.getRow(1)
+  if (header.getCell(7).value === 'Tên sản phẩm') return
+  if (header.getCell(7).value !== 'Thông tin sản phẩm') {
+    EXCEL_COLUMNS.forEach((column, index) => {
+      header.getCell(index + 1).value = column
+    })
+    header.commit()
+    return
+  }
+  for (let r = sheet.rowCount; r >= 1; r -= 1) {
+    const row = sheet.getRow(r)
+    for (let c = 11; c >= 7; c -= 1) {
+      row.getCell(c).value = c === 7 ? null : (row.getCell(c - 1).value ?? null)
+    }
+    row.commit()
+  }
+  EXCEL_COLUMNS.forEach((column, index) => {
+    header.getCell(index + 1).value = column
+  })
+  header.commit()
+  sheet.autoFilter = { from: 'A1', to: 'K1' }
 }
 
 function ensureDir(filePath: string): void {
@@ -127,8 +179,12 @@ function enqueue(item: Omit<QueuedWrite, 'attempts' | 'nextAt' | 'createdAt'>): 
 }
 
 async function appendProjectRowNow(project: ExcelRowProjectInput): Promise<ExcelWriteOutcome> {
-  const filePath = excelFilePath(project.projectId)
+  let filePath = excelFilePath(project.projectId)
   ensureDir(filePath)
+  if (!fs.existsSync(filePath)) {
+    const legacyPath = path.join(path.dirname(filePath), path.basename(filePath).replace(/^foodclip - (.+)\.xlsx$/i, 'Excel $1.xlsx'))
+    if (fs.existsSync(legacyPath)) filePath = migrateLegacyExcelFile(legacyPath)
+  }
   const rowInput: ExcelRowInput = {
     stt: 0,
     createdAt: Date.now(),
@@ -152,7 +208,17 @@ async function appendProjectRowNow(project: ExcelRowProjectInput): Promise<Excel
     sheet = workbook.addWorksheet('Du an')
     sheet.addRow([...EXCEL_COLUMNS])
     sheet.views = [{ state: 'frozen', ySplit: 1 }]
-    sheet.autoFilter = { from: 'A1', to: 'J1' }
+    sheet.autoFilter = { from: 'A1', to: 'K1' }
+  } else {
+    ensureExcelColumns(sheet)
+  }
+  // Xoá dòng tổng cũ nếu có (dòng cuối có cột A = "Tổng")
+  if (sheet.rowCount > 1) {
+    const lastRow = sheet.getRow(sheet.rowCount)
+    if (lastRow.getCell(1).value === 'Tổng') {
+      lastRow.values = []
+      sheet.spliceRows(sheet.rowCount, 1)
+    }
   }
   row.stt = Math.max(1, sheet.rowCount) // header is row 1
   sheet.addRow([
@@ -162,16 +228,32 @@ async function appendProjectRowNow(project: ExcelRowProjectInput): Promise<Excel
     row.sourceUrl ?? '',
     row.caption ?? '',
     row.hashtags ?? '',
-    row.productInfo ?? row.productName ?? '',
+    row.productName ?? '',
+    row.productInfo ?? '',
     row.sourceFileName ?? '',
     row.status,
     row.note ?? ''
+  ])
+  // Thêm dòng tổng ở cuối
+  const totalRow = sheet.rowCount
+  sheet.addRow([
+    'Tổng',
+    '',
+    totalRow - 1, // số lượng dự án (trừ header)
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    ''
   ])
   const tmpPath = `${filePath}.tmp`
   const buffer = (await workbook.xlsx.writeBuffer()) as unknown as Buffer
   fs.writeFileSync(tmpPath, buffer)
   fs.renameSync(tmpPath, filePath)
-  return { ok: true, file: filePath, row: sheet.rowCount }
+  return { ok: true, file: filePath, row: totalRow }
 }
 
 async function updateExcelRowStatusNow(projectId: string): Promise<ExcelWriteOutcome> {
@@ -179,7 +261,8 @@ async function updateExcelRowStatusNow(projectId: string): Promise<ExcelWriteOut
   if (!project.excelFile) {
     return { ok: false, errorCode: 'UNKNOWN', messageVi: 'Ch\u01b0a ghi d\u1ef1 \u00e1n n\u00e0y v\u00e0o Excel.' }
   }
-  const filePath = path.join(getBootPaths().dataRoot ?? '', project.excelFile)
+  const storedPath = path.join(getBootPaths().dataRoot ?? '', project.excelFile)
+  const filePath = migrateLegacyExcelFile(storedPath)
   if (!fs.existsSync(filePath)) {
     return { ok: false, errorCode: 'NOT_FOUND', messageVi: 'Kh\u00f4ng t\u00ecm th\u1ea5y file Excel c\u1ee7a d\u1ef1 \u00e1n.' }
   }
@@ -189,6 +272,7 @@ async function updateExcelRowStatusNow(projectId: string): Promise<ExcelWriteOut
   if (!sheet) {
     return { ok: false, errorCode: 'UNKNOWN', messageVi: 'Kh\u00f4ng t\u00ecm th\u1ea5y trang t\u00ednh trong file Excel.' }
   }
+  ensureExcelColumns(sheet)
   const targetRow = project.excelRow ?? 0
   const target = sheet.getRow(targetRow)
   if (!target || targetRow < 2) {
@@ -200,8 +284,9 @@ async function updateExcelRowStatusNow(projectId: string): Promise<ExcelWriteOut
   target.getCell(4).value = project.sourceUrl ?? ''
   target.getCell(5).value = project.caption ?? ''
   target.getCell(6).value = project.hashtags ?? ''
-  target.getCell(7).value = project.productInfo ?? project.productName ?? ''
-  target.getCell(statusIndex > 0 ? statusIndex : 9).value = status
+  target.getCell(7).value = project.productName ?? ''
+  target.getCell(8).value = project.productInfo ?? ''
+  target.getCell(statusIndex > 0 ? statusIndex : 10).value = status
   target.commit()
   const tmpPath = `${filePath}.tmp`
   const buffer = (await workbook.xlsx.writeBuffer()) as unknown as Buffer
