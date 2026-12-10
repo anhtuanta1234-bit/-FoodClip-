@@ -63,7 +63,7 @@ export function parseImageRefs(cell: string | null | undefined): number[] {
     if (!result.includes(value)) result.push(value)
   }
 
-  const explicit = /(?:anh|hinh|image|img|photo)\s*#?\s*(\d+)/gi
+  const explicit = /(?:ảnh|anh|hình|hinh|image|img|photo)\s*#?\s*(\d+)/gi
   for (const match of text.matchAll(explicit)) push(Number(match[1]))
 
   if (result.length > 0) return result
@@ -166,12 +166,22 @@ function parsePromptBlocks(text: string): Map<number, string> {
     // Nếu có code block, ưu tiên nội dung trong code block
     const code = joined.match(/```[a-zA-Z]*\s*([\s\S]*?)```/)
     if (code) joined = code[1]!.trim()
-    // Bỏ các dòng meta kiểu "Đính ảnh: ..." / "Tên cảnh: ..."
+    // Bỏ các dòng meta kiểu "Đính ảnh: ..." / "Tên cảnh: ..." và rác giao diện Gem.
     const filtered = joined
       .split('\n')
       .filter((line) => {
-        const f = foldVi(line)
-        return !/^(dinh anh|anh dinh|ten canh|ten|scene name|attach)\s*[:-]/.test(f)
+        const trimmed = line.trim()
+        if (!trimmed) return true
+        if (trimmed.startsWith('|')) return false
+        // Tên file ảnh/video lẫn vào khung
+        if (/^[\w .-]+\.(?:webp|png|jpe?g|gif|mp4)$/i.test(trimmed)) return false
+        const f = foldVi(trimmed)
+        if (/^(dinh anh|anh dinh|dinh kem|ten canh|ten|scene name|attach)\s*[:-]/.test(f)) return false
+        // Nhãn giao diện Gem / material icons
+        if (/^(plaintext|markdown|plain text|code|arrow_cir|arrow_circle|content_copy|copy|sao chep|edit|chinh sua)$/.test(f)) return false
+        if (/^\d+\s+nguon\s+khac$/i.test(f)) return false
+        if (/^(nguon khac|sources?)$/i.test(f)) return false
+        return true
       })
       .join('\n')
       .trim()
@@ -300,4 +310,41 @@ function dedupeRows(rows: GemRow[]): GemRow[] {
     if (!seen.has(row.sceneNo)) seen.set(row.sceneNo, row)
   }
   return [...seen.values()].sort((a, b) => a.sceneNo - b.sceneNo)
+}
+
+export interface PromptCardRef {
+  index: number
+  scene: number | null
+  text: string
+}
+
+function sameImageSet(a: number[], b: number[]): boolean {
+  const left = [...new Set(a)].sort((x, y) => x - y)
+  const right = [...new Set(b)].sort((x, y) => x - y)
+  return left.length === right.length && left.every((value, index) => value === right[index])
+}
+
+/**
+ * Xác định khung prompt Gem trả về thuộc cảnh nào.
+ * Ưu tiên: khung ghi "Cảnh N" → bộ ảnh đính kèm trùng bảng → tên cảnh xuất hiện trong khung
+ * → số khung bằng số cảnh thì gán theo đúng thứ tự bảng.
+ */
+export function matchPromptCard(card: PromptCardRef, rows: GemRow[], cardCount: number): number | null {
+  if (card.scene && card.scene >= 1 && card.scene <= 999) return card.scene
+
+  const refs = parseImageRefs(card.text)
+  if (refs.length > 0) {
+    const matched = rows.filter((row) => row.images.length > 0 && sameImageSet(row.images, refs))
+    if (matched.length === 1) return matched[0]!.sceneNo
+  }
+
+  const folded = foldVi(card.text)
+  const byName = rows.filter((row) => {
+    const name = foldVi(row.name ?? '')
+    return name.length >= 10 && folded.includes(name)
+  })
+  if (byName.length === 1) return byName[0]!.sceneNo
+
+  if (cardCount === rows.length) return rows[card.index]?.sceneNo ?? null
+  return null
 }

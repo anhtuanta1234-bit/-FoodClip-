@@ -5,7 +5,7 @@ export const APP_TAGLINE = 'Xưởng làm video đồ ăn vặt tự động'
 export const PACKAGE_NAME = 'food-clip'
 export const APP_ID = 'com.foodclip.app'
 // Giữ khớp với trường "version" trong package.json.
-export const APP_VERSION = '0.4.7'
+export const APP_VERSION = '0.4.9'
 export const MIN_WINDOW = { width: 1280, height: 760 }
 export const DEFAULT_WINDOW = { width: 1400, height: 900 }
 
@@ -83,7 +83,12 @@ export function getSteps(removeLogo: boolean): StepMeta[] {
 export const STEPS = STEPS_7
 
 export const MAX_STEPS = 8
-export const GEMINI_IMAGE_COMMAND = 'bắt đầu làm'
+/**
+ * Câu lệnh mặc định gửi Gem. KHÔNG được đổi: đây là lệnh cố định của quy trình.
+ *  - Bước 2 (prompt ảnh): @nano-banana-doi-boi-canh-san-pham
+ *  - Prompt video:        @prompt-video-review-thực
+ */
+export const GEMINI_IMAGE_COMMAND = '@nano-banana-doi-boi-canh-san-pham'
 export const GEMINI_VIDEO_COMMAND = '@prompt-video-review-thực'
 
 export const SERVICES: ServiceMeta[] = [

@@ -1,10 +1,11 @@
 import fs from 'node:fs'
+import { clipboard } from 'electron'
 import type { GeminiProgress, GeminiRunResult, Project, Scene } from '@shared/types'
 import { FoodToolError } from '@shared/errors'
 import { IPC } from '@shared/ipc'
 import { GEMINI_IMAGE_COMMAND, GEMINI_VIDEO_COMMAND } from '@shared/constants'
 import { validateGemUrl } from '@shared/gem'
-import { parseGemResponse, type GemRow } from '@shared/gem-table'
+import { parseGemResponse, matchPromptCard, type GemRow } from '@shared/gem-table'
 import { getAllSettings } from './settings'
 import { getProjectById, setGemState, setVideoGemState, completeStep } from './projects'
 import {
@@ -219,6 +220,152 @@ async function waitForAnswer(page: BrowserPage, timeoutMs: number): Promise<{ an
   })
 }
 
+interface PromptCard {
+  index: number
+  scene: number | null
+  text: string
+}
+
+/**
+ * Tìm các khung prompt Gem trả về (mỗi khung có nút "Sao chép").
+ * Trả về thứ tự từ trên xuống và số cảnh đọc được trong khung (nếu khung có ghi "Cảnh N").
+ */
+async function collectPromptCards(page: BrowserPage): Promise<PromptCard[]> {
+  return evaluate<PromptCard[]>(
+    page,
+    `(() => {
+      const responses = Array.from(document.querySelectorAll('model-response, .model-response-text, .response-content, .markdown'))
+        .filter((el) => el && el.innerText && el.innerText.trim().length > 0)
+      const lastResponse = responses.length > 0 ? responses[responses.length - 1] : null
+      const responseLen = lastResponse ? (lastResponse.innerText || '').length : 0
+
+      const cards = []
+      const seen = []
+
+      const scan = (root, limitLen) => {
+        if (!root) return
+        const buttons = Array.from(root.querySelectorAll('button, [role="button"], mat-icon')).filter((el) => {
+          const label = ((el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || '') + ' ' + (el.getAttribute('fonticon') || '') + ' ' + (el.textContent || '')).toLowerCase()
+          if (!/(sao chép|sao chep|copy|content_copy)/.test(label)) return false
+          return !/(chia sẻ|share|liên kết|link|tải xuống|download|tạo lại|regenerate|thích|không thích|good|bad|read aloud|nghe)/.test(label)
+        })
+        buttons.forEach((el) => {
+          let card = el.parentElement
+          for (let i = 0; i < 8 && card && card !== root; i++) {
+            const text = card.innerText || ''
+            if (text.trim().length > 80) break
+            card = card.parentElement
+          }
+          if (!card) return
+          const text = (card.innerText || '').trim()
+          if (text.length < 20) return
+          // Bỏ nút "sao chép toàn bộ câu trả lời".
+          if (limitLen > 0 && text.length > limitLen * 0.7) return
+          const key = text.slice(0, 160)
+          if (seen.indexOf(key) >= 0) return
+          seen.push(key)
+          let scene = null
+          const m = text.match(/(?:^|\\n)\\s*(?:\\*\\*|#+\\s*)?(?:cảnh|canh|scene)\\s*#?\\s*(\\d+)\\b/i)
+          if (m) scene = Number(m[1])
+          if (!scene) {
+            let prev = card.previousElementSibling
+            for (let i = 0; i < 3 && prev; i++) {
+              const pm = (prev.innerText || '').match(/(?:cảnh|canh|scene)\\s*#?\\s*(\\d+)/i)
+              if (pm) { scene = Number(pm[1]); break }
+              prev = prev.previousElementSibling
+            }
+          }
+          const index = cards.length
+          el.setAttribute('data-fc-copy', String(index))
+          cards.push({ index, scene: scene && scene > 0 && scene <= 999 ? scene : null, text })
+        })
+      }
+
+      // Ưu tiên khung nằm trong câu trả lời mới nhất; nếu không thấy thì quét cả trang
+      // (một số Gem hiện prompt trong bảng/canvas riêng).
+      scan(lastResponse, responseLen)
+      if (cards.length === 0) scan(document.body, responseLen)
+      return cards
+    })()`
+  )
+}
+
+async function clickCopyButton(page: BrowserPage, index: number): Promise<boolean> {
+  return evaluate<boolean>(
+    page,
+    `(() => {
+      const el = document.querySelector('[data-fc-copy="' + ${JSON.stringify(String(index))} + '"]')
+      if (!el) return false
+      try { el.scrollIntoView({ block: 'center' }) } catch {}
+      el.click()
+      return true
+    })()`
+  )
+}
+
+function cleanCopiedPrompt(raw: string): string {
+  const text = (raw ?? '')
+    .replace(/\r\n/g, '\n')
+    .replace(/^(?:\*\*|#+\s*)?(?:cảnh|canh|scene)\s*#?\s*\d+\s*[:.)\-–—]*\s*/i, '')
+    .split('\n')
+    .filter((line) => {
+      const trimmed = line.trim()
+      if (!trimmed) return true
+      if (/^(?:sao chép|sao chep|copy|content_copy|chỉnh sửa|edit|plaintext|plain text|markdown|arrow_circle\w*)$/i.test(trimmed)) return false
+      if (/^[\w .-]+\.(?:webp|png|jpe?g|gif|mp4)$/i.test(trimmed)) return false
+      if (/^\d+\s+nguồn\s+khác$/i.test(trimmed)) return false
+      return true
+    })
+    .join('\n')
+    .trim()
+  return text
+}
+
+/**
+ * Bấm nút "Sao chép" trong từng khung prompt Gem trả về rồi đọc nội dung vừa sao chép.
+ * Nhờ vậy prompt lấy đúng nguyên văn khung của Gem và gán đúng cảnh.
+ * Cách xác định cảnh của mỗi khung (theo thứ tự ưu tiên):
+ *  1. Khung có ghi "Cảnh N".
+ *  2. Khung có nhắc đúng bộ ảnh đính kèm của một cảnh trong bảng ("Đính kèm: Ảnh 7 + Ảnh 2").
+ *  3. Khung có chứa "Tên cảnh" của một cảnh trong bảng.
+ *  4. Số khung bằng số cảnh thì gán theo đúng thứ tự bảng.
+ */
+async function readPromptsFromCards(page: BrowserPage, rows: GemRow[]): Promise<Map<number, string>> {
+  const result = new Map<number, string>()
+  const cards = await collectPromptCards(page).catch(() => [] as PromptCard[])
+  if (cards.length === 0) return result
+
+  let lastCopied = ''
+  for (const card of cards) {
+    const before = card.index === 0 ? '' : lastCopied
+    const clicked = await clickCopyButton(page, card.index).catch(() => false)
+    if (!clicked) continue
+    await delay(450)
+    const copiedRaw = (await clipboard.readText()) ?? ''
+    const copied = String(copiedRaw).trim()
+    lastCopied = copied
+    // Nút sao chép lấy đúng nguyên văn khung prompt; nếu nút chưa kịp ghi clipboard thì dùng nội dung khung.
+    const fromClipboard = copied.length > 0 && copied !== before
+    const rawText = fromClipboard ? copied : card.text
+    const text = cleanCopiedPrompt(rawText)
+    if (text.length < 10 || /^https?:\/\//i.test(text)) continue
+    // Bỏ qua nếu "sao chép" trả về cả bảng chứ không phải một prompt.
+    const tableLines = rawText.split('\n').filter((line) => line.trim().startsWith('|')).length
+    if (tableLines >= 3) continue
+    // Tránh nhận nhầm khung chỉ chứa tên file/rác
+    const nonMeta = text
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line && !/^[\w .-]+\.(?:webp|png|jpe?g|gif|mp4)$/i.test(line))
+    if (nonMeta.length === 0) continue
+    const scene = matchPromptCard({ index: card.index, scene: card.scene, text: rawText }, rows, cards.length)
+    if (!scene || scene < 1) continue
+    const existing = result.get(scene)
+    if (!existing || existing.length < text.length) result.set(scene, text)
+  }
+  return result
+}
+
 function productImageForRow(row: GemRow, byIdx: Map<number, Scene>): string | null {
   for (const imageNo of row.images) {
     const scene = byIdx.get(imageNo)
@@ -237,7 +384,11 @@ function applyRows(projectId: string, rows: GemRow[]): { updated: number; missin
     // Ưu tiên prompt chi tiết Gem trả về; nếu thiếu thì dùng tên cảnh (không ghi đè prompt rỗng).
     const prompt = (row.prompt ?? '').trim() || (row.name ?? '').trim() || null
     // Chỉ ghi đè ảnh đính kèm khi Gem có trả ảnh; giữ ảnh cũ nếu dòng thiếu cột ảnh.
-    const images = row.images.length > 0 ? row.images : (scene.gemImages ?? [])
+    // Giữ đúng thứ tự "từ trái qua phải" như bảng Gem, chỉ bỏ ảnh trùng.
+    const images =
+      row.images.length > 0
+        ? [...new Set(row.images)]
+        : [...new Set(scene.gemImages ?? [])]
     saveSceneGem(scene.id, prompt, images)
     const productImage = productImageForRow({ ...row, images }, byIdx)
     if (productImage) setSceneProductImage(scene.id, productImage)
@@ -319,15 +470,12 @@ export async function runGeminiStep(
   }
 
   const gem = resolveGemUrl(project, skillId)
-  let command = (
+  // Câu lệnh cố định của quy trình, không tự đổi sang lệnh khác.
+  const command = (
     isVideo
       ? settings.geminiVideoCommand || GEMINI_VIDEO_COMMAND
       : settings.geminiImageCommand || GEMINI_IMAGE_COMMAND
   ).trim()
-  // Tương thích cài đặt cũ: nếu còn lệnh mặc định cũ thì dùng lệnh chuẩn "bắt đầu làm".
-  if (!isVideo && command === '@nano-banana-doi-boi-canh-san-pham') {
-    command = GEMINI_IMAGE_COMMAND
-  }
 
   const setState = isVideo ? setVideoGemState : setGemState
   setState(projectId, 'dang_chay', 'Đang mở Gem và tải ảnh...')
@@ -357,7 +505,19 @@ export async function runGeminiStep(
     emit(projectId, 'dang_chay', 'Gem đang đọc ảnh và viết prompt...', 0, scenes.length, kind)
 
     const { rows } = await waitForAnswer(page, 240_000)
-    const { updated, missing } = isVideo ? applyVideoRows(projectId, rows) : applyRows(projectId, rows)
+
+    // Đọc nguyên văn prompt bằng nút "Sao chép" trong từng khung Gem trả về.
+    emit(projectId, 'dang_chay', 'Đang lấy prompt từng cảnh từ khung Gem...', 0, scenes.length, kind)
+    const copiedPrompts = await readPromptsFromCards(page, rows).catch(() => new Map<number, string>())
+    const mergedRows =
+      copiedPrompts.size > 0
+        ? rows.map((row) => {
+            const copied = copiedPrompts.get(row.sceneNo)
+            return copied && copied.length > 0 ? { ...row, prompt: copied } : row
+          })
+        : rows
+
+    const { updated, missing } = isVideo ? applyVideoRows(projectId, mergedRows) : applyRows(projectId, mergedRows)
     if (updated === 0) {
       throw new FoodToolError('UNKNOWN', {
         messageVi: 'Gem có trả lời nhưng chưa đọc được bảng cảnh',

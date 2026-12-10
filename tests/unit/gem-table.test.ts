@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { foldVi, parseGemResponse, parseImageRefs } from '@shared/gem-table'
+import { foldVi, matchPromptCard, parseGemResponse, parseImageRefs } from '@shared/gem-table'
 
 describe('parseImageRefs', () => {
   it('đọc đúng thứ tự ảnh khi có chữ "ảnh"', () => {
@@ -78,5 +78,37 @@ describe('parseGemResponse', () => {
 
   it('trả rỗng khi câu trả lời chưa có dữ liệu', () => {
     expect(parseGemResponse('Mình chưa hiểu yêu cầu.').rows).toEqual([])
+  })
+})
+
+describe('matchPromptCard', () => {
+  const rows = [
+    { sceneNo: 1, name: 'Vớt cá cơm chiên giòn', prompt: null, images: [1, 3], raw: '' },
+    { sceneNo: 2, name: 'Đĩa cá cơm rim mặn ngọt', prompt: null, images: [2, 3], raw: '' },
+    { sceneNo: 7, name: 'Chấm khô mực vào nước mắm ớt', prompt: null, images: [7, 2], raw: '' }
+  ]
+
+  it('ưu tiên số cảnh ghi trong khung', () => {
+    expect(matchPromptCard({ index: 0, scene: 2, text: 'Cảnh 2: ...' }, rows, 3)).toBe(2)
+  })
+
+  it('khớp theo bộ ảnh đính kèm trong khung', () => {
+    const text = 'Chấm khô mực vào nước mắm ớt – macro detail. Đính kèm: Ảnh 7 + Ảnh 2 (nền có bày túi khô mực)'
+    expect(matchPromptCard({ index: 1, scene: null, text }, rows, 4)).toBe(7)
+  })
+
+  it('khớp theo tên cảnh trong khung', () => {
+    const text = 'Bối cảnh: Đĩa cá cơm rim mặn ngọt đặt trên bàn gỗ, ánh sáng ấm.'
+    expect(matchPromptCard({ index: 1, scene: null, text }, rows, 4)).toBe(2)
+  })
+
+  it('gán theo thứ tự khi số khung bằng số cảnh', () => {
+    const text = 'Một khung prompt không ghi số cảnh và không nhắc ảnh.'
+    expect(matchPromptCard({ index: 2, scene: null, text }, rows, 3)).toBe(7)
+  })
+
+  it('không đoán bừa khi không đủ dữ kiện', () => {
+    const text = 'Một khung prompt không ghi số cảnh và không nhắc ảnh.'
+    expect(matchPromptCard({ index: 2, scene: null, text }, rows, 4)).toBe(null)
   })
 })

@@ -53,9 +53,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
 
   useEffect(() => {
     if (settings.data) {
-      const v = settings.data.geminiImageCommand || GEMINI_IMAGE_COMMAND
-      // Tương thích lệnh cũ: tự đổi sang "bắt đầu làm"
-      setCommand(v === '@nano-banana-doi-boi-canh-san-pham' ? GEMINI_IMAGE_COMMAND : v)
+      setCommand(settings.data.geminiImageCommand || GEMINI_IMAGE_COMMAND)
     }
   }, [settings.data])
 
@@ -231,6 +229,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
       <div className="grid gap-3 xl:grid-cols-2">
         {scenes.map((scene) => {
           const hasPrompt = (scene.gemPrompt ?? '').trim().length > 0
+          const imageNumbers = scene.gemImages
           return (
             <div
               key={scene.id}
@@ -245,8 +244,8 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
                     Cảnh {scene.idx}
                   </span>
                   <span className="text-[11px] text-faint">
-                    {scene.gemImages.length > 0
-                      ? `Đính ảnh ${scene.gemImages.map((value) => `#${value}`).join(' + ')}`
+                    {imageNumbers.length > 0
+                      ? `ảnh ${imageNumbers.join(' + ')}`
                       : 'Không đính ảnh'}
                   </span>
                 </div>
@@ -260,33 +259,42 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
               </div>
 
               <div className="flex gap-3 px-3 py-3">
-                <div className="flex w-[104px] shrink-0 flex-col gap-1.5">
-                  {scene.productImageUrl || scene.thumbUrl ? (
-                    <img
-                      src={scene.productImageUrl ?? scene.thumbUrl ?? ''}
-                      alt={`Ảnh sản phẩm cảnh ${scene.idx}`}
-                      className="aspect-[9/16] w-full rounded-lg border border-border/70 bg-black/30 object-cover"
-                      loading="lazy"
-                    />
+                <div className="flex w-[176px] shrink-0 flex-col gap-1.5">
+                  <div className="text-[10.5px] font-medium text-accent">
+                    {imageNumbers.length > 0
+                      ? `Cảnh ${scene.idx}: ảnh ${imageNumbers.join(' + ')}`
+                      : `Cảnh ${scene.idx}: không đính ảnh`}
+                  </div>
+                  {imageNumbers.length > 0 ? (
+                    <div className="flex flex-wrap gap-1">
+                      {imageNumbers.map((imageNo) => {
+                        const source = sceneByNumber.get(imageNo)
+                        return (
+                          <figure key={imageNo} className="w-[82px]">
+                            {source?.thumbUrl ? (
+                              <img
+                                src={source.thumbUrl}
+                                alt={`Ảnh ${imageNo}`}
+                                className="aspect-[9/16] w-full rounded-md border border-border/60 bg-black/30 object-cover"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <div className="flex aspect-[9/16] w-full items-center justify-center rounded-md border border-dashed border-border/70 text-faint">
+                                <ImageIcon className="h-4 w-4" />
+                              </div>
+                            )}
+                            <figcaption className="mt-0.5 text-center text-[10px] text-faint">
+                              ảnh {imageNo}
+                            </figcaption>
+                          </figure>
+                        )
+                      })}
+                    </div>
                   ) : (
-                    <div className="flex aspect-[9/16] w-full items-center justify-center rounded-lg border border-dashed border-border/70 text-faint">
+                    <div className="flex aspect-[9/16] w-[82px] items-center justify-center rounded-lg border border-dashed border-border/70 text-faint">
                       <ImageIcon className="h-4 w-4" />
                     </div>
                   )}
-                  <div className="grid grid-cols-3 gap-1">
-                    {scene.gemImages.map((imageNo) => {
-                      const source = sceneByNumber.get(imageNo)
-                      return source?.thumbUrl ? (
-                        <img
-                          key={imageNo}
-                          src={source.thumbUrl}
-                          alt={`Ảnh ${imageNo}`}
-                          className="aspect-square w-full rounded border border-border/60 object-cover"
-                          loading="lazy"
-                        />
-                      ) : null
-                    })}
-                  </div>
                 </div>
 
                 <div className="min-w-0 flex-1">
