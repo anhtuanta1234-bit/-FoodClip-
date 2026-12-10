@@ -34,7 +34,7 @@ function readLocalConfig() {
   for (const file of candidates) {
     try {
       if (!fs.existsSync(file)) continue
-      return JSON.parse(fs.readFileSync(file, 'utf8'))
+      return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))
     } catch {
       // ignore
     }
