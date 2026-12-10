@@ -186,7 +186,7 @@ async function readAnswer(page: BrowserPage): Promise<GeminiAnswer> {
       ).join('\\n')).join('\\n')
       const text = root ? root.innerText : (document.body ? document.body.innerText.slice(-6000) : '')
       const body = document.body ? document.body.innerText : ''
-      const busy = /(đang tạo|đang viết|đang xử lý|generating|thinking|stop response|dừng phản hồi)/i.test(body.slice(-1500)) ||
+      const busy = /(đang tạo|đang viết|đang xử lý|generating|thinking|stop response|dừng phản hồi|stop)/i.test(body.slice(-1500)) ||
         Boolean(document.querySelector('button[aria-label*="Stop"], button[aria-label*="Dừng"], .thinking-indicator'))
       return { text: text.slice(0, 20000), tableText, busy }
     })()`
@@ -214,8 +214,8 @@ async function waitForAnswer(page: BrowserPage, timeoutMs: number): Promise<{ an
   }
   if (best) return best
   throw new FoodToolError('UNKNOWN', {
-    messageVi: 'Gem chưa trả về bảng cảnh',
-    fixHint: 'Mở cửa sổ Chrome đang chạy, kiểm tra Gem đã trả lời chưa. Bạn có thể bấm chạy lại sau.'
+    messageVi: 'Gem chưa trả về bảng cảnh và prompt',
+    fixHint: 'Mở cửa sổ Chrome đang chạy để kiểm tra Gem đã trả lời chưa. Nếu Gem trả lời khác mẫu, bấm chạy lại sau khi Gem trả xong.'
   })
 }
 
@@ -234,10 +234,13 @@ function applyRows(projectId: string, rows: GemRow[]): { updated: number; missin
   for (const row of rows) {
     const scene = byIdx.get(row.sceneNo)
     if (!scene) continue
-    const prompt = row.prompt ?? row.name ?? null
-    saveSceneGem(scene.id, prompt, row.images)
-    const productImage = productImageForRow(row, byIdx)
-    setSceneProductImage(scene.id, productImage)
+    // Ưu tiên prompt chi tiết Gem trả về; nếu thiếu thì dùng tên cảnh (không ghi đè prompt rỗng).
+    const prompt = (row.prompt ?? '').trim() || (row.name ?? '').trim() || null
+    // Chỉ ghi đè ảnh đính kèm khi Gem có trả ảnh; giữ ảnh cũ nếu dòng thiếu cột ảnh.
+    const images = row.images.length > 0 ? row.images : (scene.gemImages ?? [])
+    saveSceneGem(scene.id, prompt, images)
+    const productImage = productImageForRow({ ...row, images }, byIdx)
+    if (productImage) setSceneProductImage(scene.id, productImage)
     updated += 1
   }
   return { updated, missing: Math.max(0, scenes.length - updated) }
@@ -316,11 +319,15 @@ export async function runGeminiStep(
   }
 
   const gem = resolveGemUrl(project, skillId)
-  const command = (
+  let command = (
     isVideo
       ? settings.geminiVideoCommand || GEMINI_VIDEO_COMMAND
       : settings.geminiImageCommand || GEMINI_IMAGE_COMMAND
   ).trim()
+  // Tương thích cài đặt cũ: nếu còn lệnh mặc định cũ thì dùng lệnh chuẩn "bắt đầu làm".
+  if (!isVideo && command === '@nano-banana-doi-boi-canh-san-pham') {
+    command = GEMINI_IMAGE_COMMAND
+  }
 
   const setState = isVideo ? setVideoGemState : setGemState
   setState(projectId, 'dang_chay', 'Đang mở Gem và tải ảnh...')

@@ -52,7 +52,11 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
   }, [project.id])
 
   useEffect(() => {
-    if (settings.data) setCommand(settings.data.geminiImageCommand || GEMINI_IMAGE_COMMAND)
+    if (settings.data) {
+      const v = settings.data.geminiImageCommand || GEMINI_IMAGE_COMMAND
+      // Tương thích lệnh cũ: tự đổi sang "bắt đầu làm"
+      setCommand(v === '@nano-banana-doi-boi-canh-san-pham' ? GEMINI_IMAGE_COMMAND : v)
+    }
   }, [settings.data])
 
   const saveCommand = async (): Promise<void> => {

@@ -55,7 +55,7 @@ export function parseImageRefs(cell: string | null | undefined): number[] {
   const text = (cell ?? '').trim()
   if (!text) return []
   const folded = foldVi(text)
-  if (/^(khong|ko|khong co|khong dinh|none|n\/a|-)+/.test(folded) && !/\d/.test(folded)) return []
+  if (/^(khong|ko|khong co|khong dinh|none|n\/a|-)+$/.test(folded) && !/\d/.test(folded)) return []
 
   const result: number[] = []
   const push = (value: number): void => {
@@ -76,8 +76,9 @@ export function parseImageRefs(cell: string | null | undefined): number[] {
 function headerKind(header: string): 'scene' | 'name' | 'prompt' | 'images' | 'skip' | null {
   const key = foldVi(header)
   if (!key) return 'skip'
-  if (/(dinh|attach|reference|ref image)/.test(key)) return 'images'
-  if (/(prompt|cau lenh|mo ta|noi dung anh|yeu cau)/.test(key)) return 'prompt'
+  // "Đính ảnh (từ trái qua phải)" => ưu tiên nhận là cột ảnh đính kèm
+  if (/(dinh|attach|reference|ref image|gan anh)/.test(key)) return 'images'
+  if (/(^prompt$|cau lenh|mo ta|noi dung anh|yeu cau)/.test(key)) return 'prompt'
   if (/^(canh|scene|stt|so thu tu|#)\b/.test(key) || key === 'canh' || key === 'scene') return 'scene'
   if (/(ten|name|tieu de|title)/.test(key)) return 'name'
   if (/(anh|hinh|image|photo)/.test(key)) return 'images'
@@ -96,7 +97,7 @@ function buildRow(
   if (!Number.isFinite(sceneNo) || sceneNo < 1) return null
   const name = map.name >= 0 ? (cells[map.name] ?? '').trim() || null : null
   const promptCell = map.prompt >= 0 ? (cells[map.prompt] ?? '').trim() : ''
-  const prompt = promptCell || name
+  const prompt = promptCell || null
   const images = map.images >= 0 ? parseImageRefs(cells[map.images]) : []
   return { sceneNo, name, prompt, images, raw }
 }
@@ -137,6 +138,79 @@ function parseMarkdownTable(lines: string[]): { rows: GemRow[]; usedPromptColumn
   return { rows: [], usedPromptColumn: false }
 }
 
+function cleanPromptText(text: string): string {
+  return text
+    .replace(/^\s*(?:prompt|cau lenh|mô tả|mo ta)\s*[:\-–—]\s*/i, '')
+    .replace(/^\s*```[a-zA-Z]*\s*/g, '')
+    .replace(/\s*```\s*$/g, '')
+    .trim()
+}
+
+function isSceneHeading(line: string): number | null {
+  const m = line.match(/^\s*(?:\*\*|#+\s*)?(?:cảnh|canh|scene)\s*#?\s*(\d+)\b/i)
+  if (!m) return null
+  const n = Number(m[1])
+  return Number.isFinite(n) && n >= 1 && n <= 999 ? n : null
+}
+
+function parsePromptBlocks(text: string): Map<number, string> {
+  const map = new Map<number, string>()
+  const lines = (text ?? '').replace(/\r\n/g, '\n').split('\n')
+
+  let currentScene: number | null = null
+  let body: string[] = []
+
+  const flush = (): void => {
+    if (currentScene == null) return
+    let joined = body.join('\n').trim()
+    // Nếu có code block, ưu tiên nội dung trong code block
+    const code = joined.match(/```[a-zA-Z]*\s*([\s\S]*?)```/)
+    if (code) joined = code[1]!.trim()
+    // Bỏ các dòng meta kiểu "Đính ảnh: ..." / "Tên cảnh: ..."
+    const filtered = joined
+      .split('\n')
+      .filter((line) => {
+        const f = foldVi(line)
+        return !/^(dinh anh|anh dinh|ten canh|ten|scene name|attach)\s*[:-]/.test(f)
+      })
+      .join('\n')
+      .trim()
+    const prompt = cleanPromptText(filtered)
+    if (prompt) map.set(currentScene, prompt)
+    currentScene = null
+    body = []
+  }
+
+  for (const line of lines) {
+    const sceneNo = isSceneHeading(line)
+    if (sceneNo != null) {
+      flush()
+      currentScene = sceneNo
+      // Nếu cùng dòng có nội dung sau "Cảnh N:" / "Cảnh N -" thì giữ lại phần đó
+      const rest = line
+        .replace(/^\s*(?:\*\*|#+\s*)?(?:cảnh|canh|scene)\s*#?\s*\d+\b\s*[:.)\-–—]?\s*/i, '')
+        .trim()
+      if (rest) body.push(rest)
+      continue
+    }
+    if (currentScene != null) body.push(line)
+  }
+  flush()
+
+  if (map.size > 0) return map
+
+  // Dạng đánh số "1. <prompt>" hoặc "1) <prompt>"
+  const safe = (text ?? '').replace(/\r\n/g, '\n')
+  const numbered = /(?:^|\n)\s*(\d{1,3})[.)]\s+([\s\S]*?)(?=(?:\n\s*\d{1,3}[.)]\s+)|$)/g
+  for (const m of safe.matchAll(numbered)) {
+    const sceneNo = Number(m[1])
+    const prompt = cleanPromptText((m[2] ?? '').trim())
+    // Tránh nhầm dòng trong bảng/metadata
+    if (sceneNo >= 1 && sceneNo <= 200 && prompt.length > 20) map.set(sceneNo, prompt)
+  }
+  return map
+}
+
 function parseLooseSections(lines: string[]): GemRow[] {
   const rows: GemRow[] = []
   let current: { sceneNo: number; lines: string[] } | null = null
@@ -146,35 +220,29 @@ function parseLooseSections(lines: string[]): GemRow[] {
     let name: string | null = null
     let prompt: string | null = null
     let images: number[] = []
-    const nameMatch = text.match(/(?:tên(?:\s*cảnh)?|ten)\s*[:–-]\s*(.+)/i)
+    const nameMatch = text.match(/(?:tên(?:\s*cảnh)?|ten)\s*[:\-–—]\s*(.+)/i)
     if (nameMatch) name = nameMatch[1]!.split('\n')[0]!.trim()
-    const promptMatch = text.match(/(?:prompt|câu\s*lệnh|mo\s*ta|mô\s*tả)\s*[:–-]\s*([\s\S]+)/i)
-    if (promptMatch) prompt = promptMatch[1]!.trim()
-    const imageMatch = text.match(/(?:đính\s*ảnh|dinh\s*anh)\s*[:–-]\s*([^\n]+)/i)
+    const promptMatch = text.match(/(?:prompt|câu\s*lệnh|mo\s*ta|mô\s*tả)\s*[:\-–—]\s*([\s\S]+)/i)
+    if (promptMatch) prompt = cleanPromptText(promptMatch[1]!.trim())
+    const imageMatch = text.match(/(?:đính\s*ảnh|dinh\s*anh|ảnh\s*đính)\s*[:\-–—]\s*([^\n]+)/i)
     if (imageMatch) images = parseImageRefs(imageMatch[1])
     if (!name && !prompt) {
       const firstLine = text
         .split('\n')
         .map((line) => line.trim())
-        .find((line) => line.length > 0 && !/^(?:đính\s*ảnh|dinh\s*anh|ảnh|anh)\s*[:–-]/i.test(line))
+        .find((line) => line.length > 0 && !/^(?:đính\s*ảnh|dinh\s*anh|ảnh|anh)\s*[:\-–—]/i.test(line))
       if (firstLine) {
         name = firstLine.replace(/^[-*•]\s*/, '')
         prompt = name
       }
     }
     if (name || prompt) {
-      rows.push({
-        sceneNo: current.sceneNo,
-        name,
-        prompt: prompt ?? name,
-        images,
-        raw: text
-      })
+      rows.push({ sceneNo: current.sceneNo, name, prompt: prompt ?? name, images, raw: text })
     }
     current = null
   }
   for (const line of lines) {
-    const match = line.match(/^\s*(?:cảnh|canh|scene)\s*#?\s*(\d+)\s*[:–-]?\s*(.*)$/i)
+    const match = line.match(/^\s*(?:cảnh|canh|scene)\s*#?\s*(\d+)\s*[:\-–—]?\s*(.*)$/i)
     if (match) {
       flush()
       current = { sceneNo: Number(match[1]), lines: match[2] ? [match[2]] : [] }
@@ -188,17 +256,42 @@ function parseLooseSections(lines: string[]): GemRow[] {
 
 /**
  * Đọc câu trả lời của Gem. Ưu tiên bảng markdown/HTML đã được chuyển thành dạng
- * `| cột | cột |`, sau đó mới thử đọc từng mục "Cảnh 1: ...".
+ * `| cột | cột |`, sau đó ghép thêm prompt theo từng cảnh ở phần bên dưới.
  */
 export function parseGemResponse(text: string): GemParseResult {
   const safe = (text ?? '').replace(/\r\n/g, '\n')
   const lines = safe.split('\n')
   const table = parseMarkdownTable(lines)
+  const promptBlocks = parsePromptBlocks(safe)
+
   if (table.rows.length > 0) {
-    return { rows: dedupeRows(table.rows), tableFound: true, usedPromptColumn: table.usedPromptColumn }
+    const merged = table.rows.map((row) => {
+      const blockPrompt = promptBlocks.get(row.sceneNo)
+      // Ưu tiên prompt chi tiết theo từng cảnh (khối bên dưới bảng). Nếu không có, dùng cột prompt trong bảng.
+      const prompt = blockPrompt && blockPrompt.length > 0 ? blockPrompt : row.prompt
+      return { ...row, prompt: prompt ?? row.name }
+    })
+    return { rows: dedupeRows(merged), tableFound: true, usedPromptColumn: table.usedPromptColumn || promptBlocks.size > 0 }
   }
+
   const loose = parseLooseSections(lines)
-  return { rows: dedupeRows(loose), tableFound: false, usedPromptColumn: loose.some((row) => Boolean(row.prompt)) }
+  if (loose.length > 0) {
+    const merged = loose.map((row) => {
+      const blockPrompt = promptBlocks.get(row.sceneNo)
+      return blockPrompt ? { ...row, prompt: blockPrompt } : row
+    })
+    return { rows: dedupeRows(merged), tableFound: false, usedPromptColumn: merged.some((row) => Boolean(row.prompt)) }
+  }
+
+  // Chỉ có prompt blocks, không có bảng
+  if (promptBlocks.size > 0) {
+    const rows: GemRow[] = [...promptBlocks.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([sceneNo, prompt]) => ({ sceneNo, name: null, prompt, images: [], raw: prompt }))
+    return { rows, tableFound: false, usedPromptColumn: true }
+  }
+
+  return { rows: [], tableFound: false, usedPromptColumn: false }
 }
 
 function dedupeRows(rows: GemRow[]): GemRow[] {
