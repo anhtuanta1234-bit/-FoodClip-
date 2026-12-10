@@ -5,6 +5,9 @@ describe('link Gem', () => {
   it('nhận link Gem hợp lệ', () => {
     expect(validateGemUrl('https://gemini.google.com/gem/abc123').ok).toBe(true)
     expect(validateGemUrl('https://gemini.google.com/app/abc123').ok).toBe(true)
+    expect(
+      validateGemUrl('https://gemini.google.com/notebook/e6c1ad80-f8c9-4ac9-8a65-9a198d74ca13').ok
+    ).toBe(true)
   })
 
   it('từ chối link rỗng hoặc sai dịch vụ', () => {

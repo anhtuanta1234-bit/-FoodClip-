@@ -61,7 +61,7 @@ function resolveGemUrl(project: Project, skillId?: string | null): { url: string
   }
   throw new FoodToolError('UNKNOWN', {
     messageVi: 'Chưa có link Gem để chạy Bước 2',
-    fixHint: 'Vào mục Kỹ năng, mở một kỹ năng và dán link Gem (dạng gemini.google.com/gem/...).'
+    fixHint: 'Vào mục Kỹ năng, mở một kỹ năng và dán link Gem (dạng https://gemini.google.com/notebook/...).'
   })
 }
 

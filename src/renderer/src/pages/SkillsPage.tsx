@@ -337,7 +337,7 @@ function SkillEditor({ skill, onClose }: { skill: Skill | null; onClose: () => v
             <Input
               value={gemUrl}
               leading={<Link2 className="h-3.5 w-3.5" />}
-              placeholder="https://gemini.google.com/gem/…"
+              placeholder="https://gemini.google.com/notebook/…"
               onChange={(event) => setGemUrl(event.target.value)}
             />
             <div className="mt-2 flex items-center gap-1.5">

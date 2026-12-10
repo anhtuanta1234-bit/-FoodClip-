@@ -11,7 +11,7 @@ export function validateGemUrl(url: string): UrlValidation {
     if (!/(^|\.)gemini\.google\.com$/.test(parsed.hostname)) {
       return { ok: false, messageVi: 'Link này không phải của Gemini. Hãy dán link Gem.' }
     }
-    if (!parsed.pathname.startsWith('/gem/') && !parsed.pathname.startsWith('/app')) {
+    if (!parsed.pathname.startsWith('/gem/') && !parsed.pathname.startsWith('/app') && !parsed.pathname.startsWith('/notebook/')) {
       return { ok: false, messageVi: 'Link Gemini này không chứa Gem. Hãy mở Gem rồi sao chép link.' }
     }
     return { ok: true, messageVi: 'Link Gem hợp lệ' }

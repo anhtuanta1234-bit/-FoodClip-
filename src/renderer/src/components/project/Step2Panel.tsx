@@ -135,7 +135,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
             onClick={() => void run()}
             title={`Tải toàn bộ ảnh cảnh lên Gem theo đúng thứ tự, gửi “${command}” rồi đọc bảng Gem trả về.`}
           >
-            {running ? 'Gemini đang làm...' : done > 0 ? 'Lấy lại (chạy lại Bước 2)' : 'Chạy Bước 2 bằng Gemini'}
+            {running ? 'Gemini đang làm...' : done > 0 ? 'Lấy lại prompt' : 'Chạy Bước 2 bằng Gemini'}
           </Button>
           <Button
             variant={ready ? 'success' : 'secondary'}

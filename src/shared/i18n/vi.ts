@@ -155,7 +155,7 @@ export const vi = {
     chooseChrome: 'Chọn đường dẫn Chrome',
     accountsHint: 'Bạn tự đăng nhập trong cửa sổ Chrome riêng của FoodClip. Tool không lưu mật khẩu.',
     gemHint: 'Dán link Gem đã chứa sẵn kỹ năng. Có thể bổ sung sau trong mục Kỹ năng.',
-    gemPlaceholder: 'https://gemini.google.com/gem/…',
+    gemPlaceholder: 'https://gemini.google.com/notebook/…',
     testRunTitle: 'Sẵn sàng làm video đầu tiên',
     testRunBody: 'Tạo một dự án trống rồi làm theo từng bước. Bạn có thể mở Hướng dẫn bất cứ lúc nào.',
     createTrial: 'Tạo dự án đầu tiên',
