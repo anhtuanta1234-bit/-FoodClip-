@@ -15,8 +15,6 @@ import {
   Clock3,
   ListOrdered,
   Loader2,
-  Minus,
-  Plus,
   type LucideIcon
 } from 'lucide-react'
 import { cva, type VariantProps } from 'class-variance-authority'
@@ -226,20 +224,10 @@ export function NumberInput({
         className
       )}
     >
-      <button
-        type="button"
-        className="flex h-full w-8 items-center justify-center text-muted transition-colors hover:bg-text/[0.06] hover:text-text disabled:opacity-40"
-        onClick={() => commit(value - step)}
-        disabled={disabled || value <= min}
-        aria-label="Giảm"
-        tabIndex={-1}
-      >
-        <Minus className="h-3.5 w-3.5" />
-      </button>
       <input
         type="number"
         aria-label={ariaLabel}
-        className="h-full w-14 min-w-0 bg-transparent text-center text-[13px] font-medium text-text outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className="h-full w-20 min-w-0 bg-transparent px-3 text-left text-[13px] font-medium text-text outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         value={value}
         min={Number.isFinite(min) ? min : undefined}
         max={Number.isFinite(max) ? max : undefined}
@@ -251,17 +239,7 @@ export function NumberInput({
         }}
         onBlur={() => commit(value)}
       />
-      <button
-        type="button"
-        className="flex h-full w-8 items-center justify-center text-muted transition-colors hover:bg-text/[0.06] hover:text-text disabled:opacity-40"
-        onClick={() => commit(value + step)}
-        disabled={disabled || value >= max}
-        aria-label="Tăng"
-        tabIndex={-1}
-      >
-        <Plus className="h-3.5 w-3.5" />
-      </button>
-      {(unit || suffix) && <span className="pr-2.5 text-[11px] font-medium text-faint">{unit ?? suffix}</span>}
+      {(unit || suffix) && <span className="pr-3 text-[11px] font-medium text-faint">{unit ?? suffix}</span>}
     </div>
   )
 }
