@@ -288,10 +288,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
             const isBusy = busyScene === scene.id || scene.flowStatus === 'dang_chay'
             const statusText = isBusy ? (p?.message || 'Đang xử lý...') : (scene.flowStatus === 'xong' ? 'Đã tạo xong.' : scene.flowStatus === 'loi' ? (scene.flowNote || 'Lỗi khi tạo ảnh.') : 'Chưa chạy.')
             const refs = sceneRefImages(scene, scenes)
-            const resultImage = scene.flowImages.find((img) => img.chosen && img.url) ?? scene.flowImages.find((img) => img.url) ?? null
-            const resultIndex = scene.flowImages.findIndex((img) => img === resultImage)
-            const percent = p?.percent ?? resultImage?.percent ?? null
-            const chosen = Boolean(resultImage?.chosen)
+            const percent = p?.percent ?? null
 
             return (
               <div key={scene.id} className="px-4 py-3">
@@ -313,92 +310,133 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                   </Button>
                 </div>
 
-                <div className="grid gap-3 md:grid-cols-[220px_minmax(0,1fr)]">
+                <div className="grid gap-3 md:grid-cols-[240px_minmax(0,1fr)]">
                   {/* Bên trái: ảnh gốc / kết hợp */}
-                  <div className="rounded-xl border border-border/70 bg-black/20 p-2">
-                    <div className="mb-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-faint">
-                      Ảnh gốc cảnh {scene.idx}{refs.length > 1 ? ` (${refs.map((r) => r.label).join(' + ')})` : ''}
+                  <div className="rounded-xl border border-border/70 bg-black/20 p-3">
+                    <div className="mb-2 text-[10px] font-medium uppercase tracking-[0.08em] text-faint">
+                      Ảnh gốc cảnh {scene.idx}
                     </div>
-                    <div className={cn('grid gap-1.5', refs.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
-                      {(refs.length > 0 ? refs : [{ src: '', label: '' }]).slice(0, 4).map((ref, i) => (
-                        <div key={i} className="overflow-hidden rounded-lg border border-border/70 bg-black/40">
-                          <div className="aspect-[9/16] w-full">
-                            {ref.src ? (
-                              <img src={ref.src} alt={ref.label} className="h-full w-full object-cover" loading="lazy" />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center text-faint"><ImageIcon className="h-4 w-4" /></div>
+                    {refs.length === 0 ? (
+                      <div className="aspect-[9/16] w-full overflow-hidden rounded-lg border border-border/70 bg-black/40 flex items-center justify-center text-faint">
+                        <ImageIcon className="h-5 w-5" />
+                      </div>
+                    ) : refs.length === 1 ? (
+                      <div className="overflow-hidden rounded-lg border border-border/70 bg-black/40">
+                        <div className="aspect-[9/16] w-full">
+                          <img src={refs[0]!.src} alt={refs[0]!.label} className="h-full w-full object-cover" loading="lazy" />
+                        </div>
+                        <div className="px-1 py-1 text-center text-[10px] text-faint">{refs[0]!.label}</div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col items-center gap-2">
+                        {refs.slice(0, 4).map((ref, i) => (
+                          <div key={i} className="w-full">
+                            <div className="overflow-hidden rounded-lg border border-border/70 bg-black/40 shadow-sm">
+                              <div className="aspect-[9/16] w-full">
+                                <img src={ref.src} alt={ref.label} className="h-full w-full object-cover" loading="lazy" />
+                              </div>
+                              <div className="px-1 py-1 text-center text-[10px] text-faint">{ref.label}</div>
+                            </div>
+                            {i < Math.min(refs.length, 4) - 1 && (
+                              <div className="flex items-center justify-center py-1">
+                                <span className="flex h-6 w-6 items-center justify-center rounded-full border border-accent/40 bg-accent/10 text-[12px] font-semibold text-accent">+</span>
+                              </div>
                             )}
                           </div>
-                          {ref.label && <div className="px-1 py-0.5 text-center text-[9px] text-faint">{ref.label}</div>}
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    )}
+                    {refs.length > 1 && (
+                      <div className="mt-2 text-center text-[10px] text-faint">{refs.map((r) => r.label).join(' + ')}</div>
+                    )}
                   </div>
 
-                  {/* Bên phải: ảnh Flow trả về */}
+                  {/* Bên phải: ảnh Flow trả về (4 khung như Flow) */}
                   <div className="rounded-xl border border-border/70 bg-text/[0.012] p-2.5">
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-faint">Ảnh Flow trả về</div>
-                      {percent !== null && isBusy && <span className="text-[11px] font-medium text-accent">{percent}%</span>}
+                      {isBusy && <span className="text-[11px] font-medium text-accent">{percent !== null ? `${percent}%` : statusText}</span>}
                     </div>
 
-                    <div className={cn('relative overflow-hidden rounded-xl border bg-black/30', chosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70')}>
-                      <div className="aspect-[9/16] w-full max-h-[520px] mx-auto">
-                        {resultImage?.url ? (
-                          <img src={resultImage.url} alt={`Ảnh Flow cảnh ${scene.idx}`} className="h-full w-full object-contain bg-black/40" loading="lazy" />
-                        ) : (
-                          <div className="flex h-full min-h-[280px] w-full flex-col items-center justify-center gap-2 text-faint">
-                            {isBusy ? (
-                              <>
-                                <Loader2 className="h-6 w-6 animate-spin text-accent" />
-                                <span className="text-[11px] text-muted">{statusText}</span>
-                                {percent !== null && <span className="text-[18px] font-semibold text-accent">{percent}%</span>}
-                              </>
-                            ) : (
-                              <>
-                                <ImageIcon className="h-6 w-6" />
-                                <span className="text-[11px]">Chưa có ảnh</span>
-                              </>
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                      {Array.from({ length: 4 }, (_, index) => {
+                        const image = scene.flowImages[index] ?? null
+                        const imgChosen = Boolean(image?.chosen)
+                        const loading = !image?.url && isBusy
+                        const imgPercent = image?.percent ?? (loading ? percent : null)
+                        return (
+                          <div key={index} className={cn('group relative overflow-hidden rounded-xl border bg-black/30', imgChosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70')}>
+                            <div className="aspect-[9/16] w-full">
+                              {image?.url ? (
+                                <img src={image.url} alt={`Ảnh Flow ${index + 1} cảnh ${scene.idx}`} className="h-full w-full object-cover" loading="lazy" />
+                              ) : (
+                                <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-faint">
+                                  {loading ? (
+                                    <>
+                                      <Loader2 className="h-5 w-5 animate-spin text-accent" />
+                                      <span className="text-[10.5px] text-muted">Đang tạo...</span>
+                                      {imgPercent !== null && <span className="text-[12px] font-medium text-accent">{imgPercent}%</span>}
+                                    </>
+                                  ) : (
+                                    <>
+                                      <ImageIcon className="h-5 w-5" />
+                                      <span className="text-[10.5px]">Chưa có ảnh</span>
+                                    </>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="pointer-events-none absolute left-1.5 top-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[9.5px] font-medium text-white">
+                              Ảnh {index + 1}
+                            </div>
+                            {imgPercent !== null && !image?.url && (
+                              <div className="pointer-events-none absolute right-1.5 top-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[9.5px] font-medium text-white">
+                                {imgPercent}%
+                              </div>
+                            )}
+                            {imgChosen && (
+                              <div className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-md bg-success px-1.5 py-0.5 text-[9px] font-medium text-black">
+                                <Check className="h-2.5 w-2.5" />
+                                Đã chọn
+                              </div>
+                            )}
+
+                            {image?.url && (
+                              <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-gradient-to-t from-black/85 to-transparent px-1.5 pb-1.5 pt-6">
+                                <Button
+                                  variant={imgChosen ? 'soft' : 'primary'}
+                                  size="xs"
+                                  leftIcon={Check}
+                                  disabled={imgChosen || isBusy}
+                                  onClick={() => void chooseImage(scene.id, index)}
+                                  title="Chọn ảnh này làm ảnh chính thức của cảnh."
+                                >
+                                  {imgChosen ? 'Đã chọn' : 'Chọn'}
+                                </Button>
+                                <Button
+                                  variant="secondary"
+                                  size="xs"
+                                  leftIcon={RotateCcw}
+                                  disabled={busyScene !== null || runningAll}
+                                  onClick={() => void rerunImage(scene.id, index)}
+                                  title="Làm lại ảnh này."
+                                >
+                                  Làm lại
+                                </Button>
+                              </div>
                             )}
                           </div>
-                        )}
+                        )
+                      })}
+                    </div>
+
+                    {isBusy && statusText && (
+                      <div className="mt-2 flex items-center gap-2 rounded-lg border border-border/70 bg-text/[0.02] px-3 py-2 text-[11px] text-muted">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                        <span className="truncate">{statusText}</span>
                       </div>
-
-                      {chosen && (
-                        <div className="absolute right-2 top-2 flex items-center gap-1 rounded-md bg-success px-2 py-1 text-[10px] font-medium text-black">
-                          <Check className="h-3 w-3" />
-                          Đã chọn
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        leftIcon={RotateCcw}
-                        disabled={busyScene !== null || runningAll || !resultImage?.url}
-                        onClick={() => void rerunImage(scene.id, Math.max(0, resultIndex))}
-                        title="Làm lại ảnh này (Flow sẽ dùng lại câu lệnh ở trên)."
-                      >
-                        Làm lại
-                      </Button>
-                      <Button
-                        variant={chosen ? 'success' : 'primary'}
-                        size="sm"
-                        leftIcon={Check}
-                        disabled={!resultImage?.url || chosen || isBusy}
-                        onClick={() => void chooseImage(scene.id, Math.max(0, resultIndex))}
-                        title="Chọn ảnh này làm ảnh chính thức của cảnh."
-                      >
-                        {chosen ? 'Đã chọn' : 'Chọn'}
-                      </Button>
-                      {resultImage?.url && (
-                        <span className="text-[10.5px] text-faint">
-                          {chosen ? `Đã chọn ảnh cho cảnh ${scene.idx}.` : 'Xem ảnh rồi bấm Chọn hoặc Làm lại.'}
-                        </span>
-                      )}
-                    </div>
+                    )}
                   </div>
                 </div>
               </div>
