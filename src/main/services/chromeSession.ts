@@ -152,6 +152,40 @@ function chromePath(): string {
   return tool.path
 }
 
+/**
+ * Đưa cửa sổ Chrome ra khỏi màn hình khi tool tự chạy, hoặc kéo lại vào màn hình
+ * khi người dùng bấm “Đăng nhập”. Dùng DevTools để không phụ thuộc tên cửa sổ Windows.
+ */
+async function positionSessionWindow(port: number, wsPath: string, hidden: boolean): Promise<void> {
+  let cdp: CdpConnection | null = null
+  try {
+    cdp = await CdpConnection.connect(`ws://127.0.0.1:${port}${wsPath}`, 5000)
+    const targets = await cdp.send<{ targetInfos: Array<{ targetId: string; type: string }> }>('Target.getTargets')
+    const targetId = targets.targetInfos.find((target) => target.type === 'page')?.targetId
+    if (!targetId) return
+    const { windowId } = await cdp.send<{ windowId: number }>('Browser.getWindowForTarget', { targetId })
+    if (!Number.isFinite(windowId)) return
+    if (hidden) {
+      await cdp.send('Browser.setWindowBounds', {
+        windowId,
+        bounds: { windowState: 'normal', left: -32000, top: -32000 }
+      })
+      return
+    }
+    const [width, height] = chromeWindowSize().split('x').map((value) => Number(value))
+    await cdp.send('Browser.setWindowBounds', {
+      windowId,
+      bounds: { windowState: 'normal', left: 80, top: 60, width: width || 1280, height: height || 900 }
+    })
+    const attached = await cdp.send<{ sessionId: string }>('Target.attachToTarget', { targetId, flatten: true })
+    await cdp.send('Page.bringToFront', {}, attached.sessionId).catch(() => undefined)
+  } catch (error) {
+    logger.warn('chrome', 'Không chỉnh được vị trí cửa sổ Chrome', { hidden, error: String(error) })
+  } finally {
+    cdp?.close()
+  }
+}
+
 function sessionInfo(
   account: Account,
   laneId: string | null,
@@ -194,7 +228,12 @@ async function waitForPort(profileDir: string, startedAt: number, child: ChildPr
   throw new Error('timeout')
 }
 
-async function launchSession(account: Account, profileDir: string, laneId: string | null): Promise<BrowserSessionInfo> {
+async function launchSession(
+  account: Account,
+  profileDir: string,
+  laneId: string | null,
+  hidden: boolean
+): Promise<BrowserSessionInfo> {
   const chrome = chromePath()
   fs.mkdirSync(profileDir, { recursive: true })
   const portFile = portFileFor(profileDir)
@@ -212,6 +251,8 @@ async function launchSession(account: Account, profileDir: string, laneId: strin
     '--disable-blink-features=AutomationControlled',
     '--lang=vi',
     `--window-size=${chromeWindowSize()}`,
+    // Chạy ngầm: đặt cửa sổ ngoài màn hình để không che tool khi tự động làm việc.
+    ...(hidden ? ['--window-position=-32000,-32000'] : []),
     loginUrlFor(account.service)
   ]
   logger.info('chrome', `Mở phiên cho “${account.label}”`, { service: account.service, profileDir })
@@ -265,6 +306,7 @@ async function launchSession(account: Account, profileDir: string, laneId: strin
   const info = sessionInfo(account, laneId, profileDir, ownership.pid as number, parsed.port)
   live.set(info.id, { info, wsPath: parsed.wsPath, child })
   saveRow(info)
+  await positionSessionWindow(parsed.port, parsed.wsPath, hidden)
   child.on('exit', () => {
     void (async () => {
       // Chrome đôi khi tách tiến trình trình duyệt khỏi tiến trình vừa gọi.
@@ -346,8 +388,12 @@ export function startReconciliation(): void {
     })
 }
 
-export async function openAccountSession(accountId: string): Promise<BrowserSessionInfo> {
+export async function openAccountSession(
+  accountId: string,
+  options: { hidden?: boolean } = {}
+): Promise<BrowserSessionInfo> {
   if (reconcilePromise) await reconcilePromise
+  const hidden = options.hidden ?? true
   const account = getAccount(accountId)
   const profile = profileForAccount(account)
 
@@ -358,18 +404,20 @@ export async function openAccountSession(accountId: string): Promise<BrowserSess
       entry.info.alive = true
       entry.info.isOurs = true
       entry.info.pid = ownership.pid
+      await positionSessionWindow(entry.info.port, entry.wsPath, hidden)
       return entry.info
     }
     live.delete(id)
     deleteRow(id)
   }
 
-  return launchSession(account, profile.profileDir, profile.laneId)
+  return launchSession(account, profile.profileDir, profile.laneId, hidden)
 }
 
 export async function openLogin(accountId: string): Promise<{ label: string; session: BrowserSessionInfo }> {
   const account = getAccount(accountId)
-  const session = await openAccountSession(account.id)
+  // Đăng nhập là thao tác tay: luôn kéo cửa sổ Chrome vào màn hình.
+  const session = await openAccountSession(account.id, { hidden: false })
   return { label: account.label, session }
 }
 

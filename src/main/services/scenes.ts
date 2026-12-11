@@ -448,9 +448,12 @@ export async function importSourceVideo(input: ImportSourceInput): Promise<Impor
   const db = getDb()
   db.run('DELETE FROM scenes WHERE project_id = ?', project.id)
 
+  // Giữ link nguồn đã tải trước đó: bấm “Lấy cảnh” không được xoá link khỏi dự án.
+  const savedSourceUrl = input.sourceUrl?.trim() || project.sourceUrl || null
+
   const created = createScenes(project.id, {
     sourcePath,
-    sourceUrl: input.sourceUrl?.trim() || null,
+    sourceUrl: savedSourceUrl,
     caption: finalCaption,
     hashtags: finalHashtags,
     productName: input.productName?.trim() || project.productName,
@@ -464,7 +467,7 @@ export async function importSourceVideo(input: ImportSourceInput): Promise<Impor
     hashtags: finalHashtags,
     productName: input.productName?.trim() || project.productName,
     productInfo: input.productInfo?.trim() || project.productInfo,
-    sourceUrl: input.sourceUrl?.trim() || null
+    sourceUrl: savedSourceUrl
   })
   db.run(
     `UPDATE projects SET step_current = 1, step_status = ?, updated_at = ? WHERE id = ?`,

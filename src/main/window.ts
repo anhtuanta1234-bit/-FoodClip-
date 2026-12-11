@@ -85,6 +85,8 @@ export function createMainWindow(): BrowserWindow {
   if (saved?.maximized) window.maximize()
 
   window.once('ready-to-show', () => {
+    // Luôn mở toàn màn hình khi khởi động, kể cả lần đầu chưa có trạng thái đã lưu.
+    window.maximize()
     window.show()
   })
 

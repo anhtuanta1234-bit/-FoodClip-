@@ -232,6 +232,10 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
           // Hiển thị đúng danh sách "Đính kèm" Gem trả về: đúng số, đúng thứ tự trái → phải,
           // giữ cả ảnh lặp (ví dụ "ảnh 2 + ảnh 2"). Không tự thêm/bớt ảnh.
           const imageNumbers = scene.gemImages
+          const hasGemImages = imageNumbers.length > 0
+          // Chưa chạy Gemini thì vẫn hiện ảnh gốc của cảnh (ảnh đã lấy ở Bước 1)
+          // để ảnh không bị mất khi sang Bước 2.
+          const previewNumbers = hasGemImages ? imageNumbers : [scene.idx]
           return (
             <div
               key={scene.id}
@@ -255,7 +259,9 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-faint">
                     {scene.gemAngle ? <span>Góc máy: {scene.gemAngle}</span> : null}
                     <span>
-                      {imageNumbers.length > 0 ? `Đính ảnh: ${imageNumbers.map((n) => `ảnh ${n}`).join(' + ')}` : 'Không đính ảnh'}
+                      {hasGemImages
+                        ? `Đính ảnh: ${imageNumbers.map((n) => `ảnh ${n}`).join(' + ')}`
+                        : 'Chưa có đính kèm từ Gem — đang hiện ảnh gốc của cảnh'}
                     </span>
                   </div>
                 </div>
@@ -271,40 +277,34 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
               <div className="flex gap-3 px-3 py-3">
                 <div className="flex w-[176px] shrink-0 flex-col gap-1.5">
                   <div className="text-[10.5px] font-medium text-accent">
-                    {imageNumbers.length > 0
+                    {hasGemImages
                       ? `Cảnh ${scene.idx}: ảnh ${imageNumbers.join(' + ')}`
-                      : `Cảnh ${scene.idx}: không đính ảnh`}
+                      : `Cảnh ${scene.idx}: ảnh gốc`}
                   </div>
-                  {imageNumbers.length > 0 ? (
-                    <div className="flex flex-wrap gap-1">
-                      {imageNumbers.map((imageNo, imageIndex) => {
-                        const source = sceneByNumber.get(imageNo)
-                        return (
-                          <figure key={`${imageNo}-${imageIndex}`} className="w-[82px]">
-                            {source?.thumbUrl ? (
-                              <img
-                                src={source.thumbUrl}
-                                alt={`Ảnh ${imageNo}`}
-                                className="aspect-[9/16] w-full rounded-md border border-border/60 bg-black/30 object-cover"
-                                loading="lazy"
-                              />
-                            ) : (
-                              <div className="flex aspect-[9/16] w-full items-center justify-center rounded-md border border-dashed border-border/70 text-faint">
-                                <ImageIcon className="h-4 w-4" />
-                              </div>
-                            )}
-                            <figcaption className="mt-0.5 text-center text-[10px] text-faint">
-                              ảnh {imageNo}
-                            </figcaption>
-                          </figure>
-                        )
-                      })}
-                    </div>
-                  ) : (
-                    <div className="flex aspect-[9/16] w-[82px] items-center justify-center rounded-lg border border-dashed border-border/70 text-faint">
-                      <ImageIcon className="h-4 w-4" />
-                    </div>
-                  )}
+                  <div className="flex flex-wrap gap-1">
+                    {previewNumbers.map((imageNo, imageIndex) => {
+                      const source = sceneByNumber.get(imageNo)
+                      return (
+                        <figure key={`${imageNo}-${imageIndex}`} className="w-[82px]">
+                          {source?.thumbUrl ? (
+                            <img
+                              src={source.thumbUrl}
+                              alt={`Ảnh ${imageNo}`}
+                              className="aspect-[9/16] w-full rounded-md border border-border/60 bg-black/30 object-cover"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <div className="flex aspect-[9/16] w-full items-center justify-center rounded-md border border-dashed border-border/70 text-faint">
+                              <ImageIcon className="h-4 w-4" />
+                            </div>
+                          )}
+                          <figcaption className="mt-0.5 text-center text-[10px] text-faint">
+                            {hasGemImages ? `ảnh ${imageNo}` : 'ảnh gốc'}
+                          </figcaption>
+                        </figure>
+                      )
+                    })}
+                  </div>
                 </div>
 
                 <div className="min-w-0 flex-1">

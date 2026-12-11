@@ -414,7 +414,7 @@ function Step1Panel({
       const split = splitCaption(caption)
       const result = await api.scenes.importSource({
         projectId: project.id,
-        sourceUrl: null,
+        sourceUrl: sourceUrl.trim() ? extractUrl(sourceUrl) : null,
         localPath: null,
         caption: split.caption || caption.trim() || null,
         hashtags: split.tags.length > 0 ? split.tags.map((tag) => `#${tag}`).join(' ') : hashtags.trim() || null,
