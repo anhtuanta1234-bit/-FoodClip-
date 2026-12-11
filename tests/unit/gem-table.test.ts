@@ -16,8 +16,9 @@ describe('parseImageRefs', () => {
     expect(parseImageRefs('')).toEqual([])
   })
 
-  it('bỏ số trùng nhưng giữ thứ tự', () => {
-    expect(parseImageRefs('ảnh 2 + ảnh 3 + ảnh 2')).toEqual([2, 3])
+  it('giữ cả ảnh trùng đúng thứ tự Gem trả', () => {
+    expect(parseImageRefs('ảnh 2 + ảnh 3 + ảnh 2')).toEqual([2, 3, 2])
+    expect(parseImageRefs('Đính kèm: ảnh 2 + ảnh 2 (nền có bày túi)')).toEqual([2, 2])
   })
 })
 
@@ -88,8 +89,44 @@ describe('parseGemResponse', () => {
     ].join('\n')
     const result = parseGemResponse(text)
     expect(result.rows.map((r) => r.sceneNo)).toEqual([1, 2])
+    expect(result.rows[0]!.images).toEqual([1, 2])
     expect(result.rows[0]!.prompt).toContain('Vertical 9:16 photo')
     expect(result.rows[0]!.prompt).not.toContain('Đính kèm')
+  })
+
+  it('đọc đúng khung Gem: Cảnh N, Đính kèm và ô Plaintext', () => {
+    const text = [
+      'Cảnh 1: Bày mẹt bánh dừa nướng và bao bì (mẹt tre) – eye-level straight-on',
+      'Đính kèm: ảnh 2 + ảnh 2 (nền có bày túi)',
+      'Plaintext',
+      'Vertical 9:16 photo. Replace the entire original background, keep the same wicker tray.',
+      '',
+      'Cảnh 2: Bẻ đôi bánh dừa nướng khoe nhân dẻo (tay cầm) – first-person POV holding',
+      'Đính kèm: ảnh 1 + ảnh 2',
+      'Vertical 9:16 photo. Close-up of two hands breaking a coconut cake.'
+    ].join('\n')
+    const result = parseGemResponse(text)
+    expect(result.rows.map((row) => row.sceneNo)).toEqual([1, 2])
+    expect(result.rows[0]!.name).toBe('Bày mẹt bánh dừa nướng và bao bì (mẹt tre)')
+    expect(result.rows[0]!.angle).toBe('eye-level straight-on')
+    expect(result.rows[0]!.images).toEqual([2, 2])
+    expect(result.rows[0]!.prompt).toContain('Vertical 9:16 photo')
+    expect(result.rows[0]!.prompt).not.toContain('Đính kèm')
+    expect(result.rows[0]!.prompt).not.toContain('Plaintext')
+    expect(result.rows[1]!.images).toEqual([1, 2])
+    expect(result.rows[1]!.angle).toBe('first-person POV holding')
+  })
+
+  it('đọc dòng "Cảnh N" dạng cột tab, ảnh đính kèm nằm trên tiêu đề', () => {
+    const text = [
+      'Cảnh 1:\tLy trà sữa\t45-degree high angle\tẢnh 2 + Ảnh 2',
+      'Vertical 9:16 photo. Giữ nguyên ly trà sữa và topping.'
+    ].join('\n')
+    const result = parseGemResponse(text)
+    expect(result.rows[0]!.name).toBe('Ly trà sữa')
+    expect(result.rows[0]!.angle).toBe('45-degree high angle')
+    expect(result.rows[0]!.images).toEqual([2, 2])
+    expect(result.rows[0]!.prompt).toBe('Vertical 9:16 photo. Giữ nguyên ly trà sữa và topping.')
   })
 
   it('trả rỗng khi câu trả lời chưa có dữ liệu', () => {

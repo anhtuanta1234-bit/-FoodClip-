@@ -51,7 +51,7 @@ function looksLikeTableRow(line: string): boolean {
   return trimmed.split('\t').length >= 2
 }
 
-/** Chuyển "ảnh 3 + ảnh 2" hoặc "3, 2" thành danh sách số ảnh, giữ đúng thứ tự. */
+/** Chuyển "ảnh 3 + ảnh 2" hoặc "3, 2" thành danh sách số ảnh, giữ đúng thứ tự và cả ảnh trùng. */
 export function parseImageRefs(cell: string | null | undefined): number[] {
   const text = (cell ?? '').trim()
   if (!text) return []
@@ -61,7 +61,7 @@ export function parseImageRefs(cell: string | null | undefined): number[] {
   const result: number[] = []
   const push = (value: number): void => {
     if (!Number.isFinite(value) || value < 1 || value > 999) return
-    if (!result.includes(value)) result.push(value)
+    result.push(value)
   }
 
   const explicit = /(?:ảnh|anh|hình|hinh|image|img|photo)\s*#?\s*(\d+)/gi
@@ -189,9 +189,9 @@ function parsePromptBlocks(text: string): Map<number, string> {
         // Tên file ảnh/video lẫn vào khung
         if (/^[\w .-]+\.(?:webp|png|jpe?g|gif|mp4)$/i.test(trimmed)) return false
         const f = foldVi(trimmed)
-        if (/^(dinh anh|anh dinh|dinh kem|ten canh|ten|scene name|attach)\s*[:-]/.test(f)) return false
+        if (/^(dinh kem(?:\s*anh)?|dinh anh(?:\s*kem)?|anh dinh|anh kem|ten canh|ten|scene name|attach(?:ed)?)\s*[:-]/.test(f)) return false
         // Nhãn giao diện Gem / material icons
-        if (/^(plaintext|markdown|plain text|code|arrow_cir|arrow_circle|content_copy|copy|sao chep|edit|chinh sua)$/.test(f)) return false
+        if (/^(plaintext|markdown|plain text|code|arrow_cir|arrow_circle|content_copy|copy|sao chep|sao chép|edit|chinh sua)$/.test(f)) return false
         if (/^\d+\s+nguon\s+khac$/i.test(f)) return false
         if (/^(nguon khac|sources?)$/i.test(f)) return false
         return true
@@ -209,12 +209,8 @@ function parsePromptBlocks(text: string): Map<number, string> {
     if (sceneNo != null) {
       flush()
       currentScene = sceneNo
-      // Nếu cùng dòng có nội dung sau "Cảnh N:" / "Ảnh N:" thì giữ lại phần đó
-      const rest = line
-        .replace(/^\s*(?:\*\*|#+\s*)?(?:cảnh|canh|scene)\s*#?\s*\d+\b\s*[:.)\-–—]?\s*/i, '')
-        .replace(/^\s*(?:\*\*|#+\s*)?(?:ảnh|anh|hinh|image|img)\s*#?\s*\d+\s*[:.)\-–—]?\s*/i, '')
-        .trim()
-      if (rest) body.push(rest)
+      // Không lấy phần chữ trên dòng "Cảnh N: ..." làm prompt.
+      // Prompt thật nằm trong khung Plaintext ngay bên dưới tiêu đề cảnh.
       continue
     }
     if (currentScene != null) body.push(line)
@@ -235,41 +231,90 @@ function parsePromptBlocks(text: string): Map<number, string> {
   return map
 }
 
+const ANGLE_HINT =
+  /(góc|angle|degree|độ|pov|eye[- ]level|macro|close[- ]?up|overhead|top[- ]down|straight[- ]on|side|front|shot|frame|view)/i
+
+/** Tách "Tên cảnh – góc máy" (hoặc các cột ngăn bằng tab) thành hai phần. */
+function splitNameAngle(text: string): { name: string | null; angle: string | null } {
+  const firstLine = (text.split('\n')[0] ?? '').replace(/^[-*•]\s*/, '').trim()
+  if (!firstLine) return { name: null, angle: null }
+
+  // Dạng cột ngăn bằng tab: "Tên cảnh \t 45-degree high angle \t Ảnh 6 + Ảnh 3"
+  const cells = firstLine
+    .split('\t')
+    .map((cell) => cell.trim())
+    .filter(Boolean)
+  if (cells.length >= 2) {
+    const name = cells[0] || null
+    const angle = cells.slice(1).find((cell) => ANGLE_HINT.test(cell)) ?? null
+    return { name, angle }
+  }
+
+  const parts = firstLine.split(/\s+[–—]\s+|\s+-\s+/)
+  if (parts.length >= 2) {
+    const last = parts[parts.length - 1]!.trim()
+    if (ANGLE_HINT.test(last)) {
+      const name = parts.slice(0, -1).join(' - ').trim()
+      return { name: name || null, angle: last || null }
+    }
+  }
+  return { name: firstLine, angle: null }
+}
+
+function stripMetaLines(body: string): string {
+  return body
+    .split('\n')
+    .filter((line) => {
+      const trimmed = line.trim()
+      if (!trimmed) return false
+      if (trimmed.startsWith('|')) return false
+      if (/^[\w .-]+\.(?:webp|png|jpe?g|gif|mp4)$/i.test(trimmed)) return false
+      const f = foldVi(trimmed)
+      if (/^(dinh kem(?:\s*anh)?|dinh anh(?:\s*kem)?|anh dinh|anh kem|ten canh|ten|scene name|attach(?:ed)?)\s*[:-]/.test(f)) return false
+      if (/^(plaintext|plain text|markdown|code|content_copy|copy|sao chep|sao chép|edit|chinh sua)$/.test(f)) return false
+      return true
+    })
+    .join('\n')
+    .trim()
+}
+
 function parseLooseSections(lines: string[]): GemRow[] {
   const rows: GemRow[] = []
-  let current: { sceneNo: number; lines: string[] } | null = null
+  let current: { sceneNo: number; heading: string; lines: string[] } | null = null
   const flush = (): void => {
     if (!current) return
-    const text = current.lines.join('\n').trim()
-    let name: string | null = null
-    let prompt: string | null = null
-    let images: number[] = []
-    const nameMatch = text.match(/(?:tên(?:\s*cảnh)?|ten)\s*[:\-–—]\s*(.+)/i)
-    if (nameMatch) name = nameMatch[1]!.split('\n')[0]!.trim()
-    const promptMatch = text.match(/(?:prompt|câu\s*lệnh|mo\s*ta|mô\s*tả)\s*[:\-–—]\s*([\s\S]+)/i)
-    if (promptMatch) prompt = cleanPromptText(promptMatch[1]!.trim())
-    const imageMatch = text.match(/(?:đính\s*ảnh|dinh\s*anh|ảnh\s*đính)\s*[:\-–—]\s*([^\n]+)/i)
-    if (imageMatch) images = parseImageRefs(imageMatch[1])
-    if (!name && !prompt) {
-      const firstLine = text
-        .split('\n')
-        .map((line) => line.trim())
-        .find((line) => line.length > 0 && !/^(?:đính\s*ảnh|dinh\s*anh|ảnh|anh)\s*[:\-–—]/i.test(line))
-      if (firstLine) {
-        name = firstLine.replace(/^[-*•]\s*/, '')
-        prompt = name
-      }
+    const body = current.lines.join('\n').trim()
+    const { name, angle } = splitNameAngle(current.heading)
+    // Gem có thể ghi "Đính kèm:" hoặc "Đính ảnh:" — đọc cả hai.
+    const imageMatch = body.match(
+      /(?:đính\s*kèm(?:\s*ảnh)?|dinh\s*kem(?:\s*anh)?|đính\s*ảnh(?:\s*kèm)?|dinh\s*anh(?:\s*kem)?|ảnh\s*(?:đính|kèm)|anh\s*(?:dinh|kem)|attach(?:ed)?(?:\s*images?)?)\s*[:\-–—]\s*([^\n]+)/i
+    )
+    let images = imageMatch ? parseImageRefs(imageMatch[1]) : []
+    // Một số khung ghi ảnh đính kèm ngay trên dòng "Cảnh N" (cột ngăn bằng tab).
+    if (images.length === 0 && /(ảnh|anh|hình|hinh|image|img)/i.test(current.heading)) {
+      images = parseImageRefs(current.heading)
     }
-    if (name || prompt) {
-      rows.push({ sceneNo: current.sceneNo, name, angle: null, prompt: prompt ?? name, images, raw: text })
+    const fallbackPrompt = stripMetaLines(body)
+    const prompt = fallbackPrompt ? cleanPromptText(fallbackPrompt) : null
+    if (name || prompt || images.length > 0) {
+      rows.push({
+        sceneNo: current.sceneNo,
+        name,
+        angle,
+        prompt: prompt ?? name,
+        images,
+        raw: body || current.heading
+      })
     }
     current = null
   }
   for (const line of lines) {
-    const match = line.match(/^\s*(?:cảnh|canh|scene)\s*#?\s*(\d+)\s*[:\-–—]?\s*(.*)$/i)
-    if (match) {
+    const heading =
+      line.match(/^\s*(?:\*\*|#+\s*)?(?:cảnh|canh|scene)\s*#?\s*(\d+)\b\s*[:.)\-–—]?\s*(.*)$/i) ||
+      line.match(/^\s*(?:\*\*|#+\s*)?(?:ảnh|anh|hình|hinh|image|img)\s*#?\s*(\d+)\s*[:.)\-–—]\s*(.*)$/i)
+    if (heading) {
       flush()
-      current = { sceneNo: Number(match[1]), lines: match[2] ? [match[2]] : [] }
+      current = { sceneNo: Number(heading[1]), heading: heading[2] ?? '', lines: [] }
       continue
     }
     if (current) current.lines.push(line)
@@ -332,9 +377,10 @@ export interface PromptCardRef {
   text: string
 }
 
+/** So khớp bộ ảnh kể cả ảnh lặp (Gem có thể trả "ảnh 2 + ảnh 2"). */
 function sameImageSet(a: number[], b: number[]): boolean {
-  const left = [...new Set(a)].sort((x, y) => x - y)
-  const right = [...new Set(b)].sort((x, y) => x - y)
+  const left = [...a].sort((x, y) => x - y)
+  const right = [...b].sort((x, y) => x - y)
   return left.length === right.length && left.every((value, index) => value === right[index])
 }
 

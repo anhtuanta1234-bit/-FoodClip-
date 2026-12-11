@@ -240,7 +240,8 @@ async function collectPromptCards(page: BrowserPage): Promise<PromptCard[]> {
       const responseLen = lastResponse ? (lastResponse.innerText || '').length : 0
 
       const cards = []
-      const seen = []
+      const seenEls = []
+      const seenCards = []
 
       const scan = (root, limitLen) => {
         if (!root) return
@@ -250,6 +251,9 @@ async function collectPromptCards(page: BrowserPage): Promise<PromptCard[]> {
           return !/(chia sẻ|share|liên kết|link|tải xuống|download|tạo lại|regenerate|thích|không thích|good|bad|read aloud|nghe)/.test(label)
         })
         buttons.forEach((el) => {
+          // Một nút có thể khớp cả <button> lẫn icon bên trong: chỉ nhận một lần.
+          if (seenEls.some((prev) => prev === el || prev.contains(el) || el.contains(prev))) return
+          seenEls.push(el)
           let card = el.parentElement
           for (let i = 0; i < 8 && card && card !== root; i++) {
             const text = card.innerText || ''
@@ -257,13 +261,13 @@ async function collectPromptCards(page: BrowserPage): Promise<PromptCard[]> {
             card = card.parentElement
           }
           if (!card) return
+          // Nhiều nút trong cùng một khung thì chỉ lấy khung một lần.
+          if (seenCards.some((prev) => prev === card || prev.contains(card) || card.contains(prev))) return
           const text = (card.innerText || '').trim()
           if (text.length < 20) return
           // Bỏ nút "sao chép toàn bộ câu trả lời".
           if (limitLen > 0 && text.length > limitLen * 0.7) return
-          const key = text.slice(0, 160)
-          if (seen.indexOf(key) >= 0) return
-          seen.push(key)
+          // Không bỏ qua khung có cùng phần mở đầu (prompt các cảnh thường giống nhau).
           let scene = null
           const m = text.match(/(?:^|\\n)\\s*(?:\\*\\*|#+\\s*)?(?:cảnh|canh|scene)\\s*#?\\s*(\\d+)\\b/i)
           if (m) scene = Number(m[1])
@@ -283,15 +287,15 @@ async function collectPromptCards(page: BrowserPage): Promise<PromptCard[]> {
             }
           }
           const index = cards.length
+          seenCards.push(card)
           el.setAttribute('data-fc-copy', String(index))
           cards.push({ index, scene: scene && scene > 0 && scene <= 999 ? scene : null, text })
         })
       }
 
-      // Ưu tiên khung nằm trong câu trả lời mới nhất; nếu không thấy thì quét cả trang
-      // (một số Gem hiện prompt trong bảng/canvas riêng).
+      // CHỈ lấy khung trong câu trả lời mới nhất. Không quét cả trang để tránh
+      // nhặt nhầm prompt của lần chạy cũ (dễ ra sai sản phẩm).
       scan(lastResponse, responseLen)
-      if (cards.length === 0) scan(document.body, responseLen)
       return cards
     })()`
   )
@@ -304,7 +308,9 @@ async function clickCopyButton(page: BrowserPage, index: number): Promise<boolea
       const el = document.querySelector('[data-fc-copy="' + ${JSON.stringify(String(index))} + '"]')
       if (!el) return false
       try { el.scrollIntoView({ block: 'center' }) } catch {}
-      el.click()
+      // Nếu bắt được icon bên trong nút thì bấm chính nút cha cho chắc.
+      const target = el.closest('button, [role="button"]') || el
+      target.click()
       return true
     })()`
   )
@@ -323,7 +329,7 @@ function cleanCopiedPrompt(raw: string): string {
       if (/^[\w .-]+\.(?:webp|png|jpe?g|gif|mp4)$/i.test(trimmed)) return false
       if (/^\d+\s+nguồn\s+khác$/i.test(trimmed)) return false
       const f = trimmed.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
-      if (/^(dinh anh|anh dinh|dinh kem|ten canh|ten|scene name|attach)\s*[:-]/.test(f)) return false
+      if (/^(dinh kem(?:\s*anh)?|dinh anh(?:\s*kem)?|anh dinh|anh kem|ten canh|ten|scene name|attach(?:ed)?)\s*[:-]/.test(f)) return false
       return true
     })
     .join('\n')
@@ -400,11 +406,8 @@ function applyRows(projectId: string, rows: GemRow[]): { updated: number; missin
     if (prompt && prompt === (GEMINI_IMAGE_COMMAND || '').trim()) prompt = null
     if (!prompt) prompt = (row.name ?? '').trim() || null
     // Chỉ ghi đè ảnh đính kèm khi Gem có trả ảnh; giữ ảnh cũ nếu dòng thiếu cột ảnh.
-    // Giữ đúng thứ tự "từ trái qua phải" như bảng Gem, chỉ bỏ ảnh trùng.
-    const images =
-      row.images.length > 0
-        ? [...new Set(row.images)]
-        : [...new Set(scene.gemImages ?? [])]
+    // Giữ đúng thứ tự "từ trái qua phải" và cả ảnh lặp y như Gem trả (ví dụ "ảnh 2 + ảnh 2").
+    const images = row.images.length > 0 ? [...row.images] : [...(scene.gemImages ?? [])]
     saveSceneGem(scene.id, prompt, images, { name: row.name ?? null, angle: row.angle ?? null })
     const productImage = productImageForRow({ ...row, images }, byIdx)
     if (productImage) setSceneProductImage(scene.id, productImage)

@@ -229,10 +229,9 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
       <div className="grid gap-3 xl:grid-cols-2">
         {scenes.map((scene) => {
           const hasPrompt = (scene.gemPrompt ?? '').trim().length > 0
-          // Đảm bảo ảnh của chính cảnh (ảnh scene.idx) luôn xuất hiện, kèm theo ảnh đính kèm.
-          const imageNumbers = scene.gemImages.includes(scene.idx)
-            ? scene.gemImages
-            : [scene.idx, ...scene.gemImages]
+          // Hiển thị đúng danh sách "Đính kèm" Gem trả về: đúng số, đúng thứ tự trái → phải,
+          // giữ cả ảnh lặp (ví dụ "ảnh 2 + ảnh 2"). Không tự thêm/bớt ảnh.
+          const imageNumbers = scene.gemImages
           return (
             <div
               key={scene.id}
@@ -278,10 +277,10 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
                   </div>
                   {imageNumbers.length > 0 ? (
                     <div className="flex flex-wrap gap-1">
-                      {imageNumbers.map((imageNo) => {
+                      {imageNumbers.map((imageNo, imageIndex) => {
                         const source = sceneByNumber.get(imageNo)
                         return (
-                          <figure key={imageNo} className="w-[82px]">
+                          <figure key={`${imageNo}-${imageIndex}`} className="w-[82px]">
                             {source?.thumbUrl ? (
                               <img
                                 src={source.thumbUrl}

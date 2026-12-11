@@ -268,11 +268,11 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
                     </div>
                   )}
                   <div className="grid grid-cols-3 gap-1">
-                    {scene.gemImages.map((imageNo) => {
+                    {scene.gemImages.map((imageNo, imageIndex) => {
                       const source = sceneByNumber.get(imageNo)
                       return source?.thumbUrl ? (
                         <img
-                          key={imageNo}
+                          key={`${imageNo}-${imageIndex}`}
                           src={source.thumbUrl}
                           alt={`Ảnh ${imageNo}`}
                           className="aspect-square w-full rounded border border-border/60 object-cover"
