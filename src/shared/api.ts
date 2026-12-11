@@ -23,6 +23,7 @@ import type {
   PrepareSourceInput,
   PrepareSourceResult,
   Project,
+  ProjectNameCheck,
   ProjectOpenResult,
   ProjectSummary,
   Scene,
@@ -73,6 +74,7 @@ export interface FoodToolApi {
   projects: {
     list(): Promise<ApiResult<ProjectSummary[]>>
     create(input: CreateProjectInput): Promise<ApiResult<Project>>
+    checkName(name: string, excludeId?: string | null): Promise<ApiResult<ProjectNameCheck>>
     open(id: string): Promise<ApiResult<ProjectOpenResult>>
     rename(id: string, name: string): Promise<ApiResult<Project>>
     duplicate(id: string): Promise<ApiResult<Project>>

@@ -483,6 +483,15 @@ export interface CreateProjectInput {
   hashtags?: string
 }
 
+/** Kết quả kiểm tra tên dự án khi người dùng đang nhập (không ném lỗi). */
+export interface ProjectNameCheck {
+  ok: boolean
+  /** Tên đã được làm sạch để lưu. */
+  value: string
+  reason: 'length' | 'invalid' | 'reserved' | 'duplicate' | null
+  messageVi: string | null
+}
+
 export interface UpdateProjectMetaInput {
   caption?: string | null
   hashtags?: string | null

@@ -22,6 +22,7 @@ import type {
   PrepareSourceInput,
   PrepareSourceResult,
   Project,
+  ProjectNameCheck,
   Scene,
   ScenePatch,
   SkillCreateInput,
@@ -39,6 +40,7 @@ import { getAllSettings, resetSettingsGroup, setSettings } from '../services/set
 import { ensureYtDlp } from '../services/tools'
 import { checkForUpdate, consumeUpdateSuccess, downloadUpdate, installUpdate } from '../services/update'
 import {
+  checkProjectName,
   createProject,
   duplicateProject,
   listProjects,
@@ -271,6 +273,11 @@ export function registerIpc(): void {
   handle<CreateProjectInput, Project>(IPC.projectsCreate, (input) => {
     requireRoot()
     return createProject(input)
+  })
+
+  handle<{ name: string; excludeId?: string | null }, ProjectNameCheck>(IPC.projectsCheckName, ({ name, excludeId }) => {
+    requireRoot()
+    return checkProjectName(name ?? '', excludeId ?? null)
   })
 
   handle<string, ReturnType<typeof openProject>>(IPC.projectsOpen, (id) => {

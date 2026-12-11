@@ -56,6 +56,7 @@ const api: FoodToolApi = {
   projects: {
     list: () => invoke(IPC.projectsList),
     create: (input: CreateProjectInput) => invoke(IPC.projectsCreate, input),
+    checkName: (name, excludeId) => invoke(IPC.projectsCheckName, { name, excludeId }),
     open: (id) => invoke(IPC.projectsOpen, id),
     rename: (id, name) => invoke(IPC.projectsRename, { id, name }),
     duplicate: (id) => invoke(IPC.projectsDuplicate, id),

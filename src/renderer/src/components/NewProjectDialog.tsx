@@ -3,7 +3,7 @@ import { FolderPlus, Hash, Sparkles } from 'lucide-react'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button, FieldLabel, Input, Textarea } from '@/components/ui/primitives'
 import { useCreateProject } from '@/hooks/useData'
-import { errorText } from '@/lib/bridge'
+import { api, errorText } from '@/lib/bridge'
 import { toast, useUi } from '@/stores/ui'
 import { normalizeProjectName, validateProjectName } from '@shared/name-utils'
 import { splitCaption } from '@shared/scene-utils'
@@ -26,6 +26,8 @@ export function NewProjectDialog({
   const [productInfo, setProductInfo] = useState('')
   const [captionRaw, setCaptionRaw] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [nameCheck, setNameCheck] = useState<{ ok: boolean; message: string | null } | null>(null)
+  const [checkingName, setCheckingName] = useState(false)
   const createProject = useCreateProject()
   const navigate = useUi((state) => state.navigate)
 
@@ -36,15 +38,64 @@ export function NewProjectDialog({
       setProductInfo('')
       setCaptionRaw('')
       setError(null)
+      setNameCheck(null)
+      setCheckingName(false)
     }
   }, [open])
 
+  // Tự động kiểm tra tên khi người dùng đang nhập, báo lỗi ngay dưới ô tên dự án.
+  useEffect(() => {
+    if (!open) return
+    const raw = name
+    if (raw.trim().length === 0) {
+      setNameCheck(null)
+      setCheckingName(false)
+      return
+    }
+    const validation = validateProjectName(raw)
+    if (!validation.ok) {
+      setNameCheck({ ok: false, message: NAME_HINTS[validation.reason] ?? 'Tên dự án chưa hợp lệ' })
+      setCheckingName(false)
+      return
+    }
+    let cancelled = false
+    setNameCheck(null)
+    setCheckingName(true)
+    const timer = setTimeout(() => {
+      void api.projects
+        .checkName(raw)
+        .then((result) => {
+          if (cancelled) return
+          setCheckingName(false)
+          if (result.ok) {
+            setNameCheck({ ok: result.data.ok, message: result.data.messageVi })
+          } else {
+            setNameCheck({ ok: false, message: result.error.messageVi })
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setCheckingName(false)
+        })
+    }, 350)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [name, open])
+
   const split = useMemo(() => splitCaption(captionRaw), [captionRaw])
+
+  const nameError = nameCheck && !nameCheck.ok ? nameCheck.message : null
+  const shownError = nameError ?? error
 
   const submit = async (): Promise<void> => {
     const validation = validateProjectName(name)
     if (!validation.ok) {
       setError(NAME_HINTS[validation.reason] ?? 'Tên dự án chưa hợp lệ')
+      return
+    }
+    if (nameError) {
+      setError(nameError)
       return
     }
     setError(null)
@@ -89,7 +140,7 @@ export function NewProjectDialog({
           <Input
             autoFocus
             value={name}
-            invalid={Boolean(error)}
+            invalid={Boolean(shownError)}
             placeholder="Ví dụ: Bánh tráng trộn — video 1"
             onChange={(event) => {
               setName(event.target.value)
@@ -102,7 +153,13 @@ export function NewProjectDialog({
           <p className="mt-1.5 text-[11px] leading-relaxed text-faint">
             Tên này cũng là tên thư mục dự án, không được trùng với dự án khác.
           </p>
-          {error && <p className="mt-1.5 text-[11.5px] text-danger">{error}</p>}
+          {shownError ? (
+            <p className="mt-1.5 text-[11.5px] text-danger">{shownError}</p>
+          ) : checkingName ? (
+            <p className="mt-1.5 text-[11.5px] text-faint">Đang kiểm tra tên…</p>
+          ) : nameCheck?.ok ? (
+            <p className="mt-1.5 text-[11.5px] text-muted">Tên hợp lệ, có thể tạo dự án.</p>
+          ) : null}
         </div>
 
         <div>

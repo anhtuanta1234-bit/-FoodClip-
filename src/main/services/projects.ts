@@ -1,13 +1,21 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { CreateProjectInput, Project, ProjectOpenResult, ProjectSummary, Scene, StepStatus } from '@shared/types'
+import type {
+  CreateProjectInput,
+  Project,
+  ProjectNameCheck,
+  ProjectOpenResult,
+  ProjectSummary,
+  Scene,
+  StepStatus
+} from '@shared/types'
 import { FoodToolError } from '@shared/errors'
 import { ensureProjectFolders, getDataRoot } from '../paths'
 import { writeJsonAtomic } from '../path-utils'
 import { mediaUrlFor } from '../protocol'
 import { assertInside, uniqueSlug, validateProjectName } from '@shared/paths-core'
-import { findBareVideoConflict } from '@shared/name-utils'
+import { findBareVideoConflict, normalizeProjectName } from '@shared/name-utils'
 import { dayFolderName } from '@shared/excel-utils'
 import { getDb } from '../db'
 import { dayDirFor, pickProjectFolder, projectDirFromRel } from '../storage'
@@ -227,33 +235,61 @@ export function getProjectById(id: string): Project {
   return toProject(row)
 }
 
-function bareConflictError(conflict: { name: string }): FoodToolError {
-  return new FoodToolError('DUPLICATE_NAME', {
-    messageVi: `Tên này bị trùng với dự án "${conflict.name}". "… - video 1" và "… - video 2" không trùng nhau, nhưng "… - video" (không số) thì trùng. Hãy thêm số video hoặc đổi tên khác.`
+/**
+ * Kiểm tra tên dự án khi người dùng đang nhập: độ dài/ký tự, trùng chính xác,
+ * và trùng kiểu "- video" không số. Dùng chung cho tạo mới, đổi tên và kiểm tra trực tiếp.
+ */
+export function checkProjectName(raw: string, excludeId?: string | null): ProjectNameCheck {
+  const value = normalizeProjectName(raw ?? '')
+  const validation = validateProjectName(raw ?? '')
+  if (!validation.ok) {
+    const messageVi =
+      validation.reason === 'reserved'
+        ? 'Tên này không dùng được trên Windows. Hãy chọn tên khác.'
+        : validation.reason === 'length'
+          ? 'Tên dự án cần từ 3 đến 60 ký tự.'
+          : 'Tên dự án không được chứa \\ / : * ? " < > |'
+    return { ok: false, value, reason: validation.reason, messageVi }
+  }
+  const db = getDb()
+  const existing = excludeId
+    ? db.all<{ id: string; name: string }>('SELECT id, name FROM projects WHERE id <> ?', excludeId)
+    : db.all<{ id: string; name: string }>('SELECT id, name FROM projects')
+  const duplicate = existing.find((row) => row.name.toLowerCase() === validation.value.toLowerCase())
+  if (duplicate) {
+    return {
+      ok: false,
+      value: validation.value,
+      reason: 'duplicate',
+      messageVi: `Tên dự án “${duplicate.name}” đã được dùng. Hãy thêm số video hoặc chọn tên khác.`
+    }
+  }
+  // "- video" không số thì trùng; "- video 1" / "- video 2" khác số thì không trùng
+  const conflict = findBareVideoConflict(validation.value, existing, excludeId ?? undefined)
+  if (conflict) {
+    return {
+      ok: false,
+      value: validation.value,
+      reason: 'duplicate',
+      messageVi: `Tên này trùng với dự án “${conflict.name}”. “- video 1” và “- video 2” không trùng nhau, nhưng “- video” (không số) thì trùng. Hãy thêm số video hoặc đổi tên khác.`
+    }
+  }
+  return { ok: true, value: validation.value, reason: null, messageVi: null }
+}
+
+function throwNameCheckError(check: ProjectNameCheck): never {
+  throw new FoodToolError(check.reason === 'duplicate' ? 'DUPLICATE_NAME' : 'INVALID_NAME', {
+    messageVi: check.messageVi ?? undefined
   })
 }
 
 export function createProject(input: CreateProjectInput): Project {
-  const validation = validateProjectName(input.name ?? '')
-  if (!validation.ok) {
-    throw new FoodToolError('INVALID_NAME', {
-      messageVi:
-        validation.reason === 'reserved'
-          ? 'Tên này không dùng được trên Windows. Hãy chọn tên khác.'
-          : 'Tên dự án cần từ 3 đến 60 ký tự và không chứa \\ / : * ? " < > |'
-    })
-  }
+  const check = checkProjectName(input.name ?? '')
+  if (!check.ok) throwNameCheckError(check)
+  const validation = { ok: true as const, value: check.value }
   const db = getDb()
   const existing = db.all<{ id: string; slug: string; name: string }>('SELECT id, slug, name FROM projects')
   const slug = uniqueSlug(validation.value, existing.map((row) => row.slug))
-  // Kiểm tra trùng tên chính xác
-  const duplicate = db.get<{ id: string }>('SELECT id FROM projects WHERE lower(name) = lower(?)', validation.value)
-  if (duplicate) {
-    throw new FoodToolError('DUPLICATE_NAME')
-  }
-  // "- video" không số thì trùng; "- video 1" / "- video 2" khác số thì không trùng
-  const conflict = findBareVideoConflict(validation.value, existing)
-  if (conflict) throw bareConflictError(conflict)
   const id = randomUUID()
   const now = Date.now()
   const dayKey = dayFolderName(new Date(now))
@@ -337,20 +373,12 @@ export function openProject(id: string): ProjectOpenResult {
 }
 
 export function renameProject(id: string, name: string): Project {
-  const validation = validateProjectName(name)
-  if (!validation.ok) throw new FoodToolError('INVALID_NAME')
   const db = getDb()
   const current = db.get<ProjectRow>('SELECT * FROM projects WHERE id = ?', id)
   if (!current) throw new FoodToolError('UNKNOWN', { messageVi: 'Không tìm thấy dự án này' })
-  const duplicate = db.get<{ id: string }>(
-    'SELECT id FROM projects WHERE lower(name) = lower(?) AND id <> ?',
-    validation.value,
-    id
-  )
-  if (duplicate) throw new FoodToolError('DUPLICATE_NAME')
-  const others = db.all<{ id: string; name: string }>('SELECT id, name FROM projects WHERE id <> ?', id)
-  const conflict = findBareVideoConflict(validation.value, others, id)
-  if (conflict) throw bareConflictError(conflict)
+  const check = checkProjectName(name, id)
+  if (!check.ok) throwNameCheckError(check)
+  const validation = { ok: true as const, value: check.value }
   const currentDir = dirForRow(current)
   const targetDir = pickProjectFolder(path.dirname(currentDir), validation.value, id)
   let relDir = current.rel_dir

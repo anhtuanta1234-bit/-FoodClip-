@@ -16,6 +16,7 @@ export const IPC = {
 
   projectsList: 'projects:list',
   projectsCreate: 'projects:create',
+  projectsCheckName: 'projects:check-name',
   projectsOpen: 'projects:open',
   projectsRename: 'projects:rename',
   projectsDuplicate: 'projects:duplicate',
