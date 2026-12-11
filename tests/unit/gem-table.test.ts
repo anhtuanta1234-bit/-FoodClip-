@@ -174,6 +174,70 @@ describe('parseGemResponse', () => {
   it('trả rỗng khi câu trả lời chưa có dữ liệu', () => {
     expect(parseGemResponse('Mình chưa hiểu yêu cầu.').rows).toEqual([])
   })
+
+  it('đọc đủ 7 cảnh liên tiếp, không mất cảnh cuối', () => {
+    const parts = []
+    for (let i = 1; i <= 7; i++) {
+      parts.push(`Cảnh ${i}: Tên cảnh ${i} – angle`)
+      parts.push(`Đính kèm: ảnh ${i} + ảnh 2`)
+      parts.push('Plaintext')
+      parts.push(`Prompt cảnh ${i} nội dung đủ dài để vượt ngưỡng.`)
+      parts.push('')
+    }
+    const result = parseGemResponse(parts.join('\n'))
+    expect(result.rows.map((r) => r.sceneNo)).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(result.rows[6]!.prompt).toContain('Prompt cảnh 7')
+    expect(result.rows[6]!.images).toEqual([7, 2])
+  })
+
+  it('đọc đủ 6 cảnh khi Gem đánh số riêng và có khối nền chung', () => {
+    const text = [
+      'bright open-air Vietnamese specialty shop veranda flooded with natural daylight',
+      '',
+      'Cảnh 1: Bao bì sản phẩm – eye-level straight-on',
+      'Đính kèm: ảnh 2',
+      'Plaintext',
+      'Prompt scene 1 full text.',
+      '',
+      'Cảnh 2: Bày đầy trên đĩa – 45-degree high angle',
+      'Đính kèm: ảnh 3 + ảnh 2',
+      'Plaintext',
+      'Prompt scene 2 full text.',
+      '',
+      'Cảnh 3: Cầm ba cây – POV',
+      'Đính kèm: ảnh 4 + ảnh 2',
+      'Plaintext',
+      'Prompt scene 3 full text.',
+      '',
+      'Cảnh 4: Bẻ đôi lộ nhân – macro detail',
+      'Đính kèm: ảnh 5 + ảnh 2',
+      'Plaintext',
+      'Prompt scene 4 full text.',
+      '',
+      'Cảnh 5: Chiên trên chảo – side angle',
+      'Đính kèm: ảnh 1 + ảnh 2',
+      'Plaintext',
+      'Prompt scene 5 full text.',
+      '',
+      'Cảnh 6: Cơm lạp xưởng – top-down',
+      'Đính kèm: ảnh 6 + ảnh 2',
+      'Plaintext',
+      'Prompt scene 6 full text.',
+      '',
+      'Mẹo chỉnh nhanh: thêm chi tiết nếu cần.'
+    ].join('\n')
+    const result = parseGemResponse(text)
+    expect(result.rows.map((r) => r.sceneNo)).toEqual([1, 2, 3, 4, 5, 6])
+    expect(result.rows.map((r) => r.images)).toEqual([[2], [3, 2], [4, 2], [5, 2], [1, 2], [6, 2]])
+    expect(result.rows.map((r) => r.prompt)).toEqual([
+      'Prompt scene 1 full text.',
+      'Prompt scene 2 full text.',
+      'Prompt scene 3 full text.',
+      'Prompt scene 4 full text.',
+      'Prompt scene 5 full text.',
+      'Prompt scene 6 full text.'
+    ])
+  })
 })
 
 describe('matchPromptCard', () => {

@@ -5,7 +5,7 @@ import { FoodToolError } from '@shared/errors'
 import { IPC } from '@shared/ipc'
 import { GEMINI_IMAGE_COMMAND, GEMINI_VIDEO_COMMAND } from '@shared/constants'
 import { validateGemUrl } from '@shared/gem'
-import { parseGemResponse, matchPromptCard, parseImageRefs, type GemRow } from '@shared/gem-table'
+import { parseGemResponse, matchPromptCard, parseImageRefs, sameImageSet, type GemRow } from '@shared/gem-table'
 import { getAllSettings } from './settings'
 import { getProjectById, setGemState, setVideoGemState, completeStep } from './projects'
 import {
@@ -219,9 +219,9 @@ async function readAnswer(page: BrowserPage): Promise<GeminiAnswer> {
       // (prompt có thể chứa chữ này khiến tool chờ mãi không xong).
       const busy = Boolean(
         document.querySelector(
-          'button[aria-label*="Stop"], button[aria-label*="Dừng"], button[aria-label*="Dung"], .thinking-indicator'
+          'button[aria-label*="Stop"], button[aria-label*="Dừng"], button[aria-label*="Dung"], button[aria-label*="Stop responding"], button[mattooltip*="Stop"], .thinking-indicator, mat-icon[fonticon="stop"]'
         )
-      ) || /(đang tạo|đang viết|đang xử lý|generating|thinking)/i.test(body.slice(-600))
+      ) || /(đang tạo|đang viết|đang xử lý|generating|thinking|đang trả lời)/i.test(body.slice(-800))
       return {
         text: text.slice(0, 60000),
         tableText,
@@ -268,17 +268,23 @@ async function waitForAnswer(
         stableCount = same ? stableCount + 1 : 0
         lastText = answer.text
         best = { answer, rows: parsed.rows }
-        // Chờ câu trả lời ổn định thật sự (ít nhất 2 nhịp liên tiếp) để không lấy
-        // thiếu các cảnh cuối khi Gem còn đang viết.
+        // Chờ câu trả lời ổn định thật sự để không lấy thiếu các cảnh cuối khi Gem còn đang viết.
         const enoughScenes =
           expectedScenes > 0 &&
           parsed.rows.length >= expectedScenes &&
           parsed.rows.every((row) => (row.prompt ?? '').trim().length >= 30)
-        if (!answer.busy && (stableCount >= 2 || (enoughScenes && stableCount >= 1))) return best
+        // Đủ số cảnh + prompt thật: chỉ cần 1 nhịp ổn định khi Gem đã dừng.
+        if (!answer.busy && enoughScenes && stableCount >= 1) return best
+        // Không biết số cảnh kỳ vọng: đợi 2 nhịp ổn định.
+        if (!answer.busy && expectedScenes <= 0 && stableCount >= 2) return best
+        // Có cảnh nhưng chưa đủ số kỳ vọng: chỉ nhận khi đã dừng và ổn định lâu hơn
+        // (tránh cắt giữa chừng khi Gem tạm ngắt quãng / busy detection lệch).
+        if (!answer.busy && expectedScenes > 0 && !enoughScenes && stableCount >= 5) return best
       }
     }
     await delay(1500)
   }
+  // Hết giờ: dùng kết quả tốt nhất đã có (nếu có) để tránh mất trắng.
   if (best) return best
   throw new FoodToolError('UNKNOWN', {
     messageVi: 'Gem chưa trả về bảng cảnh và prompt',
@@ -524,16 +530,24 @@ function applyRows(projectId: string, rows: GemRow[]): { updated: number; missin
   const seen = new Set<number>()
   let updated = 0
   for (const row of rows) {
-    const scene = byIdx.get(row.sceneNo)
-    if (!scene) continue
-    seen.add(row.sceneNo)
+    // Ưu tiên khớp theo đúng bộ ảnh đính kèm (Gem có thể đánh lại số Cảnh theo thứ tự riêng).
+    // Fallback: khớp theo số Cảnh Gem trả.
+    let scene = byIdx.get(row.sceneNo)
+    if (row.images.length > 0) {
+      const byImages = scenes.filter((s) => s.gemImages.length > 0 && sameImageSet(s.gemImages, row.images))
+      const unique = byImages.length === 1 ? byImages[0] : null
+      if (unique && !seen.has(unique.idx)) scene = unique
+      else if (unique && scene && seen.has(scene.idx)) scene = unique
+    }
+    if (!scene || seen.has(scene.idx)) continue
+    seen.add(scene.idx)
     // Chỉ lưu prompt thật Gem trả về. Tuyệt đối không lấy tên cảnh làm prompt:
     // làm vậy sẽ khiến Bước 3 dùng nhầm tên cảnh thay cho câu lệnh tạo ảnh.
     let prompt = (row.prompt ?? '').trim() || null
     // Không nhận nhầm câu lệnh/tiêu đề rác làm prompt.
     if (prompt && /^@?[a-z0-9_-]{3,}$/i.test(prompt)) prompt = null
     if (prompt && prompt === (GEMINI_IMAGE_COMMAND || '').trim()) prompt = null
-    // Chỉ ghi đè ảnh đính kèm khi Gem có trả ảnh; giữ ảnh cũ nếu dòng thiếu cột ảnh.
+    // Chỉ ghi đè ảnh đính kèm khi Gem có trả ảnh; giữ ảnh cũ nếu đang thiếu cột ảnh.
     // Giữ đúng thứ tự "từ trái qua phải" và cả ảnh lặp y như Gem trả (ví dụ "ảnh 2 + ảnh 2").
     const images = row.images.length > 0 ? [...row.images] : [...(scene.gemImages ?? [])]
     saveSceneGem(scene.id, prompt, images, { name: row.name ?? null, angle: row.angle ?? null })
@@ -548,10 +562,18 @@ function applyRows(projectId: string, rows: GemRow[]): { updated: number; missin
 function applyVideoRows(projectId: string, rows: GemRow[]): { updated: number; missing: number } {
   const scenes = listScenes(projectId)
   const byIdx = new Map(scenes.map((scene) => [scene.idx, scene]))
+  const seen = new Set<number>()
   let updated = 0
   for (const row of rows) {
-    const scene = byIdx.get(row.sceneNo)
-    if (!scene) continue
+    let scene = byIdx.get(row.sceneNo)
+    if (row.images.length > 0) {
+      const byImages = scenes.filter((s) => s.gemImages.length > 0 && sameImageSet(s.gemImages, row.images))
+      const unique = byImages.length === 1 ? byImages[0] : null
+      if (unique && !seen.has(unique.idx)) scene = unique
+      else if (unique && scene && seen.has(scene.idx)) scene = unique
+    }
+    if (!scene || seen.has(scene.idx)) continue
+    seen.add(scene.idx)
     const prompt = (row.prompt ?? row.name ?? '').trim()
     if (!prompt) continue
     saveScenePromptVideo(scene.id, prompt)

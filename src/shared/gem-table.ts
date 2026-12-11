@@ -191,7 +191,7 @@ function parsePromptBlocks(text: string): Map<number, string> {
     const code = joined.match(/```[a-zA-Z]*\s*([\s\S]*?)```/)
     if (code) joined = code[1]!.trim()
     // Bỏ các dòng meta kiểu "Đính ảnh: ..." / "Tên cảnh: ..." và rác giao diện Gem.
-    const filtered = joined
+    const filteredLines = joined
       .split('\n')
       .filter((line) => {
         const trimmed = line.trim()
@@ -202,14 +202,19 @@ function parsePromptBlocks(text: string): Map<number, string> {
         const f = foldVi(trimmed)
         if (/^(dinh kem(?:\s*anh)?|dinh anh(?:\s*kem)?|anh dinh|anh kem|ten canh|ten|scene name|attach(?:ed)?)\s*[:-]/.test(f)) return false
         // Nhãn giao diện Gem / material icons
-        if (/^(plaintext|markdown|plain text|code|arrow_cir\w*|content_copy|copy|sao chep|sao chép|edit|chinh sua)$/.test(f)) return false
+        if (/^(plaintext|markdown|plain text|code|arrow_cir\w*|content_copy|copy|sao chep|sao chAcp|edit|chinh sua)$/.test(f)) return false
         if (ICON_LINE.test(f)) return false
         if (/^\d+\s+nguon\s+khac$/i.test(f)) return false
         if (/^(nguon khac|sources?)$/i.test(f)) return false
         return true
       })
-      .join('\n')
-      .trim()
+    // Cắt phần mẹo/ghi chú đuôi mà Gem đôi khi chèn sau prompt cuối.
+    while (filteredLines.length > 0 && !filteredLines[filteredLines.length - 1]!.trim()) filteredLines.pop()
+    while (filteredLines.length > 0 && isPromptBlockEnd(filteredLines[filteredLines.length - 1]!)) {
+      filteredLines.pop()
+      while (filteredLines.length > 0 && !filteredLines[filteredLines.length - 1]!.trim()) filteredLines.pop()
+    }
+    const filtered = filteredLines.join('\n').trim()
     const prompt = cleanPromptText(filtered)
     if (prompt) map.set(currentScene, prompt)
     currentScene = null
@@ -227,7 +232,7 @@ function parsePromptBlocks(text: string): Map<number, string> {
     }
     if (currentScene != null) {
       // Gặp mục gợi ý sau ô Plaintext cuối thì kết thúc cảnh hiện tại.
-      if (body.join('\n').trim().length > 80 && isPromptBlockEnd(line)) {
+      if (body.join('\n').trim().length > 20 && isPromptBlockEnd(line)) {
         flush()
         continue
       }
@@ -399,7 +404,8 @@ export interface PromptCardRef {
 }
 
 /** So khớp bộ ảnh kể cả ảnh lặp (Gem có thể trả "ảnh 2 + ảnh 2"). */
-function sameImageSet(a: number[], b: number[]): boolean {
+/** So khớp bộ ảnh kể cả ảnh lặp (Gem có thể trả "ảnh 2 + ảnh 2"). */
+export function sameImageSet(a: number[], b: number[]): boolean {
   const left = [...a].sort((x, y) => x - y)
   const right = [...b].sort((x, y) => x - y)
   return left.length === right.length && left.every((value, index) => value === right[index])
