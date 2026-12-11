@@ -166,10 +166,15 @@ async function positionSessionWindow(port: number, wsPath: string, hidden: boole
     const { windowId } = await cdp.send<{ windowId: number }>('Browser.getWindowForTarget', { targetId })
     if (!Number.isFinite(windowId)) return
     if (hidden) {
+      // Ẩn khỏi màn hình khi tool tự chạy; vẫn giữ phiên để mở tay khi cần đăng nhập.
       await cdp.send('Browser.setWindowBounds', {
         windowId,
-        bounds: { windowState: 'normal', left: -32000, top: -32000 }
-      })
+        bounds: { windowState: 'minimized' }
+      }).catch(() => undefined)
+      await cdp.send('Browser.setWindowBounds', {
+        windowId,
+        bounds: { windowState: 'normal', left: -32000, top: -32000, width: 1280, height: 900 }
+      }).catch(() => undefined)
       return
     }
     const [width, height] = chromeWindowSize().split('x').map((value) => Number(value))
