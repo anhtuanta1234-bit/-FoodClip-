@@ -328,22 +328,20 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                         <div className="px-1 py-1 text-center text-[10px] text-faint">{refs[0]!.label}</div>
                       </div>
                     ) : (
-                      <div className="flex flex-col items-center gap-2">
-                        {refs.slice(0, 4).map((ref, i) => (
-                          <div key={i} className="w-full">
-                            <div className="overflow-hidden rounded-lg border border-border/70 bg-black/40 shadow-sm">
-                              <div className="aspect-[9/16] w-full">
-                                <img src={ref.src} alt={ref.label} className="h-full w-full object-cover" loading="lazy" />
-                              </div>
-                              <div className="px-1 py-1 text-center text-[10px] text-faint">{ref.label}</div>
-                            </div>
-                            {i < Math.min(refs.length, 4) - 1 && (
-                              <div className="flex items-center justify-center py-1">
-                                <span className="flex h-6 w-6 items-center justify-center rounded-full border border-accent/40 bg-accent/10 text-[12px] font-semibold text-accent">+</span>
-                              </div>
-                            )}
+                      <div className="aspect-[9/16] w-full overflow-hidden rounded-lg border border-border/70 bg-black/30 p-1.5">
+                        <div className="flex h-full flex-col">
+                          <div className="relative min-h-0 flex-1 overflow-hidden rounded-md border border-border/70 bg-black/40">
+                            <img src={refs[0]!.src} alt={refs[0]!.label} className="h-full w-full object-cover" loading="lazy" />
+                            <span className="absolute left-1 top-1 rounded bg-black/65 px-1 py-0.5 text-[9px] text-white">{refs[0]!.label}</span>
                           </div>
-                        ))}
+                          <div className="flex items-center justify-center py-1 shrink-0">
+                            <span className="flex h-6 w-6 items-center justify-center rounded-full border border-accent/40 bg-accent/10 text-[12px] font-semibold text-accent">+</span>
+                          </div>
+                          <div className="relative min-h-0 flex-1 overflow-hidden rounded-md border border-border/70 bg-black/40">
+                            <img src={refs[1]!.src} alt={refs[1]!.label} className="h-full w-full object-cover" loading="lazy" />
+                            <span className="absolute left-1 top-1 rounded bg-black/65 px-1 py-0.5 text-[9px] text-white">{refs[1]!.label}</span>
+                          </div>
+                        </div>
                       </div>
                     )}
                     {refs.length > 1 && (

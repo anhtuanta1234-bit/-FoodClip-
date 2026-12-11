@@ -5,7 +5,7 @@ export const APP_TAGLINE = 'Xưởng làm video đồ ăn vặt tự động'
 export const PACKAGE_NAME = 'food-clip'
 export const APP_ID = 'com.foodclip.app'
 // Giữ khớp với trường "version" trong package.json.
-export const APP_VERSION = '0.4.22'
+export const APP_VERSION = '0.4.23'
 export const MIN_WINDOW = { width: 1280, height: 760 }
 export const DEFAULT_WINDOW = { width: 1400, height: 900 }
 
