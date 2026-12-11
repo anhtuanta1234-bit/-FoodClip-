@@ -43,7 +43,8 @@ describe('parseGemResponse', () => {
     expect(result.tableFound).toBe(true)
     expect(result.rows.map((row) => row.sceneNo)).toEqual([1, 2, 3])
     expect(result.rows[1]!.images).toEqual([3, 2])
-    expect(result.rows[0]!.prompt).toBe('Ly trà sữa')
+    expect(result.rows[0]!.prompt).toBeNull()
+    expect(result.rows[0]!.name).toBe('Ly trà sữa')
     expect(result.rows[2]!.images).toEqual([])
   })
 
@@ -110,11 +111,27 @@ describe('parseGemResponse', () => {
     expect(result.rows[0]!.name).toBe('Bày mẹt bánh dừa nướng và bao bì (mẹt tre)')
     expect(result.rows[0]!.angle).toBe('eye-level straight-on')
     expect(result.rows[0]!.images).toEqual([2, 2])
-    expect(result.rows[0]!.prompt).toContain('Vertical 9:16 photo')
+    expect(result.rows[0]!.prompt).toBe(
+      'Vertical 9:16 photo. Replace the entire original background, keep the same wicker tray.'
+    )
     expect(result.rows[0]!.prompt).not.toContain('Đính kèm')
     expect(result.rows[0]!.prompt).not.toContain('Plaintext')
     expect(result.rows[1]!.images).toEqual([1, 2])
     expect(result.rows[1]!.angle).toBe('first-person POV holding')
+  })
+
+  it('không lấy tên cảnh làm prompt khi cảnh chưa có ô Plaintext', () => {
+    const text = [
+      'Cảnh 1: Bày mẹt bánh dừa nướng và bao bì (mẹt tre) – eye-level straight-on',
+      'Đính kèm: ảnh 2 + ảnh 2 (nền có bày túi)',
+      'Cảnh 2: Bẻ đôi bánh dừa nướng khoe nhân dẻo (tay cầm) – first-person POV holding',
+      'Đính kèm: ảnh 1'
+    ].join('\n')
+    const result = parseGemResponse(text)
+    expect(result.rows[0]!.name).toBe('Bày mẹt bánh dừa nướng và bao bì (mẹt tre)')
+    expect(result.rows[0]!.images).toEqual([2, 2])
+    expect(result.rows[0]!.prompt).toBeNull()
+    expect(result.rows[1]!.prompt).toBeNull()
   })
 
   it('đọc dòng "Cảnh N" dạng cột tab, ảnh đính kèm nằm trên tiêu đề', () => {
@@ -127,6 +144,31 @@ describe('parseGemResponse', () => {
     expect(result.rows[0]!.angle).toBe('45-degree high angle')
     expect(result.rows[0]!.images).toEqual([2, 2])
     expect(result.rows[0]!.prompt).toBe('Vertical 9:16 photo. Giữ nguyên ly trà sữa và topping.')
+  })
+
+  it('bỏ khối nền chung và mục mẹo sau ô Plaintext cuối', () => {
+    const text = [
+      'bright open-air Vietnamese specialty shop veranda flooded with natural daylight',
+      '',
+      'Cảnh 1: Bày mẹt bánh dừa nướng và bao bì (mẹt tre) – eye-level straight-on',
+      'Đính kèm: ảnh 2 + ảnh 2 (nền có bày túi)',
+      'Plaintext',
+      'Vertical 9:16 photo. Replace the entire original background, keep the same wicker tray.',
+      '',
+      'Mẹo chỉnh nhanh (thêm vào cuối prompt nếu cần chỉnh):',
+      'Sản phẩm nhỏ: the product fills 90% of the frame',
+      '',
+      'thumb_up',
+      'thumb_down',
+      'more_horiz'
+    ].join('\n')
+    const result = parseGemResponse(text)
+    expect(result.rows).toHaveLength(1)
+    expect(result.rows[0]!.sceneNo).toBe(1)
+    expect(result.rows[0]!.images).toEqual([2, 2])
+    expect(result.rows[0]!.prompt).toBe(
+      'Vertical 9:16 photo. Replace the entire original background, keep the same wicker tray.'
+    )
   })
 
   it('trả rỗng khi câu trả lời chưa có dữ liệu', () => {

@@ -27,6 +27,10 @@ export function foldVi(input: string): string {
     .trim()
 }
 
+/** Nhãn icon/material của giao diện Gem lẫn vào phần chữ. */
+const ICON_LINE =
+  /^(?:thumb_up|thumb_down|refresh|more_horiz|more_vert|volume_up|volume_off|volume_mute|share|ios_share|download|north_east|south_east|expand_more|expand_less|keyboard_arrow_\w+|arrow_cir\w*|content_copy|check|close)$/
+
 function splitCells(line: string): string[] {
   const trimmed = line.trim()
   if (!trimmed) return []
@@ -166,6 +170,13 @@ function isSceneHeading(line: string): number | null {
   return null
 }
 
+function isPromptBlockEnd(line: string): boolean {
+  // Sau ô Plaintext cuối cùng, Gem thường chèn mục "Mẹo chỉnh nhanh..." / "Nên chạy trước...".
+  // Cắt tại đây để không nuốt phần gợi ý vào prompt của cảnh.
+  const folded = foldVi(line).replace(/\s+/g, ' ').trim()
+  return /^(meo chinh nhanh|nen chay truoc|luu y|ghi chu|meo)\b[^:]{0,80}:/.test(folded)
+}
+
 function parsePromptBlocks(text: string): Map<number, string> {
   const map = new Map<number, string>()
   const lines = (text ?? '').replace(/\r\n/g, '\n').split('\n')
@@ -191,7 +202,8 @@ function parsePromptBlocks(text: string): Map<number, string> {
         const f = foldVi(trimmed)
         if (/^(dinh kem(?:\s*anh)?|dinh anh(?:\s*kem)?|anh dinh|anh kem|ten canh|ten|scene name|attach(?:ed)?)\s*[:-]/.test(f)) return false
         // Nhãn giao diện Gem / material icons
-        if (/^(plaintext|markdown|plain text|code|arrow_cir|arrow_circle|content_copy|copy|sao chep|sao chép|edit|chinh sua)$/.test(f)) return false
+        if (/^(plaintext|markdown|plain text|code|arrow_cir\w*|content_copy|copy|sao chep|sao chép|edit|chinh sua)$/.test(f)) return false
+        if (ICON_LINE.test(f)) return false
         if (/^\d+\s+nguon\s+khac$/i.test(f)) return false
         if (/^(nguon khac|sources?)$/i.test(f)) return false
         return true
@@ -213,7 +225,14 @@ function parsePromptBlocks(text: string): Map<number, string> {
       // Prompt thật nằm trong khung Plaintext ngay bên dưới tiêu đề cảnh.
       continue
     }
-    if (currentScene != null) body.push(line)
+    if (currentScene != null) {
+      // Gặp mục gợi ý sau ô Plaintext cuối thì kết thúc cảnh hiện tại.
+      if (body.join('\n').trim().length > 80 && isPromptBlockEnd(line)) {
+        flush()
+        continue
+      }
+      body.push(line)
+    }
   }
   flush()
 
@@ -271,7 +290,8 @@ function stripMetaLines(body: string): string {
       if (/^[\w .-]+\.(?:webp|png|jpe?g|gif|mp4)$/i.test(trimmed)) return false
       const f = foldVi(trimmed)
       if (/^(dinh kem(?:\s*anh)?|dinh anh(?:\s*kem)?|anh dinh|anh kem|ten canh|ten|scene name|attach(?:ed)?)\s*[:-]/.test(f)) return false
-      if (/^(plaintext|plain text|markdown|code|content_copy|copy|sao chep|sao chép|edit|chinh sua)$/.test(f)) return false
+      if (/^(plaintext|plain text|markdown|code|arrow_cir\w*|content_copy|copy|sao chep|sao chép|edit|chinh sua)$/.test(f)) return false
+      if (ICON_LINE.test(f)) return false
       return true
     })
     .join('\n')
@@ -301,7 +321,8 @@ function parseLooseSections(lines: string[]): GemRow[] {
         sceneNo: current.sceneNo,
         name,
         angle,
-        prompt: prompt ?? name,
+        // Không dùng tên cảnh thay cho prompt khi Gem chưa trả nội dung Plaintext.
+        prompt: prompt ?? null,
         images,
         raw: body || current.heading
       })
@@ -338,7 +359,7 @@ export function parseGemResponse(text: string): GemParseResult {
       const blockPrompt = promptBlocks.get(row.sceneNo)
       // Ưu tiên prompt chi tiết theo từng cảnh (khối bên dưới bảng). Nếu không có, dùng cột prompt trong bảng.
       const prompt = blockPrompt && blockPrompt.length > 0 ? blockPrompt : row.prompt
-      return { ...row, prompt: prompt ?? row.name }
+      return { ...row, prompt: prompt ?? null }
     })
     return { rows: dedupeRows(merged), tableFound: true, usedPromptColumn: table.usedPromptColumn || promptBlocks.size > 0 }
   }

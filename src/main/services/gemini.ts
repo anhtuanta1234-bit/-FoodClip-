@@ -5,7 +5,7 @@ import { FoodToolError } from '@shared/errors'
 import { IPC } from '@shared/ipc'
 import { GEMINI_IMAGE_COMMAND, GEMINI_VIDEO_COMMAND } from '@shared/constants'
 import { validateGemUrl } from '@shared/gem'
-import { parseGemResponse, matchPromptCard, type GemRow } from '@shared/gem-table'
+import { parseGemResponse, matchPromptCard, parseImageRefs, type GemRow } from '@shared/gem-table'
 import { getAllSettings } from './settings'
 import { getProjectById, setGemState, setVideoGemState, completeStep } from './projects'
 import {
@@ -25,6 +25,34 @@ type GeminiKind = 'image' | 'video'
 
 const COMPOSER_SELECTOR =
   'rich-textarea div[contenteditable="true"], div[contenteditable="true"][role="textbox"], div.ql-editor[contenteditable="true"], textarea'
+
+/**
+ * Trạng thái khung câu trả lời mới nhất của Gem.
+ * - Giao diện Notebook mới: câu trả lời là <section> chứa các ô Plaintext (<pre>).
+ * - Giao diện chat cũ: model-response / .markdown.
+ * `count/textLength/hash` dùng để nhận biết Gem đã trả về câu trả lời MỚI,
+ * tránh đọc lại câu trả lời của lần chạy trước trong cùng cuộc trò chuyện.
+ */
+const ANSWER_STATE_JS = `(() => {
+  const sections = Array.from(document.querySelectorAll('section')).filter((el) => {
+    const text = el.innerText || ''
+    if (text.trim().length < 200) return false
+    if (!el.querySelector('pre[data-testid="code-content"], pre')) return false
+    return /(?:cảnh|canh|scene)\\s*#?\\s*\\d+|đính\\s*kèm|dinh\\s*kem/i.test(text)
+  })
+  const roots = Array.from(document.querySelectorAll('model-response, .model-response-text, .response-content, .markdown'))
+    .filter((el) => el && el.innerText && el.innerText.trim().length > 0)
+  // Giao diện Notebook mới ưu tiên khung <section> để không nhặt nhầm tin nhắn người dùng.
+  const root = sections.length > 0
+    ? sections[sections.length - 1]
+    : roots.length > 0
+      ? roots[roots.length - 1]
+      : (document.querySelector('chat-window-content') || null)
+  const text = root ? (root.innerText || '') : ''
+  let hash = 5381
+  for (let i = 0; i < text.length; i += 1) hash = ((hash * 33) ^ text.charCodeAt(i)) >>> 0
+  return { root, count: sections.length + roots.length, textLength: text.length, hash: String(hash) }
+})()`
 
 function emit(
   projectId: string,
@@ -171,15 +199,15 @@ interface GeminiAnswer {
   text: string
   tableText: string
   busy: boolean
+  key: string
 }
 
 async function readAnswer(page: BrowserPage): Promise<GeminiAnswer> {
   return evaluate<GeminiAnswer>(
     page,
     `(() => {
-      const roots = Array.from(document.querySelectorAll('model-response .markdown, model-response message-content, .model-response-text, .response-content, .markdown'))
-        .filter((el) => el && el.innerText && el.innerText.trim().length > 0)
-      const root = roots.length > 0 ? roots[roots.length - 1] : null
+      const state = ${ANSWER_STATE_JS}
+      const root = state.root
       const tableScope = root || document
       const tables = Array.from(tableScope.querySelectorAll('table'))
       const tableText = tables.map((table) => Array.from(table.rows).map((row) =>
@@ -187,14 +215,40 @@ async function readAnswer(page: BrowserPage): Promise<GeminiAnswer> {
       ).join('\\n')).join('\\n')
       const text = root ? root.innerText : (document.body ? document.body.innerText.slice(-6000) : '')
       const body = document.body ? document.body.innerText : ''
-      const busy = /(đang tạo|đang viết|đang xử lý|generating|thinking|stop response|dừng phản hồi|stop)/i.test(body.slice(-1500)) ||
-        Boolean(document.querySelector('button[aria-label*="Stop"], button[aria-label*="Dừng"], .thinking-indicator'))
-      return { text: text.slice(0, 20000), tableText, busy }
+      // Chỉ dựa vào nút Dừng/đang tạo thật sự; không quét chữ "stop" trong câu trả lời
+      // (prompt có thể chứa chữ này khiến tool chờ mãi không xong).
+      const busy = Boolean(
+        document.querySelector(
+          'button[aria-label*="Stop"], button[aria-label*="Dừng"], button[aria-label*="Dung"], .thinking-indicator'
+        )
+      ) || /(đang tạo|đang viết|đang xử lý|generating|thinking)/i.test(body.slice(-600))
+      return {
+        text: text.slice(0, 60000),
+        tableText,
+        busy,
+        key: state.count + ':' + state.textLength + ':' + state.hash
+      }
     })()`
   )
 }
 
-async function waitForAnswer(page: BrowserPage, timeoutMs: number): Promise<{ answer: GeminiAnswer; rows: GemRow[] }> {
+async function readAnswerKey(page: BrowserPage): Promise<string> {
+  const state = await evaluate<{ count: number; textLength: number; hash: string }>(
+    page,
+    `(() => {
+      const state = ${ANSWER_STATE_JS}
+      return { count: state.count, textLength: state.textLength, hash: state.hash }
+    })()`
+  )
+  return `${state.count}:${state.textLength}:${state.hash}`
+}
+
+async function waitForAnswer(
+  page: BrowserPage,
+  timeoutMs: number,
+  expectedScenes = 0,
+  baselineKey = ''
+): Promise<{ answer: GeminiAnswer; rows: GemRow[] }> {
   const deadline = Date.now() + timeoutMs
   let best: { answer: GeminiAnswer; rows: GemRow[] } | null = null
   let lastText = ''
@@ -202,13 +256,25 @@ async function waitForAnswer(page: BrowserPage, timeoutMs: number): Promise<{ an
   while (Date.now() < deadline) {
     const answer = await readAnswer(page).catch(() => null)
     if (answer) {
+      // Bỏ qua câu trả lời cũ còn nằm trong cuộc trò chuyện: chỉ nhận khi Gem
+      // đã tạo câu trả lời mới (số khung/độ dài/nội dung thay đổi).
+      if (baselineKey && answer.key === baselineKey) {
+        await delay(1500)
+        continue
+      }
       const parsed = parseGemResponse(answer.tableText ? `${answer.tableText}\n${answer.text}` : answer.text)
       if (parsed.rows.length > 0) {
         const same = answer.text === lastText
         stableCount = same ? stableCount + 1 : 0
         lastText = answer.text
         best = { answer, rows: parsed.rows }
-        if (!answer.busy && stableCount >= 1) return best
+        // Chờ câu trả lời ổn định thật sự (ít nhất 2 nhịp liên tiếp) để không lấy
+        // thiếu các cảnh cuối khi Gem còn đang viết.
+        const enoughScenes =
+          expectedScenes > 0 &&
+          parsed.rows.length >= expectedScenes &&
+          parsed.rows.every((row) => (row.prompt ?? '').trim().length >= 30)
+        if (!answer.busy && (stableCount >= 2 || (enoughScenes && stableCount >= 1))) return best
       }
     }
     await delay(1500)
@@ -224,78 +290,123 @@ interface PromptCard {
   index: number
   scene: number | null
   text: string
+  attach: string
+  exact: boolean
 }
 
 /**
- * Tìm các khung prompt Gem trả về (mỗi khung có nút "Sao chép").
- * Trả về thứ tự từ trên xuống và số cảnh đọc được trong khung (nếu khung có ghi "Cảnh N").
+ * Tìm các khung prompt Gem trả về trong câu trả lời mới nhất.
+ * Với giao diện Gem mới, mỗi khung "Plaintext" là một thẻ <pre>: đọc thẳng
+ * nguyên văn nội dung ô đó, rồi tìm dòng "Cảnh N" / "Đính kèm" ngay phía trên.
+ * Cách này không phụ thuộc clipboard nên không bị lệch prompt giữa các cảnh.
  */
 async function collectPromptCards(page: BrowserPage): Promise<PromptCard[]> {
   return evaluate<PromptCard[]>(
     page,
     `(() => {
-      const responses = Array.from(document.querySelectorAll('model-response, .model-response-text, .response-content, .markdown'))
-        .filter((el) => el && el.innerText && el.innerText.trim().length > 0)
-      const lastResponse = responses.length > 0 ? responses[responses.length - 1] : null
-      const responseLen = lastResponse ? (lastResponse.innerText || '').length : 0
-
+      const root = (${ANSWER_STATE_JS}).root
+      if (!root) return []
       const cards = []
-      const seenEls = []
-      const seenCards = []
+      const seenPre = []
+      const clean = (value) => String(value || '').replace(/\\r\\n/g, '\\n').trim()
 
-      const scan = (root, limitLen) => {
-        if (!root) return
-        const buttons = Array.from(root.querySelectorAll('button, [role="button"], mat-icon')).filter((el) => {
-          const label = ((el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || '') + ' ' + (el.getAttribute('fonticon') || '') + ' ' + (el.textContent || '')).toLowerCase()
-          if (!/(sao chép|sao chep|copy|content_copy)/.test(label)) return false
-          return !/(chia sẻ|share|liên kết|link|tải xuống|download|tạo lại|regenerate|thích|không thích|good|bad|read aloud|nghe)/.test(label)
-        })
-        buttons.forEach((el) => {
-          // Một nút có thể khớp cả <button> lẫn icon bên trong: chỉ nhận một lần.
-          if (seenEls.some((prev) => prev === el || prev.contains(el) || el.contains(prev))) return
-          seenEls.push(el)
-          let card = el.parentElement
-          for (let i = 0; i < 8 && card && card !== root; i++) {
-            const text = card.innerText || ''
-            if (text.trim().length > 80) break
-            card = card.parentElement
-          }
-          if (!card) return
-          // Nhiều nút trong cùng một khung thì chỉ lấy khung một lần.
-          if (seenCards.some((prev) => prev === card || prev.contains(card) || card.contains(prev))) return
-          const text = (card.innerText || '').trim()
-          if (text.length < 20) return
-          // Bỏ nút "sao chép toàn bộ câu trả lời".
-          if (limitLen > 0 && text.length > limitLen * 0.7) return
-          // Không bỏ qua khung có cùng phần mở đầu (prompt các cảnh thường giống nhau).
-          let scene = null
-          const m = text.match(/(?:^|\\n)\\s*(?:\\*\\*|#+\\s*)?(?:cảnh|canh|scene)\\s*#?\\s*(\\d+)\\b/i)
-          if (m) scene = Number(m[1])
-          if (!scene) {
-            const a = text.match(/(?:^|\\n)\\s*(?:\\*\\*|#+\\s*)?(?:ảnh|anh|hinh|image|img)\\s*#?\\s*(\\d+)\\s*[:.)\\-–—]/i)
-            if (a) scene = Number(a[1])
-          }
-          if (!scene) {
-            let prev = card.previousElementSibling
-            for (let i = 0; i < 3 && prev; i++) {
-              const t = prev.innerText || ''
-              const pm = t.match(/(?:cảnh|canh|scene)\\s*#?\\s*(\\d+)/i)
-              if (pm) { scene = Number(pm[1]); break }
-              const pa = t.match(/(?:ảnh|anh|hinh|image|img)\\s*#?\\s*(\\d+)\\s*[:.)\\-–—]/i)
-              if (pa) { scene = Number(pa[1]); break }
-              prev = prev.previousElementSibling
+      // 1) Đọc thẳng nội dung từng ô Plaintext (<pre>) — đúng nguyên văn.
+      const pres = Array.from(root.querySelectorAll('pre[data-testid="code-content"], pre'))
+      for (const pre of pres) {
+        if (seenPre.some((el) => el === pre || el.contains(pre) || pre.contains(el))) continue
+        seenPre.push(pre)
+        const text = clean(pre.innerText || pre.textContent || '')
+        if (text.length < 20) continue
+
+        let scene = null
+        let attach = ''
+        let node = pre
+        for (let level = 0; level < 12 && node; level++) {
+          let prev = node.previousElementSibling
+          for (let p = 0; p < 10 && prev; p++) {
+            const t = prev.innerText || ''
+            // Không đi ngược qua một ô prompt khác của cảnh trước.
+            if (prev.querySelector && prev.querySelector('pre')) break
+            if (!attach) {
+              const am = t.match(/(?:đính\\s*kèm(?:\\s*ảnh)?|đính\\s*ảnh(?:\\s*kèm)?|dinh\\s*kem(?:\\s*anh)?|dinh\\s*anh(?:\\s*kem)?|attach(?:ed)?(?:\\s*images?)?)\\s*[:\\-–—]\\s*([^\\n]+)/i)
+              if (am) attach = am[1].trim()
             }
+            const sm = t.match(/(?:^|\\n)\\s*(?:\\*\\*|#+\\s*)?(?:cảnh|canh|scene)\\s*#?\\s*(\\d+)\\b/i)
+            if (sm) { scene = Number(sm[1]); break }
+            prev = prev.previousElementSibling
           }
-          const index = cards.length
-          seenCards.push(card)
-          el.setAttribute('data-fc-copy', String(index))
-          cards.push({ index, scene: scene && scene > 0 && scene <= 999 ? scene : null, text })
+          if (scene) break
+          // Không vượt ra ngoài câu trả lời để nhặt "Cảnh N" của lần chạy trước.
+          if (node === root) break
+          node = node.parentElement
+        }
+
+        const index = cards.length
+        cards.push({
+          index,
+          scene: scene && scene > 0 && scene <= 999 ? scene : null,
+          text,
+          attach,
+          exact: true
         })
       }
+      if (cards.length > 0) return cards
 
-      // CHỈ lấy khung trong câu trả lời mới nhất. Không quét cả trang để tránh
-      // nhặt nhầm prompt của lần chạy cũ (dễ ra sai sản phẩm).
-      scan(lastResponse, responseLen)
+      // 2) Dự phòng cho giao diện cũ: tìm nút "Sao chép" trong từng khung.
+      const responseLen = (root.innerText || '').length
+      const seenEls = []
+      const seenCards = []
+      const buttons = Array.from(root.querySelectorAll('button, [role="button"], mat-icon')).filter((el) => {
+        const label = ((el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || '') + ' ' + (el.getAttribute('fonticon') || '') + ' ' + (el.textContent || '')).toLowerCase()
+        if (!/(sao chép|sao chep|copy|content_copy)/.test(label)) return false
+        return !/(chia sẻ|share|liên kết|link|tải xuống|download|tạo lại|regenerate|thích|không thích|good|bad|read aloud|nghe)/.test(label)
+      })
+      buttons.forEach((el) => {
+        // Một nút có thể khớp cả <button> lẫn icon bên trong: chỉ nhận một lần.
+        if (seenEls.some((prev) => prev === el || prev.contains(el) || el.contains(prev))) return
+        seenEls.push(el)
+        let card = el.parentElement
+        for (let i = 0; i < 8 && card && card !== root; i++) {
+          const text = card.innerText || ''
+          if (text.trim().length > 80) break
+          card = card.parentElement
+        }
+        if (!card) return
+        // Nhiều nút trong cùng một khung thì chỉ lấy khung một lần.
+        if (seenCards.some((prev) => prev === card || prev.contains(card) || card.contains(prev))) return
+        const text = (card.innerText || '').trim()
+        if (text.length < 20) return
+        // Bỏ nút "sao chép toàn bộ câu trả lời".
+        if (responseLen > 0 && text.length > responseLen * 0.7) return
+        let scene = null
+        const m = text.match(/(?:^|\\n)\\s*(?:\\*\\*|#+\\s*)?(?:cảnh|canh|scene)\\s*#?\\s*(\\d+)\\b/i)
+        if (m) scene = Number(m[1])
+        if (!scene) {
+          const a = text.match(/(?:^|\\n)\\s*(?:\\*\\*|#+\\s*)?(?:ảnh|anh|hinh|image|img)\\s*#?\\s*(\\d+)\\s*[:.)\\-–—]/i)
+          if (a) scene = Number(a[1])
+        }
+        if (!scene) {
+          let prev = card.previousElementSibling
+          for (let i = 0; i < 3 && prev; i++) {
+            const t = prev.innerText || ''
+            const pm = t.match(/(?:cảnh|canh|scene)\\s*#?\\s*(\\d+)/i)
+            if (pm) { scene = Number(pm[1]); break }
+            const pa = t.match(/(?:ảnh|anh|hinh|image|img)\\s*#?\\s*(\\d+)\\s*[:.)\\-–—]/i)
+            if (pa) { scene = Number(pa[1]); break }
+            prev = prev.previousElementSibling
+          }
+        }
+        const index = cards.length
+        seenCards.push(card)
+        el.setAttribute('data-fc-copy', String(index))
+        cards.push({
+          index,
+          scene: scene && scene > 0 && scene <= 999 ? scene : null,
+          text,
+          attach: '',
+          exact: false
+        })
+      })
       return cards
     })()`
   )
@@ -325,7 +436,7 @@ function cleanCopiedPrompt(raw: string): string {
     .filter((line) => {
       const trimmed = line.trim()
       if (!trimmed) return true
-      if (/^(?:sao chép|sao chep|copy|content_copy|chỉnh sửa|edit|plaintext|plain text|markdown|arrow_circle\w*)$/i.test(trimmed)) return false
+      if (/^(?:sao chép|sao chep|copy|content_copy|chỉnh sửa|edit|plaintext|plain text|markdown|arrow_circle\w*|thumb_up|thumb_down|refresh|more_horiz|more_vert|volume_up|volume_off|share|ios_share|download)$/i.test(trimmed)) return false
       if (/^[\w .-]+\.(?:webp|png|jpe?g|gif|mp4)$/i.test(trimmed)) return false
       if (/^\d+\s+nguồn\s+khác$/i.test(trimmed)) return false
       const f = trimmed.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
@@ -337,33 +448,46 @@ function cleanCopiedPrompt(raw: string): string {
   return text
 }
 
+interface PromptCardResult {
+  prompt: string
+  attach: string
+}
+
 /**
  * Bấm nút "Sao chép" trong từng khung prompt Gem trả về rồi đọc nội dung vừa sao chép.
  * Nhờ vậy prompt lấy đúng nguyên văn khung của Gem và gán đúng cảnh.
+ * Với giao diện mới, đọc thẳng ô Plaintext (<pre>) để không phụ thuộc clipboard.
  * Cách xác định cảnh của mỗi khung (theo thứ tự ưu tiên):
  *  1. Khung có ghi "Cảnh N".
  *  2. Khung có nhắc đúng bộ ảnh đính kèm của một cảnh trong bảng ("Đính kèm: Ảnh 7 + Ảnh 2").
  *  3. Khung có chứa "Tên cảnh" của một cảnh trong bảng.
  *  4. Số khung bằng số cảnh thì gán theo đúng thứ tự bảng.
  */
-async function readPromptsFromCards(page: BrowserPage, rows: GemRow[]): Promise<Map<number, string>> {
-  const result = new Map<number, string>()
+async function readPromptsFromCards(page: BrowserPage, rows: GemRow[]): Promise<Map<number, PromptCardResult>> {
+  const result = new Map<number, PromptCardResult>()
   const cards = await collectPromptCards(page).catch(() => [] as PromptCard[])
   if (cards.length === 0) return result
 
   let lastCopied = ''
   for (const card of cards) {
-    const before = card.index === 0 ? '' : lastCopied
-    const clicked = await clickCopyButton(page, card.index).catch(() => false)
-    if (!clicked) continue
-    await delay(450)
-    const copiedRaw = (await clipboard.readText()) ?? ''
-    const copied = String(copiedRaw).trim()
-    lastCopied = copied
-    // Nút sao chép lấy đúng nguyên văn khung prompt; nếu nút chưa kịp ghi clipboard thì dùng nội dung khung.
-    const fromClipboard = copied.length > 0 && copied !== before
-    const rawText = fromClipboard ? copied : card.text
-    const text = cleanCopiedPrompt(rawText)
+    let rawText: string
+    if (card.exact) {
+      // Giao diện mới: nội dung <pre> chính là nguyên văn ô Plaintext.
+      // Đọc thẳng để không phụ thuộc clipboard và không lẫn nhãn giao diện.
+      rawText = card.text
+    } else {
+      const before = card.index === 0 ? '' : lastCopied
+      const clicked = await clickCopyButton(page, card.index).catch(() => false)
+      if (!clicked) continue
+      await delay(450)
+      const copiedRaw = (await clipboard.readText()) ?? ''
+      const copied = String(copiedRaw).trim()
+      lastCopied = copied
+      // Nút sao chép lấy đúng nguyên văn khung prompt; nếu nút chưa kịp ghi clipboard thì dùng nội dung khung.
+      const fromClipboard = copied.length > 0 && copied !== before
+      rawText = fromClipboard ? copied : card.text
+    }
+    const text = card.exact ? rawText.trim() : cleanCopiedPrompt(rawText)
     if (text.length < 10 || /^https?:\/\//i.test(text)) continue
     // Bỏ qua nếu "sao chép" trả về cả bảng chứ không phải một prompt.
     const tableLines = rawText.split('\n').filter((line) => line.trim().startsWith('|')).length
@@ -377,7 +501,11 @@ async function readPromptsFromCards(page: BrowserPage, rows: GemRow[]): Promise<
     const scene = matchPromptCard({ index: card.index, scene: card.scene, text: rawText }, rows, cards.length)
     if (!scene || scene < 1) continue
     const existing = result.get(scene)
-    if (!existing || existing.length < text.length) result.set(scene, text)
+    if (!existing || existing.prompt.length < text.length) {
+      result.set(scene, { prompt: text, attach: card.attach || existing?.attach || '' })
+    } else if (!existing.attach && card.attach) {
+      result.set(scene, { prompt: existing.prompt, attach: card.attach })
+    }
   }
   return result
 }
@@ -399,12 +527,12 @@ function applyRows(projectId: string, rows: GemRow[]): { updated: number; missin
     const scene = byIdx.get(row.sceneNo)
     if (!scene) continue
     seen.add(row.sceneNo)
-    // Ưu tiên prompt chi tiết Gem trả về; nếu thiếu thì dùng tên cảnh (không ghi đè prompt rỗng).
+    // Chỉ lưu prompt thật Gem trả về. Tuyệt đối không lấy tên cảnh làm prompt:
+    // làm vậy sẽ khiến Bước 3 dùng nhầm tên cảnh thay cho câu lệnh tạo ảnh.
     let prompt = (row.prompt ?? '').trim() || null
     // Không nhận nhầm câu lệnh/tiêu đề rác làm prompt.
     if (prompt && /^@?[a-z0-9_-]{3,}$/i.test(prompt)) prompt = null
     if (prompt && prompt === (GEMINI_IMAGE_COMMAND || '').trim()) prompt = null
-    if (!prompt) prompt = (row.name ?? '').trim() || null
     // Chỉ ghi đè ảnh đính kèm khi Gem có trả ảnh; giữ ảnh cũ nếu dòng thiếu cột ảnh.
     // Giữ đúng thứ tự "từ trái qua phải" và cả ảnh lặp y như Gem trả (ví dụ "ảnh 2 + ảnh 2").
     const images = row.images.length > 0 ? [...row.images] : [...(scene.gemImages ?? [])]
@@ -514,6 +642,8 @@ export async function runGeminiStep(
     }
     await navigate(page, gem.url)
     await waitForComposer(page)
+    // Ghi nhớ câu trả lời đang có sẵn để không đọc nhầm kết quả của lần chạy trước.
+    const baselineKey = await readAnswerKey(page).catch(() => '')
 
     emit(projectId, 'dang_chay', `Đang tải ${files.length} ảnh lên Gem...`, 0, scenes.length, kind)
     const uploaded = await uploadFiles(page, files)
@@ -524,16 +654,23 @@ export async function runGeminiStep(
     await sendComposer(page)
     emit(projectId, 'dang_chay', 'Gem đang đọc ảnh và viết prompt...', 0, scenes.length, kind)
 
-    const { rows } = await waitForAnswer(page, 240_000)
+    const { rows } = await waitForAnswer(page, 240_000, scenes.length, baselineKey)
 
-    // Đọc nguyên văn prompt bằng nút "Sao chép" trong từng khung Gem trả về.
+    // Đọc nguyên văn prompt + ảnh đính kèm từ từng khung Gem trả về.
     emit(projectId, 'dang_chay', 'Đang lấy prompt từng cảnh từ khung Gem...', 0, scenes.length, kind)
-    const copiedPrompts = await readPromptsFromCards(page, rows).catch(() => new Map<number, string>())
+    const copiedPrompts = await readPromptsFromCards(page, rows).catch(() => new Map<number, PromptCardResult>())
     const mergedRows =
       copiedPrompts.size > 0
         ? rows.map((row) => {
-            const copied = copiedPrompts.get(row.sceneNo)
-            return copied && copied.length > 0 ? { ...row, prompt: copied } : row
+            const found = copiedPrompts.get(row.sceneNo)
+            if (!found) return row
+            const attachImages = found.attach ? parseImageRefs(found.attach) : []
+            return {
+              ...row,
+              prompt: found.prompt.length > 0 ? found.prompt : row.prompt,
+              // Dùng đúng bộ ảnh ghi cạnh cảnh, giữ thứ tự trái → phải và cả ảnh lặp.
+              images: found.attach ? attachImages : row.images
+            }
           })
         : rows
 
