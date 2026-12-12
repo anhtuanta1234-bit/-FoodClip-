@@ -195,6 +195,61 @@ async function setPageText(page: BrowserPage, text: string): Promise<boolean> {
   )
 }
 
+function collapsePromptText(value: string): string {
+  return value.replace(/\s+/g, ' ').trim()
+}
+
+/** Đọc lại nội dung ô nhập câu lệnh để đối chiếu prompt đã dán. */
+async function readEditorText(page: BrowserPage): Promise<string> {
+  return evaluate<string>(page, `(() => {
+    ${HELPERS}
+    const editors = Array.from(document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"]')).filter(seen);
+    const editor = editors[editors.length - 1];
+    if (!editor) return '';
+    return editor.tagName === 'TEXTAREA' ? editor.value || '' : editor.innerText || '';
+  })()`).catch(() => '')
+}
+
+/**
+ * Dán prompt của cảnh vào Flow và tự kiểm tra lại:
+ * đọc nội dung ô lệnh sau khi dán, lệch thì dán lại bằng CDP Input.insertText.
+ */
+async function pastePromptVerified(page: BrowserPage, prompt: string): Promise<boolean> {
+  const expected = collapsePromptText(prompt)
+  await setPageText(page, prompt)
+  await delay(300)
+  if (collapsePromptText(await readEditorText(page)) === expected) return true
+
+  // Dự phòng: chọn hết nội dung rồi chèn chữ bằng CDP (đường nhập liệu thật của trình duyệt).
+  await evaluate<boolean>(page, `(() => {
+    ${HELPERS}
+    const editors = Array.from(document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"]')).filter(seen);
+    const editor = editors[editors.length - 1];
+    if (!editor) return false;
+    editor.focus();
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return true;
+  })()`).catch(() => false)
+  await page.cdp.send('Input.insertText', { text: prompt }, page.sessionId).catch(() => undefined)
+  await delay(500)
+  return collapsePromptText(await readEditorText(page)) === expected
+}
+
+
+/** Chờ một điều kiện trên trang thành thật rồi mới đi tiếp (nhanh nhưng không làm ẩu). */
+async function waitUntil(page: BrowserPage, expression: string, timeoutMs = 5000, intervalMs = 180): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const ok = await evaluate<boolean>(page, expression).catch(() => false)
+    if (ok) return true
+    await delay(intervalMs)
+  }
+  return false
+}
 
 async function ensureProject(page: BrowserPage): Promise<void> {
   const state = await flowState(page)
@@ -206,11 +261,18 @@ async function ensureProject(page: BrowserPage): Promise<void> {
   }
   if (state.notFound) {
     const back = await clickText(page, ['quay lại dự án', 'quay lai du an', 'back to project', 'quay lại'])
-    if (back) await delay(2500)
+    if (back) await delay(1200)
   }
-  // Mở dự án mới theo yêu cầu flow.
+  // Mở dự án mới theo yêu cầu flow; chờ ô nhập câu lệnh hiện ra rồi đi tiếp.
   const created = await clickText(page, ['dự án mới', 'du an moi', 'new project', 'tạo dự án', 'create project'])
-  if (created) await delay(3000)
+  if (created) {
+    await waitUntil(
+      page,
+      `Boolean(document.querySelector('textarea, div[contenteditable="true"], [role="textbox"]'))`,
+      10_000,
+      250
+    )
+  }
 }
 
 
@@ -464,7 +526,13 @@ async function openSettings(page: BrowserPage): Promise<void> {
     if (byAria) { byAria.click(); return true; }
     return false;
   })()`).catch(() => false)
-  if (opened) await delay(1100)
+  if (opened) {
+    await waitUntil(
+      page,
+      `(() => /cấp độ tư duy|qua trinh tao se ton/i.test(document.body ? document.body.innerText : ''))()`,
+      4000
+    )
+  }
 }
 
 async function closeSettings(page: BrowserPage): Promise<void> {
@@ -475,7 +543,7 @@ async function closeSettings(page: BrowserPage): Promise<void> {
       return true;
     })()`
   ).catch(() => false)
-  await delay(350)
+  await delay(180)
 }
 
 async function choosePortrait(page: BrowserPage): Promise<void> {
@@ -494,7 +562,14 @@ async function choosePortrait(page: BrowserPage): Promise<void> {
     if (ratio) { ratio.click(); return true; }
     return false;
   })()`).catch(() => false)
-  if (openedRatio) await delay(800)
+  if (openedRatio) {
+    await waitUntil(
+      page,
+      `(() => Array.from(document.querySelectorAll('button,[role="menuitemradio"],[role="radio"],[role="option"],[role="menuitem"],button,[role="button"]')).some((el) => (el.innerText || '').trim().startsWith('9:16')))()`,
+      4000,
+      150
+    )
+  }
   const chosen = await evaluate<boolean>(page, `(() => {
     ${HELPERS}
     const nodes = Array.from(document.querySelectorAll('button,[role="menuitemradio"],[role="radio"],[role="option"],[role="menuitem"],button,[role="button"]'));
@@ -510,7 +585,7 @@ async function choosePortrait(page: BrowserPage): Promise<void> {
     // Fallback cũ.
     await clickText(page, ['9:16', '9 / 16', 'dọc', 'doc', 'portrait'])
   }
-  await delay(500)
+  await delay(250)
 }
 
 async function chooseFour(page: BrowserPage): Promise<void> {
@@ -528,7 +603,7 @@ async function chooseFour(page: BrowserPage): Promise<void> {
     return false;
   })()`).catch(() => false)
   if (!clicked) await clickText(page, ['x4'])
-  await delay(400)
+  await delay(250)
 }
 
 /** Chuẩn hoá model đã lưu trong tool thành chuỗi tìm trên Flow. */
@@ -578,10 +653,25 @@ async function openModelMenu(page: BrowserPage): Promise<void> {
     ).catch(() => false)
 
   const opened = await clickTopChip()
-  if (opened) await delay(800)
-  if (!(await menuVisible())) {
+  if (opened) {
+    const visible = await waitUntil(
+      page,
+      `(() => { const text = document.body ? document.body.innerText.toLowerCase() : ''; return /nano banana 2 lite/.test(text) || text.split('nano banana').length - 1 >= 4; })()`,
+      3500,
+      180
+    )
+    if (!visible) {
+      await clickTopChip()
+      await waitUntil(
+        page,
+        `(() => { const text = document.body ? document.body.innerText.toLowerCase() : ''; return /nano banana 2 lite/.test(text) || text.split('nano banana').length - 1 >= 4; })()`,
+        3500,
+        180
+      )
+    }
+  } else if (!(await menuVisible())) {
     await clickTopChip()
-    await delay(800)
+    await delay(600)
   }
 }
 
@@ -740,10 +830,14 @@ async function waitForResults(
       }
     }
     const pending = images.filter((image) => image.percent !== null && image.percent < 100)
-    if (images.length >= 1 && pending.length === 0) return images.slice(0, 4)
-    if (images.length >= 4 && images.length === lastCount) return images.slice(0, 4)
+    // Đủ 4 ảnh và không còn ảnh nào đang chạy thì chốt ngay.
+    if (images.length >= 4 && pending.length === 0) return images.slice(0, 4)
+    // Chưa đủ 4: chỉ chốt khi số ảnh ổn định qua 2 lần kiểm tra liên tiếp (tránh chốt sớm).
+    if (images.length >= 1 && pending.length === 0 && images.length === lastCount && lastCount > 0) {
+      return images.slice(0, 4)
+    }
     lastCount = images.length
-    await delay(2500)
+    await delay(1500)
   }
   const final = await listResultImages(page, baseline).catch(() => [])
   if (final.length > 0) return final.slice(0, 4)
@@ -1061,16 +1155,19 @@ async function runSceneFlow(
 
     report(projectId, scene.id, 'dang_chay', 'Đang tải ảnh của cảnh lên Flow...', [], 0)
     await uploadToFlow(page, files)
-    await delay(2000)
+    await delay(700)
     // Chụp baseline SAU khi ảnh đã gắn vào câu lệnh để không nhầm ảnh tải lên là kết quả tạo.
     const baseline = await snapshotSources(page)
 
     report(projectId, scene.id, 'dang_chay', 'Đang dán prompt...', [], 0)
-    const typed = await setPageText(page, prompt)
+    const typed = await pastePromptVerified(page, prompt)
     if (!typed) {
-      throw pageError('Không nhập được prompt cho Flow', 'Bấm vào ô mô tả trên cửa sổ Flow một lần rồi chạy lại.')
+      throw pageError(
+        'Dán prompt vào Flow chưa đúng',
+        'Mở Chrome xem tab Flow: bấm vào ô "Bạn muốn tạo những gì?" một lần rồi bấm chạy lại.'
+      )
     }
-    await delay(500)
+    await delay(400)
 
     report(projectId, scene.id, 'dang_chay', 'Đang gửi lệnh tạo ảnh...', [], 0)
     await clickGenerate(page)
@@ -1133,7 +1230,7 @@ export async function runFlowScene(
         images = await runSceneFlow(project.id, scene, sharedSession)
       } else {
         report(project.id, scene.id, 'dang_chay', 'Flow đang tạo lại ảnh...', [], 0)
-        await delay(2500)
+        await delay(1200)
         const results = await waitForResults(page, baseline, (imgs) => {
           const percent = imgs.length > 0 ? (imgs[0]?.percent ?? 50) : 10
           report(project.id, scene.id, 'dang_chay', 'Flow đang tạo lại ảnh...', progressImages(imgs), percent)
