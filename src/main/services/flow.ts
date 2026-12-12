@@ -731,31 +731,116 @@ async function chooseModel(page: BrowserPage, model: string): Promise<void> {
   await delay(500)
 }
 
-async function clickGenerate(page: BrowserPage): Promise<void> {
-  const clicked = await evaluate<boolean>(page, `(() => {
+interface SendButtonSpot {
+  x: number
+  y: number
+  disabled: boolean
+}
+
+/** Tìm mũi tên gửi lệnh ở thanh nhập: nút sáng (enabled) chứa icon arrow_forward / aria "Bắt đầu tạo". */
+async function findSendButton(page: BrowserPage): Promise<SendButtonSpot | null> {
+  return evaluate<SendButtonSpot | null>(page, `(() => {
     ${HELPERS}
-    const nodes = Array.from(document.querySelectorAll('button,[role="button"]'));
     const blocked = (value) => /du an moi|new project|tac nhan|agent|nano banana|ty le|thu vien|library/.test(value);
-    for (const el of nodes) {
-      if (!seen(el)) continue;
+    const isSend = (el) => {
       const aria = norm(el.getAttribute('aria-label') || '');
       const text = labelOf(el);
-      if (blocked(aria) || blocked(text)) continue;
-      if (/bat dau tao|gui cau lenh|gui lenh|generate|tao anh/.test(aria) || /arrow_forward|sender|send/.test(aria)) {
-        if (el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
-        el.click();
-        return true;
+      if (blocked(aria) || blocked(text)) return false;
+      return /bat dau tao|gui cau lenh|gui lenh|generate|tao anh/.test(aria) || /arrow_forward/.test(text) || /arrow_forward/.test(aria);
+    };
+    const toSpot = (el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        x: Math.round(r.left + r.width / 2),
+        y: Math.round(r.top + r.height / 2),
+        disabled: Boolean(el.disabled) || el.getAttribute('aria-disabled') === 'true'
+      };
+    };
+    const all = Array.from(document.querySelectorAll('button,[role="button"]')).filter(seen);
+    // Ưu tiên nút gửi nằm trong thanh nhập câu lệnh (cùng thanh với ô soạn thảo).
+    const editors = Array.from(document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"]')).filter(seen);
+    const editor = editors[editors.length - 1];
+    if (editor) {
+      let bar = editor;
+      for (let i = 0; i < 8 && bar; i += 1) {
+        const inside = Array.from(bar.querySelectorAll('button,[role="button"]')).filter(seen).filter(isSend);
+        if (inside.length > 0) {
+          const enabled = inside.find((el) => !el.disabled && el.getAttribute('aria-disabled') !== 'true');
+          return toSpot(enabled || inside[inside.length - 1]);
+        }
+        bar = bar.parentElement;
       }
     }
-    // Nút gửi thường là nút cuối cùng còn bật ở thanh nhập câu lệnh.
-    const tail = nodes.filter((el) => seen(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true');
-    const send = tail[tail.length - 1];
-    if (send) { send.click(); return true; }
-    return clickText(['tạo ảnh', 'tao anh', 'generate']);
+    const global = all.filter(isSend);
+    if (global.length > 0) {
+      const enabled = global.find((el) => !el.disabled && el.getAttribute('aria-disabled') !== 'true');
+      return toSpot(enabled || global[global.length - 1]);
+    }
+    return null;
+  })()`).catch(() => null)
+}
+
+async function mouseClickAt(page: BrowserPage, x: number, y: number): Promise<void> {
+  await page.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, page.sessionId).catch(() => undefined)
+  await page.cdp
+    .send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 }, page.sessionId)
+    .catch(() => undefined)
+  await delay(60)
+  await page.cdp
+    .send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 }, page.sessionId)
+    .catch(() => undefined)
+}
+
+/** Kiểm tra Flow đã bắt đầu chạy: hiện % tiến trình hoặc ô lệnh đã được gửi đi (trống). */
+async function generationStarted(page: BrowserPage): Promise<boolean> {
+  return evaluate<boolean>(page, `(() => {
+    ${HELPERS}
+    const bodyText = document.body ? document.body.innerText : '';
+    if (/\\d{1,3}\\s*%/.test(bodyText)) return true;
+    const editors = Array.from(document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"]')).filter(seen);
+    const editor = editors[editors.length - 1];
+    if (editor) {
+      const text = (editor.tagName === 'TEXTAREA' ? editor.value || '' : editor.innerText || '').trim();
+      if (!text) return true;
+    }
+    return false;
   })()`).catch(() => false)
-  if (!clicked) {
-    throw pageError('Không bấm được nút tạo ảnh', 'Hãy nhấn cửa sổ Flow và bấm nút tạo ảnh một lần, sau đó quay lại chạy lại.')
+}
+
+async function clickGenerate(page: BrowserPage): Promise<void> {
+  // Chờ mũi tên gửi sáng lên (enabled) rồi mới bấm.
+  let spot: SendButtonSpot | null = null
+  const deadline = Date.now() + 12_000
+  while (Date.now() < deadline) {
+    spot = await findSendButton(page)
+    if (spot && !spot.disabled) break
+    await delay(250)
   }
+  if (!spot) {
+    throw pageError('Không thấy mũi tên tạo ảnh trên Flow', 'Hãy nhấn cửa sổ Flow và bấm nút tạo ảnh một lần, sau đó quay lại chạy lại.')
+  }
+  if (spot.disabled) {
+    throw pageError(
+      'Mũi tên tạo ảnh trên Flow chưa sáng',
+      'Kiểm tra ô lệnh đã có prompt và ảnh đính kèm chưa, rồi bấm chạy lại.'
+    )
+  }
+
+  // Bấm chuột thật vào đúng tâm mũi tên; chưa thấy Flow chạy thì bấm lại tối đa 2 lần.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await mouseClickAt(page, spot.x, spot.y)
+    const started = await waitUntil(page, `(() => {
+      const bodyText = document.body ? document.body.innerText : '';
+      return /\\d{1,3}\\s*%/.test(bodyText);
+    })()`, 6000, 300).catch(() => false)
+    if (started || (await generationStarted(page))) return
+    const refreshed = await findSendButton(page)
+    if (refreshed && !refreshed.disabled) spot = refreshed
+  }
+  throw pageError(
+    'Bấm mũi tên tạo ảnh rồi nhưng Flow chưa chạy',
+    'Mở Chrome xem tab Flow: bấm lại mũi tên sáng ở góc phải ô lệnh một lần, sau đó quay lại chạy lại.'
+  )
 }
 
 async function listResultImages(page: BrowserPage, baseline: string[]): Promise<ResultImage[]> {
