@@ -11,6 +11,16 @@ function readVersion() {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
   const version = String(pkg.version ?? '').trim()
   if (!version) throw new Error('Không đọc được số phiên bản trong package.json')
+  // Quy tắc tên phiên bản: số cuối 1..10, số giữa 0..10 (xem scripts/bump-version.mjs).
+  const parts = version.split('.').map((part) => Number(part))
+  if (parts.length !== 3 || parts.some((part) => !Number.isInteger(part) || part < 0)) {
+    throw new Error(`Số phiên bản không hợp lệ: ${version}`)
+  }
+  if (parts[2] < 1 || parts[2] > 10 || parts[1] > 10) {
+    throw new Error(
+      `Số phiên bản ${version} vượt quy tắc (số cuối chỉ đến 10). Hãy chạy "npm run bump-version" để chuẩn hoá rồi phát hành lại.`
+    )
+  }
   return version
 }
 
