@@ -352,8 +352,11 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
       <div className="space-y-3">
         {scenes.map((scene) => {
           const item = progress[scene.id]
-          const busy = busyScene === scene.id || item?.status === 'dang_chay' || scene.logoStatus === 'dang_chay'
+          const liveBusy = busyScene === scene.id || item?.status === 'dang_chay' || runningAll
+          const busy = liveBusy
+          const isStale = scene.logoStatus === 'dang_chay' && !liveBusy
           const state = sceneState(scene, item, busyScene, rerunningScene === scene.id)
+          const showRetry = (state === 'loi' || isStale) && !busy
           const source = sourceImage(scene)
           const result = scene.logoImageUrl
           const screen = screens[scene.id] ?? item?.screenUrl ?? null
@@ -379,7 +382,21 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                     <span className="truncate text-[11px] text-muted" title={item.message}>{item.message}</span>
                   )}
                 </div>
-                {busy && <span className="shrink-0 text-[11px] font-medium text-accent">{percent !== null ? `${percent}%` : ''}</span>}
+                {busy ? (
+                  <span className="shrink-0 text-[11px] font-medium text-accent">{percent !== null ? `${percent}%` : ''}</span>
+                ) : showRetry ? (
+                  <Button
+                    variant="primary"
+                    size="xs"
+                    leftIcon={RotateCcw}
+                    disabled={busyScene !== null || runningAll}
+                    onClick={() => void runScene(scene.id, true)}
+                    title="Làm lại riêng cảnh này trên Firefly."
+                    className="shrink-0"
+                  >
+                    Làm lại cảnh này
+                  </Button>
+                ) : null}
               </div>
 
               <div className="grid items-start gap-3 px-3 py-3 lg:grid-cols-[220px_minmax(0,1fr)_220px]">

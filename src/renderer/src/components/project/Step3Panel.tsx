@@ -37,7 +37,8 @@ interface Step3PanelProps {
   onNext: () => void
 }
 
-function statusChip(scene: Scene): JSX.Element {
+function statusChip(scene: Scene, stale = false): JSX.Element {
+  if (stale) return <Chip tone="danger" icon={XCircle}>Tạm dừng</Chip>
   if (scene.flowStatus === 'dang_chay') return <Chip tone="accent" icon={Loader2}>Đang tạo</Chip>
   if (scene.flowStatus === 'xong') return <Chip tone="success" icon={CheckCircle2}>Đã xong</Chip>
   if (scene.flowStatus === 'loi') return <Chip tone="danger" icon={XCircle}>Lỗi</Chip>
@@ -395,16 +396,23 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
         <div className="divide-y divide-border/60">
           {scenes.map((scene) => {
             const p = progress[scene.id]
-            const isBusy = busyScene === scene.id || scene.flowStatus === 'dang_chay' || p?.status === 'dang_chay'
-            const isError = p?.status === 'loi' || scene.flowStatus === 'loi'
+            const liveBusy = busyScene === scene.id || p?.status === 'dang_chay' || runningAll
+            const isBusy = liveBusy
+            // Cảnh đang "đang_chay" trong dữ liệu nhưng thực tế không còn tiến trình nào chạy
+            // (tắt app/chạy dở giữa chừng) coi như bị tạm dừng.
+            const isStale = scene.flowStatus === 'dang_chay' && !liveBusy
+            const isError = p?.status === 'loi' || scene.flowStatus === 'loi' || isStale
+            const showRetry = isError && !liveBusy
             const errorMessage = p?.status === 'loi' ? p.message : scene.flowNote
             const statusText = isBusy
               ? (p?.message || 'Đang xử lý...')
-              : scene.flowStatus === 'xong'
-                ? 'Đã tạo xong.'
-                : isError
-                  ? (errorMessage || 'Lỗi khi tạo ảnh.')
-                  : 'Chưa chạy.'
+              : isStale
+                ? 'Cảnh đang tạm dừng (chạy dở trước đó). Bấm "Làm lại cảnh này" ở góc phải để chạy tiếp.'
+                : scene.flowStatus === 'xong'
+                  ? 'Đã tạo xong.'
+                  : isError
+                    ? (errorMessage || 'Lỗi khi tạo ảnh.')
+                    : 'Chưa chạy.'
             const refs = sceneRefImages(scene, scenes)
             const percent = p?.percent ?? null
             const refsLabel = refs.map((ref) => ref.label).join(' + ')
@@ -414,19 +422,34 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="shrink-0 rounded-md bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent">Cảnh {scene.idx}</span>
-                    {statusChip(scene)}
+                    {statusChip(scene, isStale)}
                     <span className="truncate text-[11px] text-muted" title={statusText}>{statusText}</span>
                   </div>
-                  <Button
-                    variant="secondary"
-                    size="xs"
-                    leftIcon={Play}
-                    disabled={busyScene !== null || runningAll}
-                    onClick={() => void runScene(scene.id)}
-                    title="Chạy Flow cho cảnh này."
-                  >
-                    Chạy cảnh này
-                  </Button>
+                  {showRetry ? (
+                    <Button
+                      variant="primary"
+                      size="xs"
+                      leftIcon={RotateCcw}
+                      disabled={busyScene !== null || runningAll}
+                      onClick={() => void runScene(scene.id)}
+                      title="Làm lại riêng cảnh này trên Flow."
+                      className="shrink-0"
+                    >
+                      Làm lại cảnh này
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      leftIcon={Play}
+                      disabled={busyScene !== null || runningAll}
+                      onClick={() => void runScene(scene.id)}
+                      title="Chạy Flow cho cảnh này."
+                      className="shrink-0"
+                    >
+                      Chạy cảnh này
+                    </Button>
+                  )}
                 </div>
 
                 <div className="grid items-start gap-3 md:grid-cols-[251px_minmax(0,1fr)]">
