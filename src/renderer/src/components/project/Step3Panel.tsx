@@ -425,31 +425,17 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                     {statusChip(scene, isStale)}
                     <span className="truncate text-[11px] text-muted" title={statusText}>{statusText}</span>
                   </div>
-                  {showRetry ? (
-                    <Button
-                      variant="primary"
-                      size="xs"
-                      leftIcon={RotateCcw}
-                      disabled={busyScene !== null || runningAll}
-                      onClick={() => void runScene(scene.id)}
-                      title="Làm lại riêng cảnh này trên Flow."
-                      className="shrink-0"
-                    >
-                      Làm lại cảnh này
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="secondary"
-                      size="xs"
-                      leftIcon={Play}
-                      disabled={busyScene !== null || runningAll}
-                      onClick={() => void runScene(scene.id)}
-                      title="Chạy Flow cho cảnh này."
-                      className="shrink-0"
-                    >
-                      Chạy cảnh này
-                    </Button>
-                  )}
+                  <Button
+                    variant={showRetry ? 'primary' : 'secondary'}
+                    size="xs"
+                    leftIcon={RotateCcw}
+                    disabled={busyScene !== null || runningAll}
+                    onClick={() => void runScene(scene.id)}
+                    title="Làm lại riêng cảnh này trên Flow."
+                    className="shrink-0"
+                  >
+                    Làm lại cảnh này
+                  </Button>
                 </div>
 
                 <div className="grid items-start gap-3 md:grid-cols-[251px_minmax(0,1fr)]">
@@ -485,10 +471,13 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
 
                     <div className="flex gap-2 overflow-x-auto pb-1">
                       {Array.from({ length: 4 }, (_, index) => {
-                        const image = scene.flowImages[index] ?? p?.images?.[index] ?? null
-                        const imgChosen = Boolean(image?.chosen)
+                        const dbImage = scene.flowImages[index] ?? null
+                        const progImage = p?.images?.[index] ?? null
+                        // Đang chạy lại: ưu tiên ảnh + % mới từ tiến trình, ảnh cũ vẫn hiện nếu chưa có ảnh mới.
+                        const image = isBusy && progImage?.url ? progImage : (dbImage ?? progImage)
+                        const imgChosen = Boolean(dbImage?.chosen)
                         const loading = !image?.url && isBusy
-                        const imgPercent = image?.percent ?? (loading ? percent : null)
+                        const imgPercent = isBusy ? (progImage?.percent ?? null) : (image?.percent ?? null)
                         return (
                           <div key={index} className="w-[235px] shrink-0">
                             <div className={cn('group relative h-[418px] w-[235px] overflow-hidden rounded-lg border bg-text/[0.03]', imgChosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70')}>
@@ -514,12 +503,16 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                               <div className="pointer-events-none absolute left-1.5 top-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[9.5px] font-medium text-white">
                                 Ảnh {index + 1}
                               </div>
-                              {imgChosen && (
+                              {isBusy && imgPercent !== null ? (
+                                <div className="absolute right-1.5 top-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                                  {imgPercent}%
+                                </div>
+                              ) : imgChosen ? (
                                 <div className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-md bg-success px-1.5 py-0.5 text-[9px] font-medium text-black">
                                   <Check className="h-2.5 w-2.5" />
                                   Đã chọn
                                 </div>
-                              )}
+                              ) : null}
                             </div>
                             {image?.url && (
                               <div className="mt-1.5 flex items-center gap-1.5">

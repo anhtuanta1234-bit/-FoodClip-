@@ -791,20 +791,48 @@ async function mouseClickAt(page: BrowserPage, x: number, y: number): Promise<vo
     .catch(() => undefined)
 }
 
-/** Kiểm tra Flow đã bắt đầu chạy: hiện % tiến trình hoặc ô lệnh đã được gửi đi (trống). */
+/**
+ * Kiểm tra Flow đã bắt đầu chạy: ô lệnh đã được gửi đi (trống) hoặc thấy %
+ * tiến trình NGOÀI ô lệnh. Không dùng % trong toàn trang vì prompt cũng chứa dấu %.
+ */
 async function generationStarted(page: BrowserPage): Promise<boolean> {
   return evaluate<boolean>(page, `(() => {
     ${HELPERS}
-    const bodyText = document.body ? document.body.innerText : '';
-    if (/\\d{1,3}\\s*%/.test(bodyText)) return true;
     const editors = Array.from(document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"]')).filter(seen);
     const editor = editors[editors.length - 1];
     if (editor) {
       const text = (editor.tagName === 'TEXTAREA' ? editor.value || '' : editor.innerText || '').trim();
       if (!text) return true;
     }
+    for (const el of Array.from(document.querySelectorAll('*'))) {
+      if (el.children.length !== 0) continue;
+      if (editor && editor.contains(el)) continue;
+      const t = (el.textContent || '').replace(/\\s+/g, ' ').trim();
+      if (/^\\d{1,3}%$/.test(t) && seen(el)) return true;
+    }
     return false;
   })()`).catch(() => false)
+}
+
+/** Quét các % tiến trình đang hiện trên canvas (ngoài ô lệnh), theo thứ tự đọc trái->phải, trên->dưới. */
+async function listGenerationPercents(page: BrowserPage): Promise<number[]> {
+  return evaluate<number[]>(page, `(() => {
+    ${HELPERS}
+    const editors = Array.from(document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"]')).filter(seen);
+    const editor = editors[editors.length - 1];
+    const hits = [];
+    for (const el of Array.from(document.querySelectorAll('*'))) {
+      if (el.children.length !== 0) continue;
+      if (editor && editor.contains(el)) continue;
+      const t = (el.textContent || '').replace(/\\s+/g, ' ').trim();
+      const m = t.match(/^(\\d{1,3})%$/);
+      if (!m || !seen(el)) continue;
+      const r = el.getBoundingClientRect();
+      hits.push({ value: Number(m[1]), top: r.top, left: r.left });
+    }
+    hits.sort((a, b) => (Math.round(a.top / 40) - Math.round(b.top / 40)) || (a.left - b.left));
+    return hits.map((h) => h.value);
+  })()`).catch(() => [])
 }
 
 async function clickGenerate(page: BrowserPage): Promise<void> {
@@ -826,14 +854,33 @@ async function clickGenerate(page: BrowserPage): Promise<void> {
     )
   }
 
-  // Bấm chuột thật vào đúng tâm mũi tên; chưa thấy Flow chạy thì bấm lại tối đa 2 lần.
+  // Bấm chuột thật vào đúng tâm mũi tên sáng; chưa thấy Flow chạy thì thử
+  // click trực tiếp phần tử và bấm lại, tối đa vài lần cho chắc chắn từng tab.
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    await mouseClickAt(page, spot.x, spot.y)
-    const started = await waitUntil(page, `(() => {
-      const bodyText = document.body ? document.body.innerText : '';
-      return /\\d{1,3}\\s*%/.test(bodyText);
-    })()`, 6000, 300).catch(() => false)
-    if (started || (await generationStarted(page))) return
+    if (attempt === 1) {
+      await evaluate<boolean>(page, `(() => {
+        ${HELPERS}
+        const nodes = Array.from(document.querySelectorAll('button,[role="button"]')).filter(seen);
+        const btn = nodes.find((el) => {
+          const aria = norm(el.getAttribute('aria-label') || '');
+          return (/bat dau tao|arrow_forward/.test(aria) || /arrow_forward/.test(labelOf(el))) && !el.disabled && el.getAttribute('aria-disabled') !== 'true';
+        });
+        if (btn) { btn.click(); return true; }
+        return false;
+      })()`).catch(() => false)
+    } else {
+      await mouseClickAt(page, spot.x, spot.y)
+    }
+    const deadline = Date.now() + 6000
+    let started = false
+    while (Date.now() < deadline) {
+      if (await generationStarted(page)) {
+        started = true
+        break
+      }
+      await delay(300)
+    }
+    if (started) return
     const refreshed = await findSendButton(page)
     if (refreshed && !refreshed.disabled) spot = refreshed
   }
@@ -903,7 +950,17 @@ async function waitForResults(
   let lastCount = 0
   while (Date.now() < deadline) {
     const images = await listResultImages(page, baseline).catch(() => [])
-    if (images.length > 0) onProgress(images)
+    // Báo tiến độ theo từng khung: ảnh thật (nếu có) + % đang chạy trên canvas như Flow.
+    const percents = await listGenerationPercents(page)
+    const display: ResultImage[] = []
+    for (let i = 0; i < 4; i += 1) {
+      const img = images[i]
+      const pct = img?.percent ?? percents[i] ?? null
+      if (img || pct !== null) {
+        display.push({ src: img?.src ?? '', width: img?.width ?? 0, height: img?.height ?? 0, percent: pct })
+      }
+    }
+    if (display.length > 0) onProgress(display)
     if (images.length === 0) {
       // Flow báo lỗi trên trang (hết lượt, nội dung bị chặn...) thì dừng ngay và báo về tool.
       const flowError = await readFlowError(page)
@@ -914,11 +971,12 @@ async function waitForResults(
         })
       }
     }
-    const pending = images.filter((image) => image.percent !== null && image.percent < 100)
-    // Đủ 4 ảnh và không còn ảnh nào đang chạy thì chốt ngay.
-    if (images.length >= 4 && pending.length === 0) return images.slice(0, 4)
-    // Chưa đủ 4: chỉ chốt khi số ảnh ổn định qua 2 lần kiểm tra liên tiếp (tránh chốt sớm).
-    if (images.length >= 1 && pending.length === 0 && images.length === lastCount && lastCount > 0) {
+    const pending =
+      images.some((image) => image.percent !== null && image.percent < 100) || percents.some((value) => value < 100)
+    // Đủ 4 ảnh và không còn % đang chạy trên canvas thì chốt ngay.
+    if (images.length >= 4 && !pending) return images.slice(0, 4)
+    // Chưa đủ 4: chỉ chốt khi số ảnh ổn định qua 2 lần kiểm tra liên tiếp và không còn % nào chạy.
+    if (images.length >= 1 && !pending && images.length === lastCount && lastCount > 0) {
       return images.slice(0, 4)
     }
     lastCount = images.length
@@ -1299,8 +1357,10 @@ export async function runFlowScene(
   if (!scene) {
     throw new FoodToolError('UNKNOWN', { messageVi: 'Không tìm thấy cảnh này trong dự án' })
   }
-  saveSceneFlow(scene.id, 'dang_chay', [], 'Đang chạy Flow...')
-  report(project.id, scene.id, 'dang_chay', 'Đang kết nối với Flow...', [], 0)
+  // Giữ nguyên ảnh cũ trong lúc chạy lại để khung ảnh không bị trống/xóa mất ảnh.
+  const previousImages = scene.flowImages ?? []
+  saveSceneFlow(scene.id, 'dang_chay', previousImages, 'Đang chạy Flow...')
+  report(project.id, scene.id, 'dang_chay', 'Đang kết nối với Flow...', previousImages, 0)
   try {
     let images: FlowImage[]
     if (input.rerun && input.imageIndex !== undefined && flowTabs.has(scene.id)) {
@@ -1335,8 +1395,11 @@ export async function runFlowScene(
     return images
   } catch (error) {
     const message = error instanceof FoodToolError ? error.appError.messageVi : 'Không chạy được Flow'
-    saveSceneFlow(scene.id, 'loi', [], message)
-    report(project.id, scene.id, 'loi', message, [], null)
+    // Báo lỗi về nhưng vẫn giữ ảnh cũ để người dùng còn xem được và làm lại.
+    const latest = projectScenes(project.id).find((item) => item.id === scene.id)
+    const keepImages = latest?.flowImages?.length ? latest.flowImages : previousImages
+    saveSceneFlow(scene.id, 'loi', keepImages, message)
+    report(project.id, scene.id, 'loi', message, keepImages, null)
     throw error
   }
 }
