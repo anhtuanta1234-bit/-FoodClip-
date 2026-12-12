@@ -139,6 +139,16 @@ export class CdpConnection {
     })
   }
 
+  /** Đăng ký nghe sự kiện CDP (Runtime.exceptionThrown, Log.entryAdded, ...). */
+  on(method: string, handler: EventHandler): () => void {
+    const set = this.handlers.get(method) ?? new Set<EventHandler>()
+    set.add(handler)
+    this.handlers.set(method, set)
+    return () => {
+      set.delete(handler)
+    }
+  }
+
   waitFor(method: string, sessionId?: string, timeoutMs = 20_000): Promise<void> {
     return new Promise((resolve, reject) => {
       const set = this.handlers.get(method) ?? new Set<EventHandler>()

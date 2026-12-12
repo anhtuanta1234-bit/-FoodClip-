@@ -166,14 +166,11 @@ async function positionSessionWindow(port: number, wsPath: string, hidden: boole
     const { windowId } = await cdp.send<{ windowId: number }>('Browser.getWindowForTarget', { targetId })
     if (!Number.isFinite(windowId)) return
     if (hidden) {
-      // Ẩn khỏi màn hình khi tool tự chạy; vẫn giữ phiên để mở tay khi cần đăng nhập.
+      // Thu nhỏ khi tool tự chạy để không che FoodClip.
+      // Người dùng vẫn bấm được Chrome ở thanh tác vụ để mở xem/đăng nhập.
       await cdp.send('Browser.setWindowBounds', {
         windowId,
         bounds: { windowState: 'minimized' }
-      }).catch(() => undefined)
-      await cdp.send('Browser.setWindowBounds', {
-        windowId,
-        bounds: { windowState: 'normal', left: -32000, top: -32000, width: 1280, height: 900 }
       }).catch(() => undefined)
       return
     }
@@ -256,8 +253,7 @@ async function launchSession(
     '--disable-blink-features=AutomationControlled',
     '--lang=vi',
     `--window-size=${chromeWindowSize()}`,
-    // Chạy ngầm: đặt cửa sổ ngoài màn hình để không che tool khi tự động làm việc.
-    ...(hidden ? ['--window-position=-32000,-32000'] : []),
+    // Chạy ngầm: thu nhỏ sau khi mở (xem positionSessionWindow).
     loginUrlFor(account.service)
   ]
   logger.info('chrome', `Mở phiên cho “${account.label}”`, { service: account.service, profileDir })

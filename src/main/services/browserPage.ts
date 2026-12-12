@@ -69,6 +69,7 @@ export async function openTab(
     await cdp.send('Runtime.enable', {}, sessionId)
     await cdp.send('DOM.enable', {}, sessionId)
     await cdp.send('Network.enable', {}, sessionId)
+    await cdp.send('Log.enable', {}, sessionId).catch(() => undefined)
     const page: BrowserPage = { cdp, sessionId, targetId, session, closed: false }
     if (options.reuseHost) {
       const current = await evaluate<{ href: string }>(page, '({ href: location.href })').catch(() => null)
@@ -162,19 +163,26 @@ export async function uploadFiles(page: BrowserPage, files: string[]): Promise<n
       fixHint: 'Quay lại Bước 1 để lấy cảnh rồi thử lại.'
     })
   }
-  const document = await page.cdp.send<{ root: { nodeId: number } }>('DOM.getDocument', { depth: 2 }, page.sessionId)
-  const found = await page.cdp.send<{ nodeId: number }>(
-    'DOM.querySelector',
-    { nodeId: document.root.nodeId, selector: 'input[type="file"]' },
-    page.sessionId
-  )
-  if (!found.nodeId) {
+  let nodeId = 0
+  // Ô chọn file của Flow có thể xuất hiện chậm sau khi bấm nút đính kèm.
+  for (let attempt = 0; attempt < 12 && !nodeId; attempt += 1) {
+    const document = await page.cdp.send<{ root: { nodeId: number } }>('DOM.getDocument', { depth: 2 }, page.sessionId)
+    const found = await page.cdp.send<{ nodeId: number }>(
+      'DOM.querySelector',
+      { nodeId: document.root.nodeId, selector: 'input[type="file"]' },
+      page.sessionId
+    )
+    nodeId = found.nodeId
+    if (!nodeId) await delay(500)
+  }
+  if (!nodeId) {
+    const href = await evaluate<{ href: string }>(page, '({ href: location.href })').catch(() => null)
     throw new FoodToolError('UNKNOWN', {
-      messageVi: 'Trang chưa có ô nhận ảnh',
-      fixHint: 'Bấm nút đính kèm ảnh trên trang một lần, rồi bấm chạy lại.'
+      messageVi: `Trang chưa có ô nhận ảnh${href?.href ? ` (${href.href})` : ''}`,
+      fixHint: 'Mở Chrome, bấm nút "+" cạnh ô nhập câu lệnh rồi chọn "Tải ảnh lên" một lần, sau đó bấm chạy lại.'
     })
   }
-  await page.cdp.send('DOM.setFileInputFiles', { nodeId: found.nodeId, files: existing }, page.sessionId, 60_000)
+  await page.cdp.send('DOM.setFileInputFiles', { nodeId, files: existing }, page.sessionId, 60_000)
   return existing.length
 }
 

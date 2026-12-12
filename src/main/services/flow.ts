@@ -126,6 +126,49 @@ function pageError(step: string, detail?: string): FoodToolError {
   })
 }
 
+/** Đọc thông báo lỗi đang hiện trên trang Flow (hết lượt, nội dung bị chặn, tạo thất bại...). */
+async function readFlowError(page: BrowserPage): Promise<string | null> {
+  return evaluate<string | null>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const re = /(da xay ra loi|đã xảy ra lỗi|khong the tao|không thể tạo|khong the hoan tat|không thể hoàn tất|vui long thu lai|vui lòng thử lại|het luot|hết lượt|het credit|hết credit|quota|bi chan|bị chặn|khong duoc phep|không được phép|noi dung vi pham|nội dung vi phạm|that bai|thất bại|something went wrong|error generating|failed to generate)/i;
+      const texts = [];
+      for (const el of Array.from(document.querySelectorAll('[role="alert"],[role="dialog"],[role="status"],[aria-live]'))) {
+        if (!seen(el)) continue;
+        const t = (el.innerText || '').replace(/\\s+/g, ' ').trim();
+        if (t) texts.push(t);
+      }
+      const lines = (document.body ? document.body.innerText : '')
+        .split(/\\n+/)
+        .map((line) => line.replace(/\\s+/g, ' ').trim())
+        .filter(Boolean);
+      for (const t of texts.concat(lines)) {
+        if (t.length < 6 || t.length > 240) continue;
+        if (re.test(t) || re.test(norm(t))) return t;
+      }
+      return null;
+    })()`
+  ).catch(() => null)
+}
+
+function flowErrorCode(text: string): string {
+  const value = text.toLowerCase()
+  if (/hết lượt|het luot|quota|credit|out of/.test(value)) return 'FLOW_QUOTA'
+  return 'UNKNOWN'
+}
+
+/** Gom lỗi hiển thị trên trang + lỗi console để báo ngược về tool. */
+async function flowFailureDetail(page: BrowserPage, browserErrors: string[]): Promise<string | null> {
+  const visible = await readFlowError(page)
+  const consoleErrors = browserErrors
+    .map((item) => item.replace(/\s+/g, ' ').trim())
+    .filter((item) => item.length > 6)
+    .slice(-2)
+  const detail = [visible, ...consoleErrors].filter(Boolean).join(' · ')
+  return detail || null
+}
+
 async function clickText(page: BrowserPage, patterns: string[]): Promise<boolean> {
   return evaluate<boolean>(
     page,
@@ -172,10 +215,45 @@ async function ensureProject(page: BrowserPage): Promise<void> {
 }
 
 async function ensureFileInput(page: BrowserPage): Promise<void> {
-  const has = await evaluate<boolean>(page, `Boolean(document.querySelector('input[type="file"]'))`).catch(() => false)
-  if (has) return
-  await clickByAria(page, ['thêm thành phần vào ô nhập câu lệnh', 'them thanh phan', 'tải ảnh lên', 'tai anh len', 'upload', 'add image'])
+  const hasInput = async (): Promise<boolean> =>
+    evaluate<boolean>(page, `Boolean(document.querySelector('input[type="file"]'))`).catch(() => false)
+
+  if (await hasInput()) return
+
+  // Bấm nút "+" / "Thêm thành phần" ở thanh nhập câu lệnh của Flow.
+  await evaluate<boolean>(page, `(() => {
+    ${HELPERS}
+    const nodes = Array.from(document.querySelectorAll('button,[role="button"],label')).filter(seen);
+    const add = nodes.find((el) => /(them thanh phan|thêm thành phần|tai anh len|tải ảnh lên|them anh|thêm ảnh|upload|add image|attach)/.test(labelOf(el))) ||
+      nodes.find((el) => {
+        const aria = norm(el.getAttribute('aria-label') || '');
+        return /(them|thêm)/.test(aria) && !/(du an|dự án|moi|mới)/.test(aria);
+      });
+    if (add) { add.click(); return true; }
+    return false;
+  })()`).catch(() => false)
+  await delay(900)
+  if (await hasInput()) return
+
+  // Menu vừa mở: chọn mục tải ảnh lên.
+  await evaluate<boolean>(page, `(() => {
+    ${HELPERS}
+    const nodes = Array.from(document.querySelectorAll('button,[role="menuitem"],[role="option"],[role="button"],label,li,div')).filter(seen);
+    const option = nodes.find((el) => {
+      const text = norm(el.innerText || '').replace(/\\s+/g, ' ').trim();
+      if (text.length > 40) return false;
+      return /(tai anh len|tải ảnh lên|tai hinh anh|tải hình ảnh|tai tep|tải tệp|tai len tu may|tải lên từ máy|upload image|from device|tu thiet bi)/.test(text);
+    });
+    if (option) { option.click(); return true; }
+    return false;
+  })()`).catch(() => false)
   await delay(1200)
+
+  // Lần cuối: thử click mọi nút có nhãn tải ảnh.
+  if (!(await hasInput())) {
+    await clickByAria(page, ['tải ảnh lên', 'tai anh len', 'tải lên', 'upload', 'thêm ảnh'])
+    await delay(1000)
+  }
 }
 
 async function turnOffDefaultAgent(page: BrowserPage): Promise<void> {
@@ -434,6 +512,16 @@ async function waitForResults(
   while (Date.now() < deadline) {
     const images = await listResultImages(page, baseline).catch(() => [])
     if (images.length > 0) onProgress(images)
+    if (images.length === 0) {
+      // Flow báo lỗi trên trang (hết lượt, nội dung bị chặn...) thì dừng ngay và báo về tool.
+      const flowError = await readFlowError(page)
+      if (flowError) {
+        throw new FoodToolError(flowErrorCode(flowError), {
+          messageVi: `Flow báo lỗi: ${flowError}`,
+          fixHint: 'Mở Chrome xem tab Flow để xử lý rồi bấm chạy lại.'
+        })
+      }
+    }
     const pending = images.filter((image) => image.percent !== null && image.percent < 100)
     if (images.length >= 1 && pending.length === 0) return images.slice(0, 4)
     if (images.length >= 4 && images.length === lastCount) return images.slice(0, 4)
@@ -442,7 +530,11 @@ async function waitForResults(
   }
   const final = await listResultImages(page, baseline).catch(() => [])
   if (final.length > 0) return final.slice(0, 4)
-  throw pageError('Flow chưa trả ảnh', 'Mở cửa sổ Chrome, xem Flow có báo lỗi hoặc còn đang tạo ảnh không.')
+  const flowError = await readFlowError(page)
+  throw pageError(
+    flowError ? `Flow báo lỗi: ${flowError}` : 'Flow chưa trả ảnh',
+    'Mở cửa sổ Chrome, xem Flow có báo lỗi hoặc còn đang tạo ảnh không.'
+  )
 }
 
 async function tryDownload2K(page: BrowserPage, imageIndex: number): Promise<void> {
@@ -634,6 +726,17 @@ async function runSceneFlow(
   const page = await openTab(session, settings.flowUrl || 'https://labs.google/fx/vi/tools/flow')
   flowTabs.set(scene.id, page)
 
+  const browserErrors: string[] = []
+  const offException = page.cdp.on('Runtime.exceptionThrown', (params) => {
+    const details = (params as { exceptionDetails?: { text?: string; exception?: { description?: string } } }).exceptionDetails
+    const text = details?.exception?.description || details?.text
+    if (text) browserErrors.push(String(text).slice(0, 300))
+  })
+  const offLog = page.cdp.on('Log.entryAdded', (params) => {
+    const entry = (params as { entry?: { level?: string; text?: string } }).entry
+    if (entry?.level === 'error' && entry.text) browserErrors.push(String(entry.text).slice(0, 300))
+  })
+
   try {
     report(projectId, scene.id, 'dang_chay', 'Đang mở Google Flow...', [], 0)
     await waitFor<boolean>(page, `document.body && document.body.innerText.trim().length > 200`, {
@@ -692,7 +795,25 @@ async function runSceneFlow(
     report(projectId, scene.id, 'dang_chay', 'Đang lưu ảnh về FoodClip...', [], 99)
     const saved = await saveResults(projectId, scene, results)
     return saved
+  } catch (error) {
+    // Luôn lấy lỗi thật từ trang Flow/console để báo ngược về tool.
+    const detail = await flowFailureDetail(page, browserErrors)
+    if (detail) {
+      if (error instanceof FoodToolError) {
+        throw new FoodToolError(flowErrorCode(detail), {
+          ...error.appError,
+          messageVi: `${error.appError.messageVi} — Flow: ${detail}`
+        })
+      }
+      throw new FoodToolError(flowErrorCode(detail), {
+        messageVi: `Flow báo lỗi: ${detail}`,
+        fixHint: 'Mở Chrome xem tab Flow để biết chi tiết, xử lý rồi bấm chạy lại.'
+      })
+    }
+    throw error
   } finally {
+    offException()
+    offLog()
     // Giữ tab Flow mở để có thể làm lại bằng mũi tên "sử dụng câu lệnh ở trên".
   }
 }

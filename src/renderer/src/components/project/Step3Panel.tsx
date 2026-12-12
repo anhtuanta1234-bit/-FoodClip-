@@ -85,11 +85,11 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
       const result = await api.flow.run({ projectId: project.id, sceneId })
       if (!result.ok) throw new Error(result.error.messageVi)
       toast({ kind: 'success', message: `Đã tạo ảnh cho cảnh này.` })
-      refresh()
     } catch (error) {
-      toast({ kind: 'error', message: `Bước 3: ${errorText(error)}` })
+      toast({ kind: 'error', message: `Bước 3: ${errorText(error)}`, detail: 'Xem chi tiết lỗi ngay dưới cảnh vừa chạy.' })
     } finally {
       setBusyScene(null)
+      refresh()
     }
   }
 
@@ -122,16 +122,17 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
     try {
       const result = await api.flow.runAll(project.id)
       if (!result.ok) throw new Error(result.error.messageVi)
-      const { done, failed } = result.data
+      const { done, failed, errors } = result.data
       toast({
         kind: failed > 0 ? 'warning' : 'success',
-        message: `Đã tạo ảnh ${done} cảnh${failed > 0 ? `, ${failed} cảnh lỗi` : ''}.`
+        message: `Đã tạo ảnh ${done} cảnh${failed > 0 ? `, ${failed} cảnh lỗi` : ''}.`,
+        detail: failed > 0 ? errors.slice(0, 3).join(' · ') : undefined
       })
-      refresh()
     } catch (error) {
       toast({ kind: 'error', message: `Bước 3: ${errorText(error)}` })
     } finally {
       setRunningAll(false)
+      refresh()
     }
   }
 
@@ -345,8 +346,16 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
         <div className="divide-y divide-border/60">
           {scenes.map((scene) => {
             const p = progress[scene.id]
-            const isBusy = busyScene === scene.id || scene.flowStatus === 'dang_chay'
-            const statusText = isBusy ? (p?.message || 'Đang xử lý...') : (scene.flowStatus === 'xong' ? 'Đã tạo xong.' : scene.flowStatus === 'loi' ? (scene.flowNote || 'Lỗi khi tạo ảnh.') : 'Chưa chạy.')
+            const isBusy = busyScene === scene.id || scene.flowStatus === 'dang_chay' || p?.status === 'dang_chay'
+            const isError = p?.status === 'loi' || scene.flowStatus === 'loi'
+            const errorMessage = p?.status === 'loi' ? p.message : scene.flowNote
+            const statusText = isBusy
+              ? (p?.message || 'Đang xử lý...')
+              : scene.flowStatus === 'xong'
+                ? 'Đã tạo xong.'
+                : isError
+                  ? (errorMessage || 'Lỗi khi tạo ảnh.')
+                  : 'Chưa chạy.'
             const refs = sceneRefImages(scene, scenes)
             const percent = p?.percent ?? null
             const refsLabel = refs.map((ref) => ref.label).join(' + ')
@@ -371,18 +380,18 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                   </Button>
                 </div>
 
-                <div className="grid items-start gap-3 md:grid-cols-[203px_minmax(0,1fr)]">
+                <div className="grid items-start gap-3 md:grid-cols-[251px_minmax(0,1fr)]">
                   {/* Bên trái: ảnh gốc đã kết hợp */}
-                  <div className="flex min-w-0 flex-col">
-                    <div className="mb-1 h-4 truncate text-[10.5px] font-medium text-amber-300" title={refsLabel || `Cảnh ${scene.idx}`}>
+                  <div className="w-[251px] rounded-xl border border-border/70 bg-black/20 p-2">
+                    <div className="mb-1 h-4 truncate text-[10.5px] font-medium text-accent" title={refsLabel || `Cảnh ${scene.idx}`}>
                       {refsLabel || `Cảnh ${scene.idx}`}
                     </div>
                     {refs.length === 0 ? (
-                      <div className="flex h-[360px] w-[203px] items-center justify-center rounded-lg border border-dashed border-border/70 text-faint">
+                      <div className="flex h-[418px] w-[235px] items-center justify-center rounded-lg border border-dashed border-border/70 text-faint">
                         <ImageIcon className="h-5 w-5" />
                       </div>
                     ) : (
-                      <div className="flex h-[360px] w-[203px] flex-col items-center justify-center">
+                      <div className="flex h-[418px] w-[235px] flex-col items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-black/25 p-1">
                         {refs.slice(0, 4).map((ref, i) => (
                           <div key={`${ref.label}-${i}`} className="flex min-h-0 w-full flex-1 flex-col items-center justify-center">
                             {i > 0 && <div className="shrink-0 py-0.5 text-[16px] font-light leading-none text-accent">+</div>}
@@ -409,8 +418,8 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                         const loading = !image?.url && isBusy
                         const imgPercent = image?.percent ?? (loading ? percent : null)
                         return (
-                          <div key={index} className="w-[203px] shrink-0">
-                            <div className={cn('group relative h-[360px] w-[203px] overflow-hidden rounded-lg border', imgChosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70')}>
+                          <div key={index} className="w-[235px] shrink-0">
+                            <div className={cn('group relative h-[418px] w-[235px] overflow-hidden rounded-lg border bg-black/25', imgChosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70')}>
                               {image?.url ? (
                                 <img src={image.url} alt={`Ảnh Flow ${index + 1} cảnh ${scene.idx}`} className="h-full w-full object-cover" loading="lazy" />
                               ) : (
@@ -440,30 +449,32 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                                 </div>
                               )}
                             </div>
-                            <div className="mt-1.5 flex items-center gap-1.5">
-                              <Button
-                                variant={imgChosen ? 'soft' : 'primary'}
-                                size="xs"
-                                leftIcon={Check}
-                                disabled={!image?.url || imgChosen || isBusy}
-                                onClick={() => void chooseImage(scene.id, index)}
-                                title="Chọn ảnh này làm ảnh chính thức của cảnh."
-                                className="flex-1"
-                              >
-                                {imgChosen ? 'Đã chọn' : 'Chọn'}
-                              </Button>
-                              <Button
-                                variant="secondary"
-                                size="xs"
-                                leftIcon={RotateCcw}
-                                disabled={!image?.url || busyScene !== null || runningAll}
-                                onClick={() => void rerunImage(scene.id, index)}
-                                title="Làm lại chính ảnh này trên tab Flow (dùng lại câu lệnh cũ)."
-                                className="flex-1"
-                              >
-                                Làm lại
-                              </Button>
-                            </div>
+                            {image?.url && (
+                              <div className="mt-1.5 flex items-center gap-1.5">
+                                <Button
+                                  variant={imgChosen ? 'soft' : 'primary'}
+                                  size="xs"
+                                  leftIcon={Check}
+                                  disabled={imgChosen || isBusy}
+                                  onClick={() => void chooseImage(scene.id, index)}
+                                  title="Chọn ảnh này làm ảnh chính thức của cảnh."
+                                  className="flex-1"
+                                >
+                                  {imgChosen ? 'Đã chọn' : 'Chọn'}
+                                </Button>
+                                <Button
+                                  variant="secondary"
+                                  size="xs"
+                                  leftIcon={RotateCcw}
+                                  disabled={busyScene !== null || runningAll}
+                                  onClick={() => void rerunImage(scene.id, index)}
+                                  title="Làm lại chính ảnh này trên tab Flow (dùng lại câu lệnh cũ)."
+                                  className="flex-1"
+                                >
+                                  Làm lại
+                                </Button>
+                              </div>
+                            )}
                           </div>
                         )
                       })}
@@ -473,6 +484,12 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                       <div className="mt-2 flex items-center gap-2 rounded-lg border border-border/70 bg-text/[0.02] px-3 py-2 text-[11px] text-muted">
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
                         <span className="truncate">{statusText}</span>
+                      </div>
+                    )}
+                    {isError && !isBusy && (
+                      <div className="mt-2 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/[0.07] px-3 py-2 text-[11px] text-danger">
+                        <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span>{errorMessage || 'Lỗi khi tạo ảnh.'}</span>
                       </div>
                     )}
                   </div>
