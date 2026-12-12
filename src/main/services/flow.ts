@@ -1,13 +1,23 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { BrowserSessionInfo, FlowImage, FlowProgress, FlowRunInput, FlowStatus, Scene } from '@shared/types'
+import type {
+  BrowserSessionInfo,
+  FlowImage,
+  FlowModelCheckResult,
+  FlowModelOption,
+  FlowProgress,
+  FlowRunInput,
+  FlowStatus,
+  Scene
+} from '@shared/types'
 import { FoodToolError } from '@shared/errors'
 import { IPC } from '@shared/ipc'
+import { FLOW_MODELS } from '@shared/constants'
 import { getAllSettings } from './settings'
 import { getProjectById, completeStep } from './projects'
-import { projectScenes, saveSceneFlow, resetSceneFlow, chooseSceneFlowImage, ensureSceneCombinedSet } from './scenes'
+import { projectScenes, saveSceneFlow, resetSceneFlow, chooseSceneFlowImage } from './scenes'
 import { listAccounts } from './accounts'
-import { openAccountSession } from './chromeSession'
+import { closeSessionsForService, openAccountSession } from './chromeSession'
 import {
   openTab,
   closeTab,
@@ -16,6 +26,9 @@ import {
   uploadFiles,
   fetchImage,
   saveDataUrl,
+  setDownloadDir,
+  listFilesSafe,
+  waitForNewFile,
   delay,
   type BrowserPage
 } from './browserPage'
@@ -230,6 +243,18 @@ async function ensureFileInput(page: BrowserPage): Promise<void> {
         return /(them|thêm)/.test(aria) && !/(du an|dự án|moi|mới)/.test(aria);
       });
     if (add) { add.click(); return true; }
+    // Nút "+" cạnh ô nhập câu lệnh thường chỉ có dấu + (không có nhãn chữ).
+    const editors = Array.from(document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"]')).filter(seen);
+    const editor = editors[editors.length - 1];
+    if (editor) {
+      let node = editor;
+      for (let depth = 0; depth < 7 && node; depth += 1) {
+        const btns = Array.from(node.querySelectorAll('button,[role="button"]')).filter(seen);
+        const plus = btns.find((el) => (el.innerText || '').trim() === '+' || /add|them|thêm|plus/.test(norm(el.getAttribute('aria-label') || '')));
+        if (plus) { plus.click(); return true; }
+        node = node.parentElement;
+      }
+    }
     return false;
   })()`).catch(() => false)
   await delay(900)
@@ -242,7 +267,7 @@ async function ensureFileInput(page: BrowserPage): Promise<void> {
     const option = nodes.find((el) => {
       const text = norm(el.innerText || '').replace(/\\s+/g, ' ').trim();
       if (text.length > 40) return false;
-      return /(tai anh len|tải ảnh lên|tai hinh anh|tải hình ảnh|tai tep|tải tệp|tai len tu may|tải lên từ máy|upload image|from device|tu thiet bi)/.test(text);
+      return /(tai anh len|tải ảnh lên|tai hinh anh|tải hình ảnh|tai tep|tải tệp|tai len tu may|tải lên từ máy|upload image|from device|tu thiet bi|tai noi dung nghe nhin|tải nội dung nghe nhìn)/.test(text);
     });
     if (option) { option.click(); return true; }
     return false;
@@ -254,6 +279,75 @@ async function ensureFileInput(page: BrowserPage): Promise<void> {
     await clickByAria(page, ['tải ảnh lên', 'tai anh len', 'tải lên', 'upload', 'thêm ảnh'])
     await delay(1000)
   }
+}
+
+function mimeForFile(file: string): string {
+  const ext = path.extname(file).toLowerCase()
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg'
+  if (ext === '.webp') return 'image/webp'
+  if (ext === '.gif') return 'image/gif'
+  return 'image/png'
+}
+
+/**
+ * Tải ảnh lên Flow bằng kéo-thả DataTransfer vào ô nhập câu lệnh.
+ * flow.google.com (Angular) không hề có input[type=file] trong DOM; nút tải lên
+ * mở hộp thoại chọn file của hệ thống nên không dùng DOM.setFileInputFiles được.
+ */
+async function uploadViaDrop(page: BrowserPage, files: string[]): Promise<boolean> {
+  const payload = files
+    .filter((file) => fs.existsSync(file))
+    .map((file) => ({
+      name: path.basename(file),
+      type: mimeForFile(file),
+      data: fs.readFileSync(file).toString('base64')
+    }))
+  if (payload.length === 0) return false
+
+  const dropped = await evaluate<boolean>(page, `(() => {
+    ${HELPERS}
+    const dt = new DataTransfer();
+    for (const item of ${JSON.stringify(payload)}) {
+      const bin = atob(item.data);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
+      dt.items.add(new File([arr], item.name, { type: item.type }));
+    }
+    const editors = Array.from(document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"]')).filter(seen);
+    const editor = editors[editors.length - 1];
+    if (!editor) return false;
+    const targets = [];
+    let node = editor;
+    for (let i = 0; i < 7 && node; i += 1) { targets.push(node); node = node.parentElement; }
+    targets.push(document.body);
+    for (const target of targets) {
+      for (const type of ['dragenter', 'dragover', 'drop']) {
+        target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
+      }
+    }
+    return true;
+  })()`).catch(() => false)
+  if (!dropped) return false
+
+  // Chờ ảnh xem trước của file xuất hiện trong ô nhập câu lệnh.
+  const names = payload.map((item) => item.name)
+  const deadline = Date.now() + 15_000
+  while (Date.now() < deadline) {
+    const ok = await evaluate<boolean>(page, `(() => {
+      const text = document.body ? document.body.innerText : '';
+      return ${JSON.stringify(names)}.some((name) => text.includes(name));
+    })()`).catch(() => false)
+    if (ok) return true
+    await delay(600)
+  }
+  return false
+}
+
+/** Tải ảnh cảnh lên Flow: ưu tiên kéo-thả, dự phòng ô file truyền thống. */
+async function uploadToFlow(page: BrowserPage, files: string[]): Promise<void> {
+  if (await uploadViaDrop(page, files)) return
+  await ensureFileInput(page)
+  await uploadFiles(page, files)
 }
 
 async function turnOffDefaultAgent(page: BrowserPage): Promise<void> {
@@ -369,8 +463,29 @@ async function chooseFour(page: BrowserPage): Promise<void> {
   await delay(400)
 }
 
-async function chooseModel(page: BrowserPage, model: '2.1' | '3'): Promise<void> {
-  // Mở bảng thông số rồi mở dropdown model trong bảng.
+/** Chuẩn hoá model đã lưu trong tool thành chuỗi tìm trên Flow. */
+function modelWant(model: string): string {
+  let value = (model ?? '').toLowerCase().trim().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ')
+  if (value === '2.1' || value === '2 1') value = 'nano banana 2.1'
+  else if (value === '3') value = 'nano banana 3'
+  else if (value === '2') value = 'nano banana 2'
+  else if (value.startsWith('nano banana')) {
+    value = value.replace('nano banana 2 1', 'nano banana 2.1')
+  } else if (value) {
+    value = `nano banana ${value}`
+  }
+  return value || 'nano banana 2.1'
+}
+
+function modelSlug(label: string): string {
+  return label
+    .toLowerCase()
+    .replace(/[^\w\s.]/g, ' ')
+    .trim()
+    .replace(/\s+/g, '-')
+}
+
+async function openModelMenu(page: BrowserPage): Promise<void> {
   await openSettings(page)
   const clickTopChip = async (): Promise<boolean> =>
     evaluate<boolean>(page, `(() => {
@@ -387,7 +502,11 @@ async function chooseModel(page: BrowserPage, model: '2.1' | '3'): Promise<void>
   const menuVisible = async (): Promise<boolean> =>
     evaluate<boolean>(
       page,
-      `(() => /nano banana 2 lite/i.test(document.body ? document.body.innerText : ''))()`
+      `(() => {
+        const text = document.body ? document.body.innerText.toLowerCase() : '';
+        const hits = text.split('nano banana').length - 1;
+        return /nano banana 2 lite/.test(text) || hits >= 4;
+      })()`
     ).catch(() => false)
 
   const opened = await clickTopChip()
@@ -396,15 +515,45 @@ async function chooseModel(page: BrowserPage, model: '2.1' | '3'): Promise<void>
     await clickTopChip()
     await delay(800)
   }
+}
 
-  const want = model === '3' ? 'nano banana 3' : 'nano banana 2.1'
+/** Đọc toàn bộ model đang có trên Flow ở thời điểm hiện tại. */
+async function readFlowModelLabels(page: BrowserPage): Promise<string[]> {
+  await openModelMenu(page)
+  const labels = await evaluate<string[]>(page, `(() => {
+    ${HELPERS}
+    const nodes = Array.from(document.querySelectorAll('button,[role="menuitem"],[role="menuitemradio"],[role="option"],[role="button"]')).filter(seen);
+    const out = [];
+    const seenLabels = new Set();
+    for (const el of nodes) {
+      const t = (el.innerText || '').replace(/\\s+/g, ' ').trim();
+      const m = t.match(/nano banana\\s+[\\w.]+(?:\\s+lite)?/i);
+      if (!m) continue;
+      const label = m[0].replace(/\\s+/g, ' ').trim();
+      const key = norm(label);
+      if (seenLabels.has(key)) continue;
+      seenLabels.add(key);
+      out.push(label);
+    }
+    return out;
+  })()`).catch(() => [])
+  await closeSettings(page)
+  return labels
+}
+
+async function chooseModel(page: BrowserPage, model: string): Promise<void> {
+  // Mở bảng thông số rồi mở dropdown model trong bảng.
+  await openModelMenu(page)
+
+  const want = modelWant(model)
   const picked = await evaluate<boolean>(page, `(() => {
     ${HELPERS}
     const want = ${JSON.stringify(want)};
     const nodes = Array.from(document.querySelectorAll('button,[role="menuitem"],[role="menuitemradio"],[role="option"],[role="button"]')).filter(seen);
+    const liteBlocked = (t) => t.includes('lite') && !want.includes('lite');
     const exact = nodes.filter((el) => {
       const t = norm(el.innerText || '').replace(/\\s+/g, ' ').trim();
-      return t.includes(want) && !t.includes('lite');
+      return t.includes(want) && !liteBlocked(t);
     });
     const target = exact[exact.length - 1];
     if (target) { target.click(); return true; }
@@ -419,7 +568,7 @@ async function chooseModel(page: BrowserPage, model: '2.1' | '3'): Promise<void>
     return false;
   })()`).catch(() => false)
   if (!picked) {
-    logger.info('flow', 'Không chọn được model Nano Banana, giữ model hiện tại', { model })
+    logger.info('flow', 'Không chọn được model Nano Banana, giữ model hiện tại', { model: want })
   }
   await delay(500)
 }
@@ -537,49 +686,97 @@ async function waitForResults(
   )
 }
 
-async function tryDownload2K(page: BrowserPage, imageIndex: number): Promise<void> {
-  // Best-effort: bấm nút tải xuống trên ảnh kết quả và chọn 2K nếu có menu.
-  const clicked = await evaluate<boolean>(page, `(() => {
+/**
+ * Tải đúng ảnh kết quả ở mức 2K về thư mục đích:
+ * bấm vào ảnh để mở khung xem chi tiết → bấm nút tải xuống (mũi tên xuống)
+ * → chọn "2K" trong menu → chờ file rơi vào thư mục _anhtam2K.
+ */
+async function tryDownload2K(
+  page: BrowserPage,
+  imageIndex: number,
+  baseline: string[],
+  dir: string
+): Promise<string | null> {
+  await setDownloadDir(page, dir)
+  const before = new Set(listFilesSafe(dir))
+
+  // 1) Bấm vào đúng ảnh kết quả để mở khung xem chi tiết.
+  const opened = await evaluate<boolean>(page, `(() => {
     ${HELPERS}
-    const images = Array.from(document.querySelectorAll('img')).filter((img) => seen(img) && img.naturalWidth >= 220);
-    const target = images[Math.max(0, ${imageIndex})] || images[images.length - 1];
-    if (!target) return false;
-    const rect = target.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const buttons = Array.from(document.querySelectorAll('button,[role="button"]')).filter((button) => {
-      if (!seen(button)) return false;
-      const t = labelOf(button);
-      return /(tai xuong|download|save|2k|upscale)/.test(t);
+    const baseline = new Set(${JSON.stringify(baseline)});
+    const images = Array.from(document.querySelectorAll('img')).filter((img) => {
+      if (!seen(img)) return false;
+      const src = img.currentSrc || img.src || '';
+      if (!src || baseline.has(src)) return false;
+      return img.naturalWidth >= 220 && img.naturalHeight >= 220;
     });
-    let best = null; let bestD = Infinity;
-    for (const b of buttons) {
-      const br = b.getBoundingClientRect();
-      const d = Math.hypot(br.left + br.width/2 - cx, br.top + br.height/2 - cy);
-      if (d < bestD) { best = b; bestD = d; }
-    }
-    if (best && bestD < 500) { best.click(); return true; }
+    const target = images[Math.max(0, Math.min(${imageIndex}, images.length - 1))] || images[images.length - 1];
+    if (!target) return false;
+    target.scrollIntoView({ block: 'center' });
+    target.click();
+    return true;
+  })()`).catch(() => false)
+  if (!opened) return null
+  await delay(1600)
+
+  // 2) Bấm nút tải xuống trong khung xem chi tiết (hoặc thanh nút của ảnh).
+  const clickedDownload = await evaluate<boolean>(page, `(() => {
+    ${HELPERS}
+    const buttons = Array.from(document.querySelectorAll('button,[role="button"]')).filter(seen);
+    const byLabel = buttons.find((el) => /(tai xuong|download)/.test(labelOf(el)));
+    if (byLabel) { byLabel.click(); return true; }
+    // Nút tải xuống thường nằm ở cụm nút trên cùng của khung xem chi tiết.
+    const topButtons = buttons
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top < window.innerHeight * 0.3 && r.width >= 24 && r.width <= 64;
+      })
+      .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top || a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+    const iconButton = topButtons.find((el) => {
+      const label = labelOf(el);
+      return !/xong|done|close|dong|chia se|share|thich|like|history|nhat ky/.test(label);
+    });
+    if (iconButton) { iconButton.click(); return true; }
     return false;
   })()`).catch(() => false)
-  if (!clicked) return
+  if (!clickedDownload) {
+    await closeImageDetail(page)
+    return null
+  }
   await delay(1200)
+
+  // 3) Chọn 2K trong menu vừa mở (menu có thể không xuất hiện nếu tải thẳng).
   await evaluate<boolean>(page, `(() => {
     ${HELPERS}
-    const nodes = Array.from(document.querySelectorAll('button,[role="menuitem"],[role="menuitemradio"],[role="option"],[role="button"],button'));
-    for (const el of nodes) {
-      if (!seen(el)) continue;
-      const t = norm(el.innerText || '') + ' ' + norm(el.getAttribute('aria-label') || '');
-      if (/2k|2048|tải xuống 2k|download 2k/.test(t)) { el.click(); return true; }
-    }
+    const nodes = Array.from(document.querySelectorAll('button,[role="menuitem"],[role="menuitemradio"],[role="option"],[role="button"]')).filter(seen);
+    const exact = nodes.filter((el) => {
+      const t = norm(el.innerText || '').replace(/\\s+/g, ' ').trim();
+      return t.startsWith('2k');
+    });
+    const target = exact[exact.length - 1];
+    if (target) { target.click(); return true; }
     return false;
   })()`).catch(() => false)
-  await delay(1000)
+
+  const downloaded = await waitForNewFile(dir, before, 45_000)
+  await closeImageDetail(page)
+  return downloaded
+}
+
+async function closeImageDetail(page: BrowserPage): Promise<void> {
+  await evaluate<boolean>(page, `(() => {
+    ${HELPERS}
+    const nodes = Array.from(document.querySelectorAll('button,[role="button"]')).filter(seen);
+    const done = nodes.find((el) => /^(xong|done)$/i.test((el.innerText || '').trim()));
+    if (done) { done.click(); return true; }
+    return false;
+  })()`).catch(() => false)
+  await delay(500)
 }
 
 function filesForScene(projectId: string, scene: Scene): string[] {
-  // Bước 2 đã lưu bộ ảnh kết hợp vào _anhtamkethop; Bước 3 lấy đúng bộ đó tải lên Flow.
-  const combined = ensureSceneCombinedSet(projectId, scene)
-  if (combined.length > 0) return combined
+  // Tải trực tiếp ảnh gốc của cảnh (đúng bộ ảnh Bước 2 đã sắp xếp) lên Flow,
+  // không cần qua thư mục tạm trung gian.
   const scenes = projectScenes(projectId)
   const byIdx = new Map(scenes.map((item) => [item.idx, item]))
   const references = scene.gemImages
@@ -598,16 +795,30 @@ function scenePrompt(scene: Scene): string {
 async function saveResults(
   projectId: string,
   scene: Scene,
-  images: ResultImage[]
+  images: ResultImage[],
+  baseline: string[] = []
 ): Promise<FlowImage[]> {
   const project = getProjectById(projectId)
   const dir = path.join(project.projectDir, '_anhtam2K', `canh_${String(scene.idx).padStart(2, '0')}`)
   fs.mkdirSync(dir, { recursive: true })
+  const settings = getAllSettings()
+  const page = flowTabs.get(scene.id) ?? null
   const saved: FlowImage[] = []
   for (let index = 0; index < images.length; index += 1) {
     const image = images[index]!
+    // Ưu tiên file 2K tải thật từ Flow về _anhtam2K.
+    if (page && settings.upscale2k) {
+      const downloaded = await tryDownload2K(page, index, baseline, dir).catch(() => null)
+      if (downloaded && fs.existsSync(downloaded)) {
+        const ext = path.extname(downloaded).toLowerCase() || '.png'
+        const finalPath = path.join(dir, `flow_${index + 1}${ext}`)
+        if (path.resolve(downloaded) !== path.resolve(finalPath)) fs.copyFileSync(downloaded, finalPath)
+        saved.push({ path: finalPath, url: mediaUrlFor(finalPath), percent: 100, chosen: index === 0 })
+        continue
+      }
+    }
     const target = path.join(dir, `flow_${index + 1}.png`)
-    const fetched = await fetchImage(currentPageFor(scene.id), image.src).catch(() => null)
+    const fetched = page ? await fetchImage(page, image.src).catch(() => null) : null
     if (fetched) {
       const finalPath = saveDataUrl(fetched.dataUrl, target)
       saved.push({
@@ -621,6 +832,19 @@ async function saveResults(
     }
   }
   return saved
+}
+
+function progressImages(images: ResultImage[]): FlowImage[] {
+  const out: FlowImage[] = images.slice(0, 4).map((image) => ({
+    path: null,
+    url: image.src,
+    percent: image.percent,
+    chosen: false
+  }))
+  while (out.length < 4) {
+    out.push({ path: null, url: null, percent: images[0]?.percent ?? null, chosen: false })
+  }
+  return out
 }
 
 function currentPageFor(sceneId: string): BrowserPage {
@@ -767,10 +991,9 @@ async function runSceneFlow(
     await turnOffDefaultAgent(page)
     await closeSettings(page)
 
-    report(projectId, scene.id, 'dang_chay', 'Đang tải ảnh kết hợp của cảnh lên Flow...', [], 0)
-    await ensureFileInput(page)
+    report(projectId, scene.id, 'dang_chay', 'Đang tải ảnh của cảnh lên Flow...', [], 0)
     const baseline = await snapshotSources(page)
-    await uploadFiles(page, files)
+    await uploadToFlow(page, files)
     await delay(2500)
 
     report(projectId, scene.id, 'dang_chay', 'Đang dán prompt...', [], 0)
@@ -786,14 +1009,11 @@ async function runSceneFlow(
     report(projectId, scene.id, 'dang_chay', 'Flow đang tạo ảnh...', [], 0)
     const results = await waitForResults(page, baseline, (images) => {
       const percent = images.length > 0 ? (images[0]?.percent ?? Math.round((images.length / 4) * 100)) : 5
-      report(projectId, scene.id, 'dang_chay', 'Flow đang tạo ảnh...', [], percent)
+      report(projectId, scene.id, 'dang_chay', 'Flow đang tạo ảnh...', progressImages(images), percent)
     })
 
-    report(projectId, scene.id, 'dang_chay', 'Đang tải ảnh 2K về...', [], Math.max(...results.map((r) => r.percent ?? 0), 95))
-    await tryDownload2K(page, 0).catch(() => undefined)
-
-    report(projectId, scene.id, 'dang_chay', 'Đang lưu ảnh về FoodClip...', [], 99)
-    const saved = await saveResults(projectId, scene, results)
+    report(projectId, scene.id, 'dang_chay', 'Đang tải ảnh 2K về thư mục _anhtam2K...', progressImages(results), Math.max(...results.map((r) => r.percent ?? 0), 95))
+    const saved = await saveResults(projectId, scene, results, baseline)
     return saved
   } catch (error) {
     // Luôn lấy lỗi thật từ trang Flow/console để báo ngược về tool.
@@ -847,11 +1067,10 @@ export async function runFlowScene(
         await delay(2500)
         const results = await waitForResults(page, baseline, (imgs) => {
           const percent = imgs.length > 0 ? (imgs[0]?.percent ?? 50) : 10
-          report(project.id, scene.id, 'dang_chay', 'Flow đang tạo lại ảnh...', [], percent)
+          report(project.id, scene.id, 'dang_chay', 'Flow đang tạo lại ảnh...', progressImages(imgs), percent)
         })
-        await tryDownload2K(page, 0).catch(() => undefined)
-        report(project.id, scene.id, 'dang_chay', 'Đang lưu ảnh về FoodClip...', [], 99)
-        images = await saveResults(project.id, scene, results)
+        report(project.id, scene.id, 'dang_chay', 'Đang tải ảnh 2K về thư mục _anhtam2K...', progressImages(results), 97)
+        images = await saveResults(project.id, scene, results, baseline)
       }
     } else {
       if (flowTabs.has(scene.id)) {
@@ -928,6 +1147,56 @@ export function closeFlowTabs(): void {
   flowTabs.clear()
 }
 
+export function closeFlowSceneTab(sceneId: string): void {
+  const page = flowTabs.get(sceneId)
+  if (page) {
+    closeTab(page)
+    flowTabs.delete(sceneId)
+  }
+}
+
+/** Đóng hẳn cửa sổ Chrome Flow (không chỉ đóng tab) để nhả máy. */
+export async function closeFlowChrome(): Promise<void> {
+  closeFlowTabs()
+  await closeSessionsForService('flow')
+}
+
+/** Mở một tab Flow, đọc danh sách model hiện có để phát hiện model mới. */
+export async function checkFlowModels(): Promise<FlowModelCheckResult> {
+  const settings = getAllSettings()
+  const accounts = listAccounts().filter((account) => account.service === 'flow')
+  if (accounts.length === 0) {
+    throw new FoodToolError('UNKNOWN', {
+      messageVi: 'Chưa có tài khoản Google Flow',
+      fixHint: 'Vào mục Tài khoản để thêm tài khoản Flow và đăng nhập Google.'
+    })
+  }
+  const session = await openAccountSession(accounts[0]!.id)
+  const page = await openTab(session, settings.flowUrl || 'https://labs.google/fx/vi/tools/flow')
+  try {
+    await waitFor<boolean>(page, `document.body && document.body.innerText.trim().length > 200`, {
+      timeoutMs: 45_000,
+      description: 'trang Google Flow'
+    })
+    const state = await flowState(page)
+    if (state.loginPage) {
+      throw new FoodToolError('UNKNOWN', {
+        messageVi: 'Chưa đăng nhập Google trong phiên Chrome của Flow',
+        fixHint: 'Vào Tài khoản, bấm "Mở Chrome thường" để đăng nhập Google rồi thử lại.'
+      })
+    }
+    await ensureProject(page)
+    const labels = await readFlowModelLabels(page)
+    const models: FlowModelOption[] = labels.map((label) => ({ id: modelSlug(label), label }))
+    const known = new Set(FLOW_MODELS.map((item) => modelWant(item.label)))
+    const newModels = models.filter((item) => !known.has(modelWant(item.label)))
+    logger.info('flow', 'Đã kiểm tra model Flow', { models: models.length, newModels: newModels.length })
+    return { models, current: settings.flowModel, newModels }
+  } finally {
+    closeTab(page)
+  }
+}
+
 /** Xác nhận Bước 3 xong: đánh dấu bước, đóng tab Flow. */
 export function confirmFlowStep(projectId: string): void {
   const scenes = projectScenes(projectId)
@@ -951,7 +1220,9 @@ export function resetFlowScene(sceneId: string): void {
   resetSceneFlow(sceneId)
 }
 
-/** Người dùng chọn một ảnh Flow làm ảnh chính của cảnh. */
+/** Người dùng chọn một ảnh Flow làm ảnh chính của cảnh; đóng tab Flow của cảnh đó để nhẹ máy. */
 export function chooseFlowImage(sceneId: string, imageIndex: number): Scene | null {
-  return chooseSceneFlowImage(sceneId, imageIndex)
+  const updated = chooseSceneFlowImage(sceneId, imageIndex)
+  closeFlowSceneTab(sceneId)
+  return updated
 }

@@ -5,7 +5,7 @@ export const APP_TAGLINE = 'Xưởng làm video đồ ăn vặt tự động'
 export const PACKAGE_NAME = 'food-clip'
 export const APP_ID = 'com.foodclip.app'
 // Giữ khớp với trường "version" trong package.json.
-export const APP_VERSION = '0.4.29'
+export const APP_VERSION = '0.4.30'
 export const MIN_WINDOW = { width: 1280, height: 760 }
 export const DEFAULT_WINDOW = { width: 1400, height: 900 }
 
@@ -121,7 +121,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   actionTimeoutMs: 20000,
   flowImagesPerScene: 4,
   flowMaxTabs: 4,
-  flowModel: '2.1',
+  flowModel: 'Nano Banana 2.1',
   fireflyDailyLimit: 3,
   fireflyBrush: 16,
   museMaxPerLane: 4,
@@ -149,6 +149,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
   flowUrl: 'https://labs.google/fx/vi/tools/flow',
   updateRepo: 'anhtuanta1234-bit/-FoodClip-'
 }
+
+/** Danh sách model Nano Banana trên Google Flow mà tool đã biết. */
+export const FLOW_MODELS: Array<{ id: string; label: string }> = [
+  { id: 'nano-banana-2-lite', label: 'Nano Banana 2 Lite' },
+  { id: 'nano-banana-2.1', label: 'Nano Banana 2.1' },
+  { id: 'nano-banana-3', label: 'Nano Banana 3' }
+]
 
 export const DEFAULT_SKILLS = [
   {

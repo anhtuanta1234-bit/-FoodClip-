@@ -15,6 +15,7 @@ import type {
   FlowImage,
   FlowProgress,
   FlowRunAllResult,
+  FlowModelCheckResult,
   FlowRunInput,
   GeminiProgress,
   GeminiRunResult,
@@ -106,6 +107,8 @@ const api: FoodToolApi = {
     confirm: (projectId) => invoke<ApiResult<Project>>(IPC.fireflyConfirm, projectId),
     close: () => invoke<ApiResult<boolean>>(IPC.fireflyClose),
     reset: (sceneId) => invoke<ApiResult<Scene | null>>(IPC.fireflyReset, sceneId),
+    switchAccount: (projectId) => invoke<ApiResult<boolean>>(IPC.fireflySwitchAccount, { projectId }),
+    resume: (projectId) => invoke<ApiResult<FireflyRunAllResult>>(IPC.fireflyResume, { projectId }),
     onProgress: (callback: (progress: FireflyProgress) => void) => {
       const listener = (_event: unknown, progress: FireflyProgress): void => callback(progress)
       ipcRenderer.on(IPC.fireflyEvent, listener)
@@ -119,6 +122,7 @@ const api: FoodToolApi = {
     confirm: (projectId) => invoke<ApiResult<boolean>>(IPC.flowConfirm, projectId),
     close: () => invoke<ApiResult<boolean>>(IPC.flowClose),
     reset: (sceneId) => invoke<ApiResult<boolean>>(IPC.flowReset, sceneId),
+    checkModels: () => invoke<ApiResult<FlowModelCheckResult>>(IPC.flowCheckModels),
     onProgress: (callback: (progress: FlowProgress) => void) => {
       const listener = (_event: unknown, progress: FlowProgress): void => callback(progress)
       ipcRenderer.on(IPC.flowEvent, listener)

@@ -277,9 +277,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
               <div className="flex gap-3 px-3 py-3">
                 <div className="flex w-[176px] shrink-0 flex-col gap-1.5">
                   <div className="text-[10.5px] font-medium text-accent">
-                    {hasGemImages
-                      ? `Cảnh ${scene.idx}: ảnh ${imageNumbers.join(' + ')}`
-                      : `Cảnh ${scene.idx}: ảnh gốc`}
+                    {hasGemImages ? `Ảnh ${imageNumbers.join(' + ')}` : 'Ảnh gốc'}
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {previewNumbers.map((imageNo, imageIndex) => {
@@ -290,7 +288,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
                             <img
                               src={source.thumbUrl}
                               alt={`Ảnh ${imageNo}`}
-                              className="aspect-[9/16] w-full rounded-md border border-border/60 bg-black/30 object-cover"
+                              className="aspect-[9/16] w-full rounded-md border border-border/60 bg-text/[0.03] object-cover"
                               loading="lazy"
                             />
                           ) : (

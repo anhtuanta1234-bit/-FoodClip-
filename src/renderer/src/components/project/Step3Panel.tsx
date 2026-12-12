@@ -6,8 +6,10 @@ import {
   Loader2,
   Monitor,
   Play,
+  RefreshCw,
   RotateCcw,
   ScanLine,
+  Settings2,
   XCircle
 } from 'lucide-react'
 import {
@@ -23,8 +25,10 @@ import {
 import { api, errorText } from '@/lib/bridge'
 import { toast } from '@/stores/ui'
 import { cn } from '@/lib/cn'
+import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
+import { FLOW_MODELS } from '@shared/constants'
 import { useSaveSettings, useSettings } from '@/hooks/useData'
-import type { AppSettings, FlowProgress, Project, Scene } from '@shared/types'
+import type { AppSettings, FlowModelOption, FlowProgress, Project, Scene } from '@shared/types'
 
 interface Step3PanelProps {
   project: Project
@@ -61,6 +65,10 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
   const [busyScene, setBusyScene] = useState<string | null>(null)
   const [runningAll, setRunningAll] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const [showFlowSettings, setShowFlowSettings] = useState(false)
+  const [checkingModels, setCheckingModels] = useState(false)
+  const [modelCheckMessage, setModelCheckMessage] = useState<string | null>(null)
+  const [newModel, setNewModel] = useState<FlowModelOption | null>(null)
 
   useEffect(() => {
     const unsubscribe = api.flow.onProgress((next) => {
@@ -73,7 +81,19 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
   const doneCount = scenes.filter((scene) => scene.flowStatus === 'xong').length
   const canConfirm = doneCount > 0 && !runningAll && !busyScene
   const flowMaxTabs = settings.data?.flowMaxTabs ?? 4
-  const flowModel = settings.data?.flowModel ?? '2.1'
+  const flowModelLabel = (value: string | undefined): string => {
+    const raw = (value ?? '').trim()
+    if (raw === '2.1' || raw === '2') return 'Nano Banana 2.1'
+    if (raw === '3') return 'Nano Banana 3'
+    if (/nano-banana/i.test(raw)) return FLOW_MODELS.find((item) => item.id === raw)?.label ?? raw
+    return raw || 'Nano Banana 2.1'
+  }
+  const flowModel = flowModelLabel(settings.data?.flowModel)
+  const modelOptions = FLOW_MODELS.some((item) => item.label === flowModel)
+    ? FLOW_MODELS
+    : [...FLOW_MODELS, { id: 'custom', label: flowModel }]
+  const chosenCount = scenes.filter((scene) => scene.flowImages.some((image) => image.chosen)).length
+  const allChosen = scenes.length > 0 && chosenCount === scenes.length
 
   const refresh = (): void => {
     onChanged()
@@ -111,10 +131,54 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
     try {
       const result = await api.flow.choose(sceneId, imageIndex)
       if (!result.ok) throw new Error(result.error.messageVi)
+      const updated = result.data
       refresh()
+      // Chọn xong cảnh cuối cùng: tự động chuyển sang bước tiếp theo
+      // (bước Xóa logo nếu đang bật, ngược lại sang bước kế tiếp).
+      const nextScenes = scenes.map((scene) => (scene.id === sceneId && updated ? updated : scene))
+      const everyChosen =
+        nextScenes.length > 0 && nextScenes.every((scene) => scene.flowImages.some((image) => image.chosen))
+      if (everyChosen) {
+        await confirm()
+      }
     } catch (error) {
       toast({ kind: 'error', message: `Bước 3: ${errorText(error)}` })
     }
+  }
+
+  const checkFlowModels = async (): Promise<void> => {
+    setCheckingModels(true)
+    setModelCheckMessage(null)
+    try {
+      const result = await api.flow.checkModels()
+      if (!result.ok) throw new Error(result.error.messageVi)
+      const { models, newModels } = result.data
+      if (newModels.length > 0) {
+        setNewModel(newModels[0]!)
+        setModelCheckMessage(
+          `Flow có model mới: ${newModels.map((item) => item.label).join(', ')}.`
+        )
+      } else {
+        setNewModel(null)
+        setModelCheckMessage(
+          models.length > 0
+            ? `Flow hiện có: ${models.map((item) => item.label).join(', ')}. Chưa có model mới.`
+            : 'Không đọc được danh sách model trên Flow. Hãy mở Chrome Flow kiểm tra đăng nhập rồi thử lại.'
+        )
+      }
+    } catch (error) {
+      toast({ kind: 'error', message: `Kiểm tra model Flow: ${errorText(error)}` })
+    } finally {
+      setCheckingModels(false)
+    }
+  }
+
+  const applyNewModel = (): void => {
+    if (!newModel) return
+    saveSettings.mutate({ flowModel: newModel.label })
+    toast({ kind: 'success', message: `Đã cập nhật model Flow thành "${newModel.label}".` })
+    setNewModel(null)
+    setModelCheckMessage(`Đã cập nhật model Flow thành "${newModel.label}". Từ nay tool sẽ chọn đúng model này trên Flow.`)
   }
 
   const runAll = async (): Promise<void> => {
@@ -139,7 +203,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
   const closeChrome = async (): Promise<void> => {
     try {
       await api.flow.close()
-      toast({ kind: 'info', message: 'Đã đóng các tab Flow để nhả máy.' })
+      toast({ kind: 'info', message: 'Đã tắt hẳn Chrome Flow để nhả máy.' })
     } catch (error) {
       toast({ kind: 'error', message: `Bước 3: ${errorText(error)}` })
     }
@@ -183,7 +247,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
     <div className="space-y-3">
       {/* 2 khung đầu nằm ngang */}
       <div className="grid gap-3 lg:grid-cols-2">
-        <div className="card px-4 py-3.5">
+        <div className={cn('card px-4 py-3.5 transition-opacity', allChosen && 'pointer-events-none opacity-55')}>
           <div className="flex flex-wrap items-center gap-2.5">
             <Button
               variant="primary"
@@ -207,41 +271,26 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
             >
               Xác nhận & sang bước tiếp theo
             </Button>
-            <Button variant="ghost" size="sm" leftIcon={Monitor} onClick={() => void closeChrome()} title="Đóng các tab Google Flow để nhả RAM/CPU.">
+            <Button variant="ghost" size="sm" leftIcon={Monitor} onClick={() => void closeChrome()} title="Tắt hẳn cửa sổ Chrome Flow để nhả RAM/CPU.">
               Đóng Chrome Flow
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={Settings2}
+              onClick={() => setShowFlowSettings(true)}
+              title="Cài đặt Flow: số tab chạy song song, model Flow và kiểm tra model mới."
+            >
+              Cài đặt Flow
             </Button>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Chip tone={doneCount === scenes.length ? 'success' : 'accent'}>{doneCount}/{scenes.length} cảnh có ảnh</Chip>
             <Chip tone="neutral">{`Chạy song song ${flowMaxTabs} tab`}</Chip>
+            <Chip tone="neutral">{flowModel}</Chip>
           </div>
           <div className="mt-3">
             <ProgressBar value={Math.round((doneCount / Math.max(1, scenes.length)) * 100)} />
-          </div>
-          <div className="mt-3 grid gap-3 border-t border-border/60 pt-3 sm:grid-cols-2">
-            <div>
-              <FieldLabel>Số tab Flow chạy song song</FieldLabel>
-              <NumberInput
-                value={flowMaxTabs}
-                min={1}
-                max={8}
-                disabled={runningAll}
-                onChange={(value) => saveSettings.mutate({ flowMaxTabs: value })}
-                aria-label="Số tab Flow chạy song song"
-              />
-            </div>
-            <div>
-              <FieldLabel>Model Flow</FieldLabel>
-              <Select
-                value={flowModel}
-                disabled={runningAll}
-                onChange={(event) => saveSettings.mutate({ flowModel: event.target.value === '3' ? '3' : '2.1' })}
-                aria-label="Model Flow"
-              >
-                <option value="2.1">Nano Banana 2.1</option>
-                <option value="3">Nano Banana 3</option>
-              </Select>
-            </div>
           </div>
         </div>
 
@@ -382,7 +431,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
 
                 <div className="grid items-start gap-3 md:grid-cols-[251px_minmax(0,1fr)]">
                   {/* Bên trái: ảnh gốc đã kết hợp */}
-                  <div className="w-[251px] rounded-xl border border-border/70 bg-black/20 p-2">
+                  <div className="w-[251px] rounded-xl border border-border/70 bg-text/[0.03] p-2">
                     <div className="mb-1 h-4 truncate text-[10.5px] font-medium text-accent" title={refsLabel || `Cảnh ${scene.idx}`}>
                       {refsLabel || `Cảnh ${scene.idx}`}
                     </div>
@@ -391,7 +440,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                         <ImageIcon className="h-5 w-5" />
                       </div>
                     ) : (
-                      <div className="flex h-[418px] w-[235px] flex-col items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-black/25 p-1">
+                      <div className="flex h-[418px] w-[235px] flex-col items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-text/[0.03] p-1">
                         {refs.slice(0, 4).map((ref, i) => (
                           <div key={`${ref.label}-${i}`} className="flex min-h-0 w-full flex-1 flex-col items-center justify-center">
                             {i > 0 && <div className="shrink-0 py-0.5 text-[16px] font-light leading-none text-accent">+</div>}
@@ -413,17 +462,17 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
 
                     <div className="flex gap-2 overflow-x-auto pb-1">
                       {Array.from({ length: 4 }, (_, index) => {
-                        const image = scene.flowImages[index] ?? null
+                        const image = scene.flowImages[index] ?? p?.images?.[index] ?? null
                         const imgChosen = Boolean(image?.chosen)
                         const loading = !image?.url && isBusy
                         const imgPercent = image?.percent ?? (loading ? percent : null)
                         return (
                           <div key={index} className="w-[235px] shrink-0">
-                            <div className={cn('group relative h-[418px] w-[235px] overflow-hidden rounded-lg border bg-black/25', imgChosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70')}>
+                            <div className={cn('group relative h-[418px] w-[235px] overflow-hidden rounded-lg border bg-text/[0.03]', imgChosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70')}>
                               {image?.url ? (
                                 <img src={image.url} alt={`Ảnh Flow ${index + 1} cảnh ${scene.idx}`} className="h-full w-full object-cover" loading="lazy" />
                               ) : (
-                                <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-black/30 text-faint">
+                                <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-text/[0.03] text-faint">
                                   {loading ? (
                                     <>
                                       <Loader2 className="h-5 w-5 animate-spin text-accent" />
@@ -499,6 +548,86 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
           })}
         </div>
       </div>
+
+      <Dialog
+        open={showFlowSettings}
+        onOpenChange={(open) => {
+          setShowFlowSettings(open)
+          if (!open) setModelCheckMessage(null)
+        }}
+        title="Cài đặt Flow"
+        description="Chọn số tab Flow chạy song song và model Nano Banana. Tool sẽ chọn đúng model này trên từng tab Flow."
+        width="md"
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <FieldLabel>Số tab Flow chạy song song</FieldLabel>
+            <NumberInput
+              value={flowMaxTabs}
+              min={1}
+              max={8}
+              disabled={runningAll}
+              onChange={(value) => saveSettings.mutate({ flowMaxTabs: value })}
+              aria-label="Số tab Flow chạy song song"
+            />
+          </div>
+          <div>
+            <FieldLabel>Model Flow</FieldLabel>
+            <Select
+              value={flowModel}
+              disabled={runningAll}
+              onChange={(event) => saveSettings.mutate({ flowModel: event.target.value })}
+              aria-label="Model Flow"
+            >
+              {modelOptions.map((option) => (
+                <option key={option.id} value={option.label}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            leftIcon={checkingModels ? Loader2 : RefreshCw}
+            loading={checkingModels}
+            disabled={runningAll}
+            onClick={() => void checkFlowModels()}
+            title="Mở một tab Flow để đọc danh sách model hiện có."
+          >
+            {checkingModels ? 'Đang kiểm tra...' : 'Kiểm tra model Flow mới'}
+          </Button>
+          {newModel && (
+            <span className="text-[11px] font-medium text-accent">
+              Bạn có muốn cập nhật model Flow mới không? ({newModel.label})
+            </span>
+          )}
+        </div>
+        {modelCheckMessage && (
+          <div className="mt-3 rounded-lg border border-border/70 bg-text/[0.03] px-3 py-2 text-[11.5px] leading-relaxed text-muted">
+            {modelCheckMessage}
+          </div>
+        )}
+      </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(newModel)}
+        onOpenChange={(open) => {
+          if (!open) setNewModel(null)
+        }}
+        title="Có model Flow mới"
+        body={
+          <>
+            Flow vừa có model mới: <span className="font-medium text-accent">{newModel?.label}</span>. Bạn có muốn cập nhật
+            model Flow mới này vào tool không? Từ nay các tab Flow sẽ dùng đúng model này.
+          </>
+        }
+        confirmLabel="Cập nhật model mới"
+        cancelLabel="Giữ model cũ"
+        onConfirm={applyNewModel}
+      />
     </div>
   )
 }

@@ -163,6 +163,25 @@ export interface FireflyProgress {
   message: string
   percent: number | null
   imageUrl: string | null
+  /** Ảnh chụp màn hình tab Firefly đang chiếu trực tiếp trong tool (data URL jpeg). */
+  screenUrl?: string | null
+  /** Số lượt Firefly free đã dùng trong ngày của Gmail hiện tại. */
+  freeUsed?: number
+  freeLimit?: number
+  /** Tài khoản Firefly đã hết lượt free trong ngày, cần đổi Gmail. */
+  needSwitchAccount?: boolean
+}
+
+export interface FlowModelOption {
+  id: string
+  label: string
+}
+
+export interface FlowModelCheckResult {
+  models: FlowModelOption[]
+  current: string
+  /** Các model trên Flow mà tool chưa có trong danh sách đã biết. */
+  newModels: FlowModelOption[]
 }
 
 export interface FireflyRunAllResult {
@@ -401,8 +420,11 @@ export interface AppSettings {
   actionTimeoutMs: number
   flowImagesPerScene: number
   flowMaxTabs: number
-  /** Model Nano Banana dùng khi chạy Flow: "2.1" hoặc "3". */
-  flowModel: '2.1' | '3'
+  /**
+   * Model Nano Banana dùng khi chạy Flow, lưu theo nhãn hiển thị trên Flow
+   * (ví dụ "Nano Banana 2.1"). Giá trị cũ "2.1"/"3" vẫn được chấp nhận.
+   */
+  flowModel: string
   fireflyDailyLimit: number
   fireflyBrush: number
   museMaxPerLane: number

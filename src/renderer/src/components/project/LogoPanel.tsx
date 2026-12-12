@@ -1,5 +1,16 @@
-import { useEffect, useState } from 'react'
-import { CheckCircle2, Loader2, Monitor, Play, RotateCcw, Sparkles, Wand2, XCircle } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  Check,
+  CheckCircle2,
+  Loader2,
+  Monitor,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  UserRound,
+  Wand2,
+  XCircle
+} from 'lucide-react'
 import { Button, Chip, EmptyState, ProgressBar } from '@/components/ui/primitives'
 import { api, errorText } from '@/lib/bridge'
 import { toast } from '@/stores/ui'
@@ -23,17 +34,67 @@ function sourceImage(scene: Scene): string | null {
   return first?.url ?? scene.productImageUrl ?? scene.thumbUrl
 }
 
+type LogoSceneState = 'xep_hang' | 'dang_xoa' | 'dang_lai' | 'hoan_thanh' | 'loi' | 'chua'
+
+function sceneState(
+  scene: Scene,
+  item: FireflyProgress | undefined,
+  busyScene: string | null,
+  rerunning: boolean
+): LogoSceneState {
+  if (item?.status === 'dang_chay' || busyScene === scene.id || scene.logoStatus === 'dang_chay') {
+    return rerunning ? 'dang_lai' : 'dang_xoa'
+  }
+  if (scene.logoStatus === 'xong' && scene.logoImagePath) return 'hoan_thanh'
+  if (item?.needSwitchAccount || scene.logoStatus === 'loi') return 'loi'
+  if (item) return 'xep_hang'
+  return 'chua'
+}
+
+function stateText(state: LogoSceneState): string {
+  switch (state) {
+    case 'xep_hang':
+      return 'Đang xếp hàng'
+    case 'dang_xoa':
+      return 'Đang xóa logo'
+    case 'dang_lai':
+      return 'Đang làm lại'
+    case 'hoan_thanh':
+      return 'Đã hoàn thành'
+    case 'loi':
+      return 'Lỗi / hết lượt'
+    default:
+      return 'Chưa chạy'
+  }
+}
+
+function stateTone(state: LogoSceneState): 'neutral' | 'accent' | 'success' | 'danger' {
+  if (state === 'hoan_thanh') return 'success'
+  if (state === 'loi') return 'danger'
+  if (state === 'dang_xoa' || state === 'dang_lai') return 'accent'
+  return 'neutral'
+}
+
 export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps): JSX.Element {
   const settings = useSettings()
   const [progress, setProgress] = useState<Record<string, FireflyProgress>>({})
+  const [screens, setScreens] = useState<Record<string, string>>({})
   const [busyScene, setBusyScene] = useState<string | null>(null)
   const [runningAll, setRunningAll] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const [rerunningScene, setRerunningScene] = useState<string | null>(null)
+  const [chosenScenes, setChosenScenes] = useState<Set<string>>(new Set())
+  const [switchingAccount, setSwitchingAccount] = useState(false)
+  const [resuming, setResuming] = useState(false)
 
   useEffect(() => {
     const unsubscribe = api.firefly.onProgress((next) => {
       if (next.projectId !== project.id) return
       setProgress((current) => ({ ...current, [next.sceneId]: next }))
+      if (next.screenUrl) {
+        setScreens((current) => ({ ...current, [next.sceneId]: next.screenUrl! }))
+      }
+      if (next.needSwitchAccount) setSwitchingAccount(true)
     })
     return unsubscribe
   }, [project.id])
@@ -45,17 +106,32 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
     ? `x ${logo.fireflyLogoX}% · y ${logo.fireflyLogoY}% · rộng ${logo.fireflyLogoW}% · cao ${logo.fireflyLogoH}%`
     : EMPTY
 
-  const runScene = async (sceneId: string): Promise<void> => {
+  const quota = useMemo(() => {
+    const values = Object.values(progress)
+    const latest = values.length > 0 ? values[values.length - 1]! : null
+    const used = latest?.freeUsed ?? 0
+    const limit = latest?.freeLimit ?? logo?.fireflyDailyLimit ?? 3
+    const today = new Date()
+    const dayLabel = `${today.getDate()}/${today.getMonth() + 1}`
+    return { used, limit, dayLabel }
+  }, [progress, logo?.fireflyDailyLimit])
+
+  const needSwitch = switchingAccount || Object.values(progress).some((item) => item.needSwitchAccount)
+
+  const runScene = async (sceneId: string, rerun = false): Promise<void> => {
     setBusyScene(sceneId)
+    if (rerun) setRerunningScene(sceneId)
     try {
       const result = await api.firefly.run({ projectId: project.id, sceneId })
       if (!result.ok) throw new Error(result.error.messageVi)
-      toast({ kind: 'success', message: `Đã xoá logo cảnh ${result.data.idx}.` })
+      toast({ kind: 'success', message: `Đã xoá logo cảnh ${result.data.idx}. Kiểm tra ảnh bên phải rồi bấm Chọn.` })
       onChanged()
     } catch (error) {
-      toast({ kind: 'error', message: `Bước 4: ${errorText(error)}` })
+      toast({ kind: 'error', message: `Bước xóa logo: ${errorText(error)}`, detail: 'Xem chi tiết lỗi ngay dưới khung chiếu Firefly của cảnh.' })
+      onChanged()
     } finally {
       setBusyScene(null)
+      setRerunningScene(null)
     }
   }
 
@@ -72,29 +148,80 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
       })
       onChanged()
     } catch (error) {
-      toast({ kind: 'error', message: `Bước 4: ${errorText(error)}` })
+      toast({ kind: 'error', message: `Bước xóa logo: ${errorText(error)}` })
     } finally {
       setRunningAll(false)
     }
   }
 
-  const reset = async (sceneId: string): Promise<void> => {
+  const rerunScene = async (sceneId: string): Promise<void> => {
     try {
-      const result = await api.firefly.reset(sceneId)
+      const resetResult = await api.firefly.reset(sceneId)
+      if (!resetResult.ok) throw new Error(resetResult.error.messageVi)
+      setChosenScenes((current) => {
+        const next = new Set(current)
+        next.delete(sceneId)
+        return next
+      })
+      onChanged()
+      await runScene(sceneId, true)
+    } catch (error) {
+      toast({ kind: 'error', message: `Bước xóa logo: ${errorText(error)}` })
+    }
+  }
+
+  const chooseScene = async (sceneId: string): Promise<void> => {
+    setChosenScenes((current) => new Set(current).add(sceneId))
+    const nextScenes = scenes.map((scene) => scene)
+    const everyChosen =
+      nextScenes.length > 0 &&
+      nextScenes.every((scene) => (scene.id === sceneId ? true : chosenScenes.has(scene.id)) && scene.logoImagePath)
+    toast({ kind: 'success', message: 'Đã chọn ảnh đã xóa logo cho cảnh này.' })
+    if (everyChosen) {
+      await confirm()
+    }
+  }
+
+  const switchAccount = async (): Promise<void> => {
+    setSwitchingAccount(true)
+    try {
+      const result = await api.firefly.switchAccount(project.id)
       if (!result.ok) throw new Error(result.error.messageVi)
-      toast({ kind: 'info', message: 'Đã xoá kết quả cũ. Bấm chạy lại nếu cần.' })
+      toast({
+        kind: 'info',
+        message: 'Đã mở Chrome Firefly. Hãy đăng nhập Gmail mới rồi quay lại bấm "Tiếp tục".'
+      })
+    } catch (error) {
+      toast({ kind: 'error', message: `Đổi Gmail: ${errorText(error)}` })
+    }
+  }
+
+  const resume = async (): Promise<void> => {
+    setResuming(true)
+    try {
+      const result = await api.firefly.resume(project.id)
+      if (!result.ok) throw new Error(result.error.messageVi)
+      const { done, failed, errors } = result.data
+      setSwitchingAccount(false)
+      toast({
+        kind: failed > 0 ? 'warning' : 'success',
+        message: `Đã xử lý tiếp: xoá logo ${done} cảnh${failed > 0 ? `, ${failed} cảnh lỗi` : ''}.`,
+        detail: errors[0]
+      })
       onChanged()
     } catch (error) {
-      toast({ kind: 'error', message: `Bước 4: ${errorText(error)}` })
+      toast({ kind: 'error', message: `Tiếp tục xóa logo: ${errorText(error)}` })
+    } finally {
+      setResuming(false)
     }
   }
 
   const closeChrome = async (): Promise<void> => {
     try {
       await api.firefly.close()
-      toast({ kind: 'info', message: 'Đã đóng các tab Firefly để nhẹ máy.' })
+      toast({ kind: 'info', message: 'Đã tắt hẳn Chrome Firefly để nhẹ máy.' })
     } catch (error) {
-      toast({ kind: 'error', message: `Bước 4: ${errorText(error)}` })
+      toast({ kind: 'error', message: `Đóng Chrome: ${errorText(error)}` })
     }
   }
 
@@ -107,7 +234,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
       onChanged()
       onNext()
     } catch (error) {
-      toast({ kind: 'error', message: `Bước 4: ${errorText(error)}` })
+      toast({ kind: 'error', message: `Bước xóa logo: ${errorText(error)}` })
     } finally {
       setConfirming(false)
     }
@@ -130,10 +257,10 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
           <Button
             variant="primary"
             size="sm"
-            leftIcon={runningAll ? Loader2 : Play}
-            loading={runningAll}
+            leftIcon={runningAll || resuming ? Loader2 : Play}
+            loading={runningAll || resuming}
             onClick={() => void runAll()}
-            title="Mở Firefly và tự quét vùng logo đã khai báo cho mọi cảnh còn thiếu."
+            title="Mở 3 tab Firefly riêng và xóa logo cho mọi cảnh còn thiếu."
           >
             {runningAll ? 'Firefly đang xoá logo...' : 'Chạy tất cả bằng Firefly'}
           </Button>
@@ -154,11 +281,38 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
             size="sm"
             leftIcon={Monitor}
             onClick={() => void closeChrome()}
-            title="Đóng các tab Adobe Firefly đang mở để giải phóng RAM/CPU."
+            title="Tắt hẳn cửa sổ Chrome Firefly đang mở."
           >
             Đóng Chrome Firefly
           </Button>
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Chip tone="neutral">
+              Free {quota.used}/{quota.limit} · ngày {quota.dayLabel}
+            </Chip>
+            {needSwitch && !runningAll ? (
+              <Button
+                variant="primary"
+                size="sm"
+                leftIcon={resuming ? Loader2 : RefreshCw}
+                loading={resuming}
+                disabled={busyScene !== null}
+                onClick={() => void resume()}
+                title="Sau khi đổi Gmail xong, bấm để chạy tiếp đúng cảnh còn thiếu."
+              >
+                Tiếp tục
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={UserRound}
+                disabled={runningAll || busyScene !== null}
+                onClick={() => void switchAccount()}
+                title="Mở Chrome Firefly để đổi sang Gmail khác còn lượt free."
+              >
+                Đổi Gmail
+              </Button>
+            )}
             <Chip tone={doneCount === scenes.length ? 'success' : 'accent'}>
               {doneCount}/{scenes.length} cảnh đã xoá logo
             </Chip>
@@ -167,20 +321,44 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
         <div className="mt-3">
           <ProgressBar value={Math.round((doneCount / Math.max(1, scenes.length)) * 100)} />
         </div>
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3">
+          <span className="mr-1 text-[10.5px] font-medium uppercase tracking-[0.08em] text-faint">Tiến độ cảnh</span>
+          {scenes.map((scene) => {
+            const item = progress[scene.id]
+            const state = sceneState(scene, item, busyScene, rerunningScene === scene.id)
+            return (
+              <span
+                key={scene.id}
+                className={cn(
+                  'rounded-md border px-2 py-1 text-[10.5px]',
+                  state === 'hoan_thanh' && 'border-success/30 bg-success/10 text-success',
+                  state === 'loi' && 'border-danger/30 bg-danger/10 text-danger',
+                  (state === 'dang_xoa' || state === 'dang_lai') && 'border-accent/30 bg-accent/10 text-accent',
+                  (state === 'xep_hang' || state === 'chua') && 'border-border/70 text-muted'
+                )}
+              >
+                Cảnh {scene.idx}: {stateText(state)}
+              </span>
+            )
+          })}
+        </div>
         <div className="mt-2.5 text-[10.5px] leading-relaxed text-faint">
-          Firefly tự quét vùng logo <span className="font-medium text-muted">{region}</span> trên ảnh 9:16. Ảnh kết quả lưu tên{' '}
-          <span className="font-medium text-muted">canh_1</span>, <span className="font-medium text-muted">canh_2</span>… đúng
-          thứ tự cảnh. Chỉnh vùng logo ngay trong Bước 3.
+          Firefly tự chấm vùng logo <span className="font-medium text-muted">{region}</span> bằng cọ{' '}
+          <span className="font-medium text-muted">{logo?.fireflyBrush ?? EMPTY}px</span> đúng như thiết lập ở Bước 3. Mỗi
+          Gmail free được 3 lượt/ngày; ảnh đã xóa lưu vào <span className="font-medium text-muted">_anhtamxoalogo</span>.
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="space-y-3">
         {scenes.map((scene) => {
           const item = progress[scene.id]
-          const busy = busyScene === scene.id
+          const busy = busyScene === scene.id || item?.status === 'dang_chay' || scene.logoStatus === 'dang_chay'
+          const state = sceneState(scene, item, busyScene, rerunningScene === scene.id)
           const source = sourceImage(scene)
           const result = scene.logoImageUrl
+          const screen = screens[scene.id] ?? item?.screenUrl ?? null
           const percent = item?.percent ?? null
+          const chosen = chosenScenes.has(scene.id)
           return (
             <div
               key={scene.id}
@@ -190,42 +368,78 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
               )}
             >
               <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
-                <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-medium text-accent">
-                  Cảnh {scene.idx}
-                </span>
-                {busy || scene.logoStatus === 'dang_chay' ? (
-                  <Chip tone="accent" icon={Loader2}>
-                    Đang xoá logo
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="shrink-0 rounded-md bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-medium text-accent">
+                    Cảnh {scene.idx}
+                  </span>
+                  <Chip tone={stateTone(state)} icon={busy ? Loader2 : state === 'hoan_thanh' ? CheckCircle2 : state === 'loi' ? XCircle : undefined}>
+                    {stateText(state)}
                   </Chip>
-                ) : scene.logoStatus === 'xong' ? (
-                  <Chip tone="success" icon={CheckCircle2}>
-                    Đã xong
-                  </Chip>
-                ) : scene.logoStatus === 'loi' ? (
-                  <Chip tone="danger" icon={XCircle}>
-                    Lỗi
-                  </Chip>
-                ) : (
-                  <Chip tone="neutral">Chưa chạy</Chip>
-                )}
+                  {item?.message && scene.logoStatus !== 'loi' && (
+                    <span className="truncate text-[11px] text-muted" title={item.message}>{item.message}</span>
+                  )}
+                </div>
+                {busy && <span className="shrink-0 text-[11px] font-medium text-accent">{percent !== null ? `${percent}%` : ''}</span>}
               </div>
 
-              <div className="grid grid-cols-2 gap-2 px-3 py-3">
+              <div className="grid items-start gap-3 px-3 py-3 lg:grid-cols-[220px_minmax(0,1fr)_220px]">
                 <div>
-                  <div className="mb-1 text-[10px] font-medium text-faint">Ảnh gốc</div>
-                  <div className="aspect-[9/16] overflow-hidden rounded-lg border border-border/70 bg-black/30">
+                  <div className="mb-1 text-[10px] font-medium uppercase tracking-[0.08em] text-faint">Ảnh gốc</div>
+                  <div className="relative aspect-[9/16] w-full overflow-hidden rounded-lg border border-border/70 bg-text/[0.03]">
                     {source ? (
                       <img src={source} alt={`Ảnh gốc cảnh ${scene.idx}`} className="h-full w-full object-cover" loading="lazy" />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-faint">
-                        <Sparkles className="h-4 w-4" />
+                        <Wand2 className="h-4 w-4" />
                       </div>
                     )}
                   </div>
                 </div>
+
+                <div className="min-w-0">
+                  <div className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-faint">
+                    <span className={cn('h-1.5 w-1.5 rounded-full bg-success', busy && 'animate-pulse')} />
+                    Firefly chiếu trực tiếp
+                  </div>
+                  <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-border/70 bg-text/[0.03]">
+                    {screen ? (
+                      <img src={screen} alt={`Màn hình Firefly cảnh ${scene.idx}`} className="h-full w-full object-contain" />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-faint">
+                        {busy ? (
+                          <>
+                            <Loader2 className="h-5 w-5 animate-spin text-accent" />
+                            <span className="text-[11px] text-muted">Đang mở Firefly...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Monitor className="h-5 w-5" />
+                            <span className="text-[11px]">Chưa chiếu màn hình</span>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <div
+                    className={cn(
+                      'mt-2 flex items-center gap-2 rounded-lg border px-3 py-2 text-[11px]',
+                      scene.logoStatus === 'loi' || item?.status === 'loi'
+                        ? 'border-danger/30 bg-danger/[0.07] text-danger'
+                        : 'border-border/70 bg-text/[0.02] text-muted'
+                    )}
+                  >
+                    {busy ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-accent" /> : null}
+                    <span className="truncate">
+                      {item?.status === 'loi' || scene.logoStatus === 'loi'
+                        ? item?.message || scene.logoNote || 'Lỗi khi xóa logo.'
+                        : item?.message || 'Bấm chạy cảnh này hoặc chạy tất cả để bắt đầu.'}
+                    </span>
+                  </div>
+                </div>
+
                 <div>
-                  <div className="mb-1 text-[10px] font-medium text-faint">Sau khi xoá logo</div>
-                  <div className="relative aspect-[9/16] overflow-hidden rounded-lg border border-border/70 bg-black/30">
+                  <div className="mb-1 text-[10px] font-medium uppercase tracking-[0.08em] text-faint">Ảnh đã xóa logo</div>
+                  <div className="relative aspect-[9/16] w-full overflow-hidden rounded-lg border border-border/70 bg-text/[0.03]">
                     {result ? (
                       <img src={result} alt={`Ảnh đã xoá logo cảnh ${scene.idx}`} className="h-full w-full object-cover" loading="lazy" />
                     ) : (
@@ -240,18 +454,46 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                         )}
                       </div>
                     )}
+                    {chosen && result && (
+                      <div className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-md bg-success px-1.5 py-0.5 text-[9px] font-medium text-black">
+                        <Check className="h-2.5 w-2.5" />
+                        Đã chọn
+                      </div>
+                    )}
                   </div>
+                  {result && (
+                    <div className="mt-1.5 flex items-center gap-1.5">
+                      <Button
+                        variant={chosen ? 'soft' : 'primary'}
+                        size="xs"
+                        leftIcon={Check}
+                        disabled={chosen || busy}
+                        onClick={() => void chooseScene(scene.id)}
+                        title="Chọn ảnh đã xóa logo này để đưa sang bước tiếp theo."
+                        className="flex-1"
+                      >
+                        {chosen ? 'Đã chọn' : 'Chọn'}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="xs"
+                        leftIcon={RotateCcw}
+                        disabled={busy || runningAll}
+                        onClick={() => void rerunScene(scene.id)}
+                        title="Mở lại một tab Firefly mới và làm lại quy trình xóa logo cho cảnh này."
+                        className="flex-1"
+                      >
+                        Làm lại
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {item?.message && (
-                <div className="px-3 pb-2 text-[10.5px] leading-relaxed text-muted">{item.message}</div>
-              )}
-              {scene.logoNote && scene.logoStatus === 'loi' && (
-                <div className="px-3 pb-2 text-[10.5px] leading-relaxed text-danger">{scene.logoNote}</div>
-              )}
-
-              <div className="flex items-center gap-2 border-t border-border/70 px-3 py-2">
+              <div className="flex items-center justify-between gap-2 border-t border-border/70 px-3 py-2">
+                <div className="min-w-0 truncate text-[10.5px] text-faint">
+                  {scene.logoStatus === 'loi' && scene.logoNote ? scene.logoNote : `Vùng logo: ${region} · cọ ${logo?.fireflyBrush ?? EMPTY}px`}
+                </div>
                 <Button
                   variant={scene.logoStatus === 'xong' ? 'secondary' : 'primary'}
                   size="xs"
@@ -259,22 +501,10 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                   loading={busy}
                   disabled={runningAll || (busyScene !== null && !busy)}
                   onClick={() => void runScene(scene.id)}
-                  title="Xoá logo riêng cho cảnh này bằng vùng logo cố định."
+                  title="Xoá logo riêng cho cảnh này trong một tab Firefly riêng."
                 >
                   {scene.logoStatus === 'xong' ? 'Xoá lại cảnh này' : 'Xoá logo cảnh này'}
                 </Button>
-                {scene.logoStatus !== 'chua' && (
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    leftIcon={RotateCcw}
-                    disabled={busy || runningAll}
-                    onClick={() => void reset(scene.id)}
-                    title="Xoá kết quả cũ của cảnh này để chạy lại từ ảnh gốc."
-                  >
-                    Làm lại
-                  </Button>
-                )}
               </div>
             </div>
           )

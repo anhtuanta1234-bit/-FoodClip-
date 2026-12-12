@@ -50,6 +50,8 @@ export const IPC = {
   fireflyClose: 'firefly:close',
   fireflyReset: 'firefly:reset',
   fireflyPick: 'firefly:pick',
+  fireflySwitchAccount: 'firefly:switch-account',
+  fireflyResume: 'firefly:resume',
   fireflyEvent: 'firefly:event',
 
   flowRun: 'flow:run',
@@ -57,6 +59,7 @@ export const IPC = {
   flowChoose: 'flow:choose',
   flowConfirm: 'flow:confirm',
   flowClose: 'flow:close',
+  flowCheckModels: 'flow:check-models',
   flowReset: 'flow:reset',
   flowEvent: 'flow:event',
 

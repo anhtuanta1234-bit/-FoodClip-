@@ -16,6 +16,7 @@ import type {
   FlowImage,
   FlowRunAllResult,
   FlowRunInput,
+  FlowModelCheckResult,
   GeminiRunInput,
   GeminiRunResult,
   ImportSourceInput,
@@ -71,13 +72,23 @@ import {
 } from '../services/scenes'
 import { markLaterStepsReview, setOrderLocked, updateProjectMeta } from '../services/projects'
 import { runGeminiStep, confirmGeminiStep, confirmPromptVideoStep } from '../services/gemini'
-import { runFlowScene, runFlowAll, confirmFlowStep, closeFlowTabs, resetFlowScene, chooseFlowImage } from '../services/flow'
+import {
+  runFlowScene,
+  runFlowAll,
+  confirmFlowStep,
+  closeFlowChrome,
+  resetFlowScene,
+  chooseFlowImage,
+  checkFlowModels
+} from '../services/flow'
 import {
   runFireflyScene,
   runFireflyAll,
   confirmFireflyStep,
-  closeFireflyTabs,
-  resetFireflyScene
+  closeFireflyChrome,
+  resetFireflyScene,
+  switchFireflyAccount,
+  resumeFirefly
 } from '../services/firefly'
 import {
   checkIsolation,
@@ -400,9 +411,19 @@ export function registerIpc(): void {
     return confirmFireflyStep(projectId)
   })
 
-  handle<void, boolean>(IPC.fireflyClose, () => {
-    closeFireflyTabs()
+  handle<void, boolean>(IPC.fireflyClose, async () => {
+    await closeFireflyChrome()
     return true
+  })
+
+  handle<{ projectId: string }, boolean>(IPC.fireflySwitchAccount, async ({ projectId }) => {
+    requireRoot()
+    return switchFireflyAccount(projectId)
+  })
+
+  handle<{ projectId: string }, FireflyRunAllResult>(IPC.fireflyResume, async ({ projectId }) => {
+    requireRoot()
+    return resumeFirefly(projectId)
   })
 
   handle<string, Scene | null>(IPC.fireflyReset, (sceneId) => {
@@ -431,9 +452,14 @@ export function registerIpc(): void {
     return true
   })
 
-  handle<void, boolean>(IPC.flowClose, () => {
-    closeFlowTabs()
+  handle<void, boolean>(IPC.flowClose, async () => {
+    await closeFlowChrome()
     return true
+  })
+
+  handle<void, FlowModelCheckResult>(IPC.flowCheckModels, async () => {
+    requireRoot()
+    return checkFlowModels()
   })
 
   handle<string, boolean>(IPC.flowReset, (sceneId) => {

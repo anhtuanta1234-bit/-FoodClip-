@@ -687,6 +687,20 @@ export async function closeSessionsForAccount(accountId: string): Promise<void> 
   }
 }
 
+/** Tắt hẳn cửa sổ Chrome của mọi tài khoản thuộc một dịch vụ (Flow/Firefly...). */
+export async function closeSessionsForService(service: ServiceId): Promise<void> {
+  const targets = [...live.values()]
+    .filter((entry) => entry.info.service === service)
+    .map((entry) => entry.info)
+  for (const target of targets) {
+    try {
+      await closeSession(target.id)
+    } catch (error) {
+      logger.warn('chrome', `Không đóng được phiên “${target.label}”`, { error: String(error) })
+    }
+  }
+}
+
 export async function closeSession(id: string): Promise<boolean> {
   const entry = live.get(id)
   if (!entry) {

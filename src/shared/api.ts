@@ -14,6 +14,7 @@ import type {
   FlowRunAllResult,
   FlowRunInput,
   FireflyProgress,
+  FlowModelCheckResult,
   FireflyRunAllResult,
   FireflyRunInput,
   GeminiProgress,
@@ -112,6 +113,8 @@ export interface FoodToolApi {
     confirm(projectId: string): Promise<ApiResult<Project>>
     close(): Promise<ApiResult<boolean>>
     reset(sceneId: string): Promise<ApiResult<Scene | null>>
+    switchAccount(projectId: string): Promise<ApiResult<boolean>>
+    resume(projectId: string): Promise<ApiResult<FireflyRunAllResult>>
     onProgress(callback: (progress: FireflyProgress) => void): () => void
   },
   flow: {
@@ -121,6 +124,7 @@ export interface FoodToolApi {
     confirm(projectId: string): Promise<ApiResult<boolean>>
     close(): Promise<ApiResult<boolean>>
     reset(sceneId: string): Promise<ApiResult<boolean>>
+    checkModels(): Promise<ApiResult<FlowModelCheckResult>>
     onProgress(callback: (progress: FlowProgress) => void): () => void
   },
   excel: {

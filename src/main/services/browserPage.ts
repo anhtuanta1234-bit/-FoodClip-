@@ -154,6 +154,54 @@ export async function waitFor<T>(
   })
 }
 
+/** Chỉ định thư mục tải xuống cho các lượt tải từ Chrome (ảnh 2K của Flow, ảnh Firefly). */
+export async function setDownloadDir(page: BrowserPage, dir: string): Promise<void> {
+  fs.mkdirSync(dir, { recursive: true })
+  await page.cdp
+    .send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dir, eventsEnabled: true })
+    .catch(() => undefined)
+  await page.cdp
+    .send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: dir }, page.sessionId)
+    .catch(() => undefined)
+}
+
+export function listFilesSafe(dir: string): string[] {
+  try {
+    return fs
+      .readdirSync(dir)
+      .filter((name) => !name.endsWith('.crdownload'))
+      .map((name) => path.join(dir, name))
+  } catch {
+    return []
+  }
+}
+
+/** Chờ một file mới xuất hiện và tải xong (không còn .crdownload) trong thư mục. */
+export async function waitForNewFile(
+  dir: string,
+  before: Set<string>,
+  timeoutMs = 60_000
+): Promise<string | null> {
+  const deadline = Date.now() + timeoutMs
+  let candidate: string | null = null
+  while (Date.now() < deadline) {
+    const downloading = (() => {
+      try {
+        return fs.readdirSync(dir).some((name) => name.endsWith('.crdownload'))
+      } catch {
+        return false
+      }
+    })()
+    const fresh = listFilesSafe(dir).filter((file) => !before.has(file))
+    if (fresh.length > 0 && !downloading) {
+      candidate = fresh.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0] ?? null
+      if (candidate && fs.statSync(candidate).size > 0) return candidate
+    }
+    await delay(600)
+  }
+  return candidate
+}
+
 /** Gửi danh sách file vào ô chọn file đầu tiên tìm thấy trên trang. */
 export async function uploadFiles(page: BrowserPage, files: string[]): Promise<number> {
   const existing = files.filter((file) => fs.existsSync(file))
@@ -164,15 +212,32 @@ export async function uploadFiles(page: BrowserPage, files: string[]): Promise<n
     })
   }
   let nodeId = 0
-  // Ô chọn file của Flow có thể xuất hiện chậm sau khi bấm nút đính kèm.
+  // Ô chọn file của Flow nằm sâu trong cây DOM và có thể xuất hiện chậm
+  // sau khi bấm nút đính kèm, nên phải quét toàn bộ tài liệu.
   for (let attempt = 0; attempt < 12 && !nodeId; attempt += 1) {
-    const document = await page.cdp.send<{ root: { nodeId: number } }>('DOM.getDocument', { depth: 2 }, page.sessionId)
-    const found = await page.cdp.send<{ nodeId: number }>(
-      'DOM.querySelector',
+    const document = await page.cdp.send<{ root: { nodeId: number } }>('DOM.getDocument', { depth: -1 }, page.sessionId)
+    const found = await page.cdp.send<{ nodeIds: number[] }>(
+      'DOM.querySelectorAll',
       { nodeId: document.root.nodeId, selector: 'input[type="file"]' },
       page.sessionId
     )
-    nodeId = found.nodeId
+    const ids = found.nodeIds ?? []
+    if (ids.length > 0) {
+      // Ưu tiên ô nhận nhiều ảnh; thường là ô cuối cùng trong thanh nhập câu lệnh.
+      let picked = ids[ids.length - 1]!
+      for (const id of ids) {
+        const attrs = await page.cdp
+          .send<{ attributes: string[] }>('DOM.getAttributes', { nodeId: id }, page.sessionId)
+          .catch(() => null)
+        const list = attrs?.attributes ?? []
+        const accept = list[list.findIndex((value) => value.toLowerCase() === 'accept') + 1] ?? ''
+        if (/image|png|jpeg|jpg|webp|\*/i.test(accept)) {
+          picked = id
+          break
+        }
+      }
+      nodeId = picked
+    }
     if (!nodeId) await delay(500)
   }
   if (!nodeId) {
