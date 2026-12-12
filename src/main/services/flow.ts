@@ -195,20 +195,6 @@ async function setPageText(page: BrowserPage, text: string): Promise<boolean> {
   )
 }
 
-async function clickByAria(page: BrowserPage, patterns: string[]): Promise<boolean> {
-  return evaluate<boolean>(page, `(() => {
-    ${HELPERS}
-    const pats = ${JSON.stringify(patterns)}.map(norm);
-    const nodes = Array.from(document.querySelectorAll('button,[role="button"],[role="radio"],[role="menuitem"],[role="menuitemradio"]'));
-    for (const el of nodes) {
-      if (!seen(el)) continue;
-      const aria = norm(el.getAttribute('aria-label') || '');
-      const text = norm(el.innerText || '');
-      if (pats.some((p) => aria.includes(p) || text.includes(p))) { el.click(); return true; }
-    }
-    return false;
-  })()`).catch(() => false)
-}
 
 async function ensureProject(page: BrowserPage): Promise<void> {
   const state = await flowState(page)
@@ -227,59 +213,6 @@ async function ensureProject(page: BrowserPage): Promise<void> {
   if (created) await delay(3000)
 }
 
-async function ensureFileInput(page: BrowserPage): Promise<void> {
-  const hasInput = async (): Promise<boolean> =>
-    evaluate<boolean>(page, `Boolean(document.querySelector('input[type="file"]'))`).catch(() => false)
-
-  if (await hasInput()) return
-
-  // Bấm nút "+" / "Thêm thành phần" ở thanh nhập câu lệnh của Flow.
-  await evaluate<boolean>(page, `(() => {
-    ${HELPERS}
-    const nodes = Array.from(document.querySelectorAll('button,[role="button"],label')).filter(seen);
-    const add = nodes.find((el) => /(them thanh phan|thêm thành phần|tai anh len|tải ảnh lên|them anh|thêm ảnh|upload|add image|attach)/.test(labelOf(el))) ||
-      nodes.find((el) => {
-        const aria = norm(el.getAttribute('aria-label') || '');
-        return /(them|thêm)/.test(aria) && !/(du an|dự án|moi|mới)/.test(aria);
-      });
-    if (add) { add.click(); return true; }
-    // Nút "+" cạnh ô nhập câu lệnh thường chỉ có dấu + (không có nhãn chữ).
-    const editors = Array.from(document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"]')).filter(seen);
-    const editor = editors[editors.length - 1];
-    if (editor) {
-      let node = editor;
-      for (let depth = 0; depth < 7 && node; depth += 1) {
-        const btns = Array.from(node.querySelectorAll('button,[role="button"]')).filter(seen);
-        const plus = btns.find((el) => (el.innerText || '').trim() === '+' || /add|them|thêm|plus/.test(norm(el.getAttribute('aria-label') || '')));
-        if (plus) { plus.click(); return true; }
-        node = node.parentElement;
-      }
-    }
-    return false;
-  })()`).catch(() => false)
-  await delay(900)
-  if (await hasInput()) return
-
-  // Menu vừa mở: chọn mục tải ảnh lên.
-  await evaluate<boolean>(page, `(() => {
-    ${HELPERS}
-    const nodes = Array.from(document.querySelectorAll('button,[role="menuitem"],[role="option"],[role="button"],label,li,div')).filter(seen);
-    const option = nodes.find((el) => {
-      const text = norm(el.innerText || '').replace(/\\s+/g, ' ').trim();
-      if (text.length > 40) return false;
-      return /(tai anh len|tải ảnh lên|tai hinh anh|tải hình ảnh|tai tep|tải tệp|tai len tu may|tải lên từ máy|upload image|from device|tu thiet bi|tai noi dung nghe nhin|tải nội dung nghe nhìn)/.test(text);
-    });
-    if (option) { option.click(); return true; }
-    return false;
-  })()`).catch(() => false)
-  await delay(1200)
-
-  // Lần cuối: thử click mọi nút có nhãn tải ảnh.
-  if (!(await hasInput())) {
-    await clickByAria(page, ['tải ảnh lên', 'tai anh len', 'tải lên', 'upload', 'thêm ảnh'])
-    await delay(1000)
-  }
-}
 
 function mimeForFile(file: string): string {
   const ext = path.extname(file).toLowerCase()
@@ -289,19 +222,121 @@ function mimeForFile(file: string): string {
   return 'image/png'
 }
 
+/** Đếm số ảnh đã gắn vào ô nhập câu lệnh của Flow (ảnh "thành phần" trong thanh nhập). */
+async function countPromptAttachments(page: BrowserPage): Promise<number> {
+  return evaluate<number>(page, `(() => {
+    ${HELPERS}
+    const editors = Array.from(document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"]')).filter(seen);
+    const editor = editors[editors.length - 1];
+    if (!editor) return 0;
+    let bar = editor;
+    for (let i = 0; i < 8 && bar; i += 1) bar = bar.parentElement;
+    if (!bar) return 0;
+    return Array.from(bar.querySelectorAll('img')).filter((img) => (img.alt || '').includes('Hình ảnh thành phần')).length;
+  })()`).catch(() => 0)
+}
+
+interface CanvasTile {
+  x: number
+  y: number
+}
+
+/** Vị trí các ảnh đã tải lên trên canvas của dự án + tâm ô nhập câu lệnh. */
+async function canvasTiles(page: BrowserPage): Promise<{ tiles: CanvasTile[]; editor: CanvasTile | null }> {
+  return evaluate<{ tiles: CanvasTile[]; editor: CanvasTile | null }>(page, `(() => {
+    ${HELPERS}
+    const tiles = Array.from(document.querySelectorAll('img'))
+      .filter((el) => seen(el) && el.alt === 'Ô hiển thị hình ảnh của người dùng')
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), top: r.top, left: r.left };
+      })
+      .sort((a, b) => (a.top - b.top) || (a.left - b.left))
+      .map(({ x, y }) => ({ x, y }));
+    const editors = Array.from(document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"]')).filter(seen);
+    const editorEl = editors[editors.length - 1];
+    let center = null;
+    if (editorEl) {
+      const r = editorEl.getBoundingClientRect();
+      center = { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    }
+    return { tiles, editor: center };
+  })()`).catch(() => ({ tiles: [], editor: null }))
+}
+
+/** Mở danh sách thành phần bằng dấu + ở ô nhập câu lệnh, chờ ngắn theo nhịp 250ms. */
+async function openAssetPicker(page: BrowserPage): Promise<boolean> {
+  await evaluate<boolean>(page, `(() => {
+    ${HELPERS}
+    if (document.querySelectorAll('flow-add-menu-asset-item').length > 0) return true;
+    const add = Array.from(document.querySelectorAll('button,[role="button"]')).filter(seen)
+      .find((el) => labelOf(el).includes('them thanh phan'));
+    if (add) { add.click(); return true; }
+    return false;
+  })()`).catch(() => false)
+  const deadline = Date.now() + 6000
+  while (Date.now() < deadline) {
+    const hasItems = await evaluate<boolean>(
+      page,
+      `document.querySelectorAll('flow-add-menu-asset-item').length > 0`
+    ).catch(() => false)
+    if (hasItems) return true
+    await delay(250)
+  }
+  return false
+}
+
+/** Chọn asset theo đúng tên file trong danh sách thành phần. */
+async function selectAssetInPicker(page: BrowserPage, name: string): Promise<boolean> {
+  return evaluate<boolean>(page, `(() => {
+    const items = Array.from(document.querySelectorAll('flow-add-menu-asset-item'));
+    const item = items.find((el) => (el.innerText || '').includes(${JSON.stringify(name)}));
+    if (!item) return false;
+    const btn = item.querySelector('button,[role="option"]') || item;
+    btn.scrollIntoView({ block: 'center' });
+    btn.click();
+    return true;
+  })()`).catch(() => false)
+}
+
+/** Bấm nút "Thêm vào câu lệnh" ngay khi nút hiện; nếu ảnh tự gắn thì dừng sớm. */
+async function clickAddToPrompt(page: BrowserPage, attachIndex: number): Promise<boolean> {
+  const deadline = Date.now() + 6000
+  while (Date.now() < deadline) {
+    if ((await countPromptAttachments(page)) > attachIndex) return true
+    const clicked = await evaluate<boolean>(page, `(() => {
+      ${HELPERS}
+      const btn = Array.from(document.querySelectorAll('button,[role="button"]')).filter(seen)
+        .find((el) => norm(el.innerText || '').trim() === 'them vao cau lenh');
+      if (btn) { btn.click(); return true; }
+      return false;
+    })()`).catch(() => false)
+    if (clicked) return true
+    await delay(250)
+  }
+  return (await countPromptAttachments(page)) > attachIndex
+}
+
 /**
- * Tải ảnh lên Flow bằng kéo-thả DataTransfer vào ô nhập câu lệnh.
- * flow.google.com (Angular) không hề có input[type=file] trong DOM; nút tải lên
- * mở hộp thoại chọn file của hệ thống nên không dùng DOM.setFileInputFiles được.
+ * Tải ảnh của cảnh lên Flow theo đúng thao tác tay nhanh:
+ * 1) Kéo-thả file vào ô nhập câu lệnh ĐÚNG MỘT LẦN để Flow tải file thành ảnh trong dự án
+ *    (flow.google.com không có input[type=file]; thả lên nhiều phần tử sẽ nhân bản ảnh).
+ * 2) Chờ tải lên xong, bấm dấu + ở ô "Bạn muốn tạo những gì?", bấm từng ảnh vừa tải
+ *    rồi bấm "Thêm vào câu lệnh" để gắn vào câu lệnh. Không kéo chuột ảnh.
  */
 async function uploadViaDrop(page: BrowserPage, files: string[]): Promise<boolean> {
-  const payload = files
-    .filter((file) => fs.existsSync(file))
-    .map((file) => ({
-      name: path.basename(file),
-      type: mimeForFile(file),
-      data: fs.readFileSync(file).toString('base64')
-    }))
+  const uniqueFiles = [...new Set(files.filter((file) => fs.existsSync(file)))]
+  const uniqueByName = new Map<string, string>()
+  for (const file of uniqueFiles) {
+    const name = path.basename(file)
+    if (!uniqueByName.has(name)) uniqueByName.set(name, file)
+  }
+  const ordered = [...uniqueByName.values()]
+  const payload = ordered.map((file) => ({
+    name: path.basename(file),
+    type: mimeForFile(file),
+    data: fs.readFileSync(file).toString('base64')
+  }))
   if (payload.length === 0) return false
 
   const dropped = await evaluate<boolean>(page, `(() => {
@@ -316,38 +351,71 @@ async function uploadViaDrop(page: BrowserPage, files: string[]): Promise<boolea
     const editors = Array.from(document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"]')).filter(seen);
     const editor = editors[editors.length - 1];
     if (!editor) return false;
-    const targets = [];
-    let node = editor;
-    for (let i = 0; i < 7 && node; i += 1) { targets.push(node); node = node.parentElement; }
-    targets.push(document.body);
-    for (const target of targets) {
-      for (const type of ['dragenter', 'dragover', 'drop']) {
-        target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
-      }
+    // Chỉ thả MỘT lần lên chính ô nhập; sự kiện nổi bọt sẽ tới vùng nhận thả của Flow.
+    for (const type of ['dragenter', 'dragover', 'drop']) {
+      editor.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
     }
     return true;
   })()`).catch(() => false)
   if (!dropped) return false
 
-  // Chờ ảnh xem trước của file xuất hiện trong ô nhập câu lệnh.
+  // Chờ Flow tải file lên xong: ảnh hiện thành tile trên canvas của dự án.
   const names = payload.map((item) => item.name)
-  const deadline = Date.now() + 15_000
-  while (Date.now() < deadline) {
-    const ok = await evaluate<boolean>(page, `(() => {
-      const text = document.body ? document.body.innerText : '';
-      return ${JSON.stringify(names)}.some((name) => text.includes(name));
-    })()`).catch(() => false)
-    if (ok) return true
-    await delay(600)
+  const uploadDeadline = Date.now() + 45_000
+  let uploaded = false
+  while (Date.now() < uploadDeadline) {
+    const { tiles } = await canvasTiles(page)
+    if (tiles.length >= names.length) {
+      uploaded = true
+      break
+    }
+    await delay(350)
   }
-  return false
+  if (!uploaded) return false
+  await delay(500)
+
+  // Bấm dấu + rồi bấm từng ảnh vừa tải lên và "Thêm vào câu lệnh" để gắn vào ô lệnh.
+  for (let index = 0; index < names.length; index += 1) {
+    const name = names[index]!
+    let attached = false
+    for (let attempt = 0; attempt < 3 && !attached; attempt += 1) {
+      if ((await countPromptAttachments(page)) > index) {
+        attached = true
+        break
+      }
+      if (!(await openAssetPicker(page))) break
+      if (!(await selectAssetInPicker(page, name))) {
+        await delay(400)
+        continue
+      }
+      await clickAddToPrompt(page, index)
+      const attachDeadline = Date.now() + 6000
+      while (Date.now() < attachDeadline) {
+        if ((await countPromptAttachments(page)) > index) {
+          attached = true
+          break
+        }
+        await delay(300)
+      }
+    }
+    if (!attached) return false
+  }
+  return (await countPromptAttachments(page)) >= names.length
 }
 
-/** Tải ảnh cảnh lên Flow: ưu tiên kéo-thả, dự phòng ô file truyền thống. */
+/** Tải ảnh cảnh lên Flow và gắn vào câu lệnh; dự phòng ô file truyền thống. */
 async function uploadToFlow(page: BrowserPage, files: string[]): Promise<void> {
   if (await uploadViaDrop(page, files)) return
-  await ensureFileInput(page)
-  await uploadFiles(page, files)
+  // Dự phòng cho giao diện Flow khác: nếu có ô file thật thì dùng đường cũ.
+  const hasInput = await evaluate<boolean>(page, `Boolean(document.querySelector('input[type="file"]'))`).catch(() => false)
+  if (hasInput) {
+    await uploadFiles(page, files)
+    return
+  }
+  throw pageError(
+    'Chưa gắn được ảnh của cảnh vào câu lệnh trên Flow',
+    'Mở Chrome xem tab Flow: bấm dấu + ở ô "Bạn muốn tạo những gì?", chọn ảnh vừa tải lên rồi bấm "Thêm vào câu lệnh" một lần, sau đó bấm chạy lại.'
+  )
 }
 
 async function turnOffDefaultAgent(page: BrowserPage): Promise<void> {
@@ -992,9 +1060,10 @@ async function runSceneFlow(
     await closeSettings(page)
 
     report(projectId, scene.id, 'dang_chay', 'Đang tải ảnh của cảnh lên Flow...', [], 0)
-    const baseline = await snapshotSources(page)
     await uploadToFlow(page, files)
-    await delay(2500)
+    await delay(2000)
+    // Chụp baseline SAU khi ảnh đã gắn vào câu lệnh để không nhầm ảnh tải lên là kết quả tạo.
+    const baseline = await snapshotSources(page)
 
     report(projectId, scene.id, 'dang_chay', 'Đang dán prompt...', [], 0)
     const typed = await setPageText(page, prompt)
