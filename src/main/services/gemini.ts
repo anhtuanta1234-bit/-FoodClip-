@@ -14,7 +14,8 @@ import {
   saveScenePromptVideo,
   setSceneProductImage,
   chosenSceneImage,
-  projectScenes
+  projectScenes,
+  syncCombinedSets
 } from './scenes'
 import { getSkill, listSkills } from './skills'
 import { openServiceTab, closeTab, navigate, evaluate, waitFor, uploadFiles, delay, type BrowserPage } from './browserPage'
@@ -732,6 +733,12 @@ export function confirmGeminiStep(projectId: string): Project {
       messageVi: 'Chưa có kết quả Gem để xác nhận',
       fixHint: 'Bấm chạy Bước 2 trước, đợi Gem trả bảng rồi hãy xác nhận.'
     })
+  }
+  // Lưu sẵn bộ ảnh kết hợp Bước 2 ra thư mục _anhtamkethop để Bước 3 dùng lại.
+  try {
+    syncCombinedSets(projectId)
+  } catch (error) {
+    logger.warn('gemini', 'Không lưu được bộ ảnh kết hợp Bước 2', { error: String(error) })
   }
   completeStep(projectId, 2, 3)
   setGemState(projectId, 'xong', `Đã xác nhận ${ready.length} cảnh.`)

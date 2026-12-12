@@ -5,7 +5,7 @@ import { FoodToolError } from '@shared/errors'
 import { IPC } from '@shared/ipc'
 import { getAllSettings } from './settings'
 import { getProjectById, completeStep } from './projects'
-import { projectScenes, saveSceneFlow, resetSceneFlow, chooseSceneFlowImage } from './scenes'
+import { projectScenes, saveSceneFlow, resetSceneFlow, chooseSceneFlowImage, ensureSceneCombinedSet } from './scenes'
 import { listAccounts } from './accounts'
 import { openAccountSession } from './chromeSession'
 import {
@@ -204,14 +204,56 @@ async function turnOffDefaultAgent(page: BrowserPage): Promise<void> {
 }
 
 async function openSettings(page: BrowserPage): Promise<void> {
-  const opened = await clickByAria(page, ['điều kiện kích hoạt cài đặt', 'dieu kien kich hoat cai dat', 'settings'])
-  if (opened) await delay(900)
+  // Bấm vào cụm "Nano Banana …" / nút cài đặt ở thanh nhập câu lệnh để mở bảng thông số.
+  const opened = await evaluate<boolean>(page, `(() => {
+    ${HELPERS}
+    const bodyText = norm(document.body ? document.body.innerText : '');
+    // Bảng thông số đang mở sẵn thì không bấm lại (bấm lại sẽ đóng).
+    if (/cap do tu duy|qua trinh tao se ton|hinh anh\\s+video/.test(bodyText)) return false;
+    const nodes = Array.from(document.querySelectorAll('button,[role="button"],[role="combobox"]')).filter(seen);
+    const chips = nodes.filter((el) => /nano banana/i.test(labelOf(el)));
+    if (chips.length > 0) {
+      chips.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+      chips[0].click();
+      return true;
+    }
+    const byAria = nodes.find((el) => {
+      const aria = norm(el.getAttribute('aria-label') || '');
+      return /dieu kien kich hoat cai dat|chon nhom mo hinh|ty le khung hinh|aspect ratio/.test(aria);
+    });
+    if (byAria) { byAria.click(); return true; }
+    return false;
+  })()`).catch(() => false)
+  if (opened) await delay(1100)
+}
+
+async function closeSettings(page: BrowserPage): Promise<void> {
+  await evaluate<boolean>(
+    page,
+    `(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      return true;
+    })()`
+  ).catch(() => false)
+  await delay(350)
 }
 
 async function choosePortrait(page: BrowserPage): Promise<void> {
   // Mặc định Flow để 16:9 -> mở dropdown tỷ lệ và chọn 9:16.
   await openSettings(page)
-  const openedRatio = await clickByAria(page, ['tỷ lệ khung hình', 'ty le khung hinh', 'aspect ratio', 'crop_16_9', '16:9'])
+  const openedRatio = await evaluate<boolean>(page, `(() => {
+    ${HELPERS}
+    const nodes = Array.from(document.querySelectorAll('button,[role="button"],[role="combobox"]')).filter(seen);
+    const ratios = nodes.filter((el) => {
+      const aria = norm(el.getAttribute('aria-label') || '');
+      const text = norm(el.innerText || '').replace(/\\s+/g, ' ').trim();
+      return /ty le khung hinh|aspect ratio/.test(aria) || /^(16:9|9:16|3:4|4:3|1:1)$/.test(text);
+    });
+    ratios.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+    const ratio = ratios[0];
+    if (ratio) { ratio.click(); return true; }
+    return false;
+  })()`).catch(() => false)
   if (openedRatio) await delay(800)
   const chosen = await evaluate<boolean>(page, `(() => {
     ${HELPERS}
@@ -235,45 +277,71 @@ async function chooseFour(page: BrowserPage): Promise<void> {
   await openSettings(page)
   const clicked = await evaluate<boolean>(page, `(() => {
     ${HELPERS}
-    const nodes = Array.from(document.querySelectorAll('button,[role="radio"],[role="button"],button'));
-    for (const el of nodes) {
-      if (!seen(el)) continue;
+    const nodes = Array.from(document.querySelectorAll('button,[role="radio"],[role="button"]')).filter(seen);
+    const options = nodes.filter((el) => {
       const text = norm(el.innerText || '').replace(/\\s+/g, ' ').trim();
       const aria = norm(el.getAttribute('aria-label') || '');
-      if (text === 'x4' || aria === 'x4' || text.startsWith('x4 ')) { el.click(); return true; }
-    }
-    return clickText(['x4', '4 ảnh', '4 anh', '4 images']);
+      return text === 'x4' || aria === 'x4' || text.startsWith('x4 ');
+    });
+    options.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+    if (options[0]) { options[0].click(); return true; }
+    return false;
   })()`).catch(() => false)
   if (!clicked) await clickText(page, ['x4'])
   await delay(400)
 }
 
-async function chooseModel(page: BrowserPage): Promise<void> {
-  // Ưu tiên Nano Banana 3, fallback Nano Banana 2.1.
+async function chooseModel(page: BrowserPage, model: '2.1' | '3'): Promise<void> {
+  // Mở bảng thông số rồi mở dropdown model trong bảng.
   await openSettings(page)
-  const opened = await clickByAria(page, ['chọn nhóm mô hình', 'chon nhom mo hinh', 'nano banana'])
-  if (opened) await delay(900)
+  const clickTopChip = async (): Promise<boolean> =>
+    evaluate<boolean>(page, `(() => {
+      ${HELPERS}
+      const nodes = Array.from(document.querySelectorAll('button,[role="button"],[role="combobox"]')).filter(seen);
+      const chips = nodes.filter((el) => /nano banana/i.test(labelOf(el)));
+      if (chips.length === 0) return false;
+      // Nút cao nhất là hàng model trong bảng thông số (nút ở thanh nhập nằm dưới cùng).
+      chips.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+      chips[0].click();
+      return true;
+    })()`).catch(() => false)
+
+  const menuVisible = async (): Promise<boolean> =>
+    evaluate<boolean>(
+      page,
+      `(() => /nano banana 2 lite/i.test(document.body ? document.body.innerText : ''))()`
+    ).catch(() => false)
+
+  const opened = await clickTopChip()
+  if (opened) await delay(800)
+  if (!(await menuVisible())) {
+    await clickTopChip()
+    await delay(800)
+  }
+
+  const want = model === '3' ? 'nano banana 3' : 'nano banana 2.1'
   const picked = await evaluate<boolean>(page, `(() => {
     ${HELPERS}
-    const nodes = Array.from(document.querySelectorAll('button,[role="menuitem"],[role="menuitemradio"],[role="option"],[role="button"],button'));
-    const visible = nodes.filter(seen);
-    const score = (el) => {
-      const t = norm(el.innerText || '');
-      if (t.includes('nano banana 3')) return 3;
-      if (t.includes('nano banana 2.1') || t.includes('nano banana 2')) return 2;
-      return 0;
-    };
-    let best = null;
-    let bestScore = 0;
-    for (const el of visible) {
-      const s = score(el);
-      if (s > bestScore) { best = el; bestScore = s; }
+    const want = ${JSON.stringify(want)};
+    const nodes = Array.from(document.querySelectorAll('button,[role="menuitem"],[role="menuitemradio"],[role="option"],[role="button"]')).filter(seen);
+    const exact = nodes.filter((el) => {
+      const t = norm(el.innerText || '').replace(/\\s+/g, ' ').trim();
+      return t.includes(want) && !t.includes('lite');
+    });
+    const target = exact[exact.length - 1];
+    if (target) { target.click(); return true; }
+    if (want === 'nano banana 2.1') {
+      const fallback = nodes.filter((el) => {
+        const t = norm(el.innerText || '').replace(/\\s+/g, ' ').trim();
+        return /nano banana 2/.test(t) && !t.includes('lite');
+      });
+      const alt = fallback[fallback.length - 1];
+      if (alt) { alt.click(); return true; }
     }
-    if (best) { best.click(); return true; }
     return false;
   })()`).catch(() => false)
   if (!picked) {
-    logger.info('flow', 'Không chọn được model Nano Banana, giữ model hiện tại')
+    logger.info('flow', 'Không chọn được model Nano Banana, giữ model hiện tại', { model })
   }
   await delay(500)
 }
@@ -282,17 +350,23 @@ async function clickGenerate(page: BrowserPage): Promise<void> {
   const clicked = await evaluate<boolean>(page, `(() => {
     ${HELPERS}
     const nodes = Array.from(document.querySelectorAll('button,[role="button"]'));
+    const blocked = (value) => /du an moi|new project|tac nhan|agent|nano banana|ty le|thu vien|library/.test(value);
     for (const el of nodes) {
       if (!seen(el)) continue;
       const aria = norm(el.getAttribute('aria-label') || '');
-      const text = norm(el.innerText || '');
-      if (/bat dau tao|tạo|generate|tao anh/.test(aria) || /arrow_forward|tao/.test(text)) {
+      const text = labelOf(el);
+      if (blocked(aria) || blocked(text)) continue;
+      if (/bat dau tao|gui cau lenh|gui lenh|generate|tao anh/.test(aria) || /arrow_forward|sender|send/.test(aria)) {
         if (el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
         el.click();
         return true;
       }
     }
-    return clickText(['tạo ảnh', 'tao anh', 'generate', 'tạo video', 'tao video']);
+    // Nút gửi thường là nút cuối cùng còn bật ở thanh nhập câu lệnh.
+    const tail = nodes.filter((el) => seen(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true');
+    const send = tail[tail.length - 1];
+    if (send) { send.click(); return true; }
+    return clickText(['tạo ảnh', 'tao anh', 'generate']);
   })()`).catch(() => false)
   if (!clicked) {
     throw pageError('Không bấm được nút tạo ảnh', 'Hãy nhấn cửa sổ Flow và bấm nút tạo ảnh một lần, sau đó quay lại chạy lại.')
@@ -411,6 +485,9 @@ async function tryDownload2K(page: BrowserPage, imageIndex: number): Promise<voi
 }
 
 function filesForScene(projectId: string, scene: Scene): string[] {
+  // Bước 2 đã lưu bộ ảnh kết hợp vào _anhtamkethop; Bước 3 lấy đúng bộ đó tải lên Flow.
+  const combined = ensureSceneCombinedSet(projectId, scene)
+  if (combined.length > 0) return combined
   const scenes = projectScenes(projectId)
   const byIdx = new Map(scenes.map((item) => [item.idx, item]))
   const references = scene.gemImages
@@ -432,7 +509,7 @@ async function saveResults(
   images: ResultImage[]
 ): Promise<FlowImage[]> {
   const project = getProjectById(projectId)
-  const dir = path.join(project.projectDir, '05_anh_flow', `canh_${String(scene.idx).padStart(2, '0')}`)
+  const dir = path.join(project.projectDir, '_anhtam2K', `canh_${String(scene.idx).padStart(2, '0')}`)
   fs.mkdirSync(dir, { recursive: true })
   const saved: FlowImage[] = []
   for (let index = 0; index < images.length; index += 1) {
@@ -461,23 +538,40 @@ function currentPageFor(sceneId: string): BrowserPage {
 }
 
 async function rerunImageInTab(page: BrowserPage, imageIndex: number): Promise<boolean> {
-  // Theo yêu cầu: bấm mũi tên "sử dụng câu lệnh ở trên" trong Flow để làm lại.
+  // Theo yêu cầu: quay lại đúng tab Flow, bấm mũi tên "dùng lại câu lệnh" ở góc phải ảnh.
   const reused = await evaluate<boolean>(
     page,
     `(() => {
       ${HELPERS}
-      const nodes = Array.from(document.querySelectorAll('button,[role="button"]')).filter(seen);
-      const reuse = nodes.find((el) => {
-        const t = labelOf(el);
-        return /(su dung cau lenh|dung lai|reuse|use prompt|use command|prompt again|thu lai)/.test(t);
-      });
-      if (reuse) { reuse.click(); return true; }
-      // Fallback: nút mũi tên gần vùng prompt/kết quả.
-      const arrows = nodes.filter((el) => {
-        const t = labelOf(el);
-        return /(arrow_upward|arrow_forward|north|reply|undo)/.test(t) && !/(bat dau tao|generate)/.test(t);
-      });
-      if (arrows.length > 0) { arrows[arrows.length - 1].click(); return true; }
+      const images = Array.from(document.querySelectorAll('img')).filter((img) => seen(img) && img.naturalWidth >= 220);
+      const target = images[Math.max(0, Math.min(${imageIndex}, images.length - 1))] || images[images.length - 1];
+      if (!target) return false;
+
+      const wantsReuse = (el) => /(su dung cau lenh|dung lai cau lenh|cau lenh o tren|use prompt|reuse prompt|reuse|prompt again|lam lai|tao lai|regenerate|recreate)/.test(labelOf(el));
+      const blocked = (el) => /(tai xuong|download|chia se|share|thich|like|heart|xoa|delete|more|them)/.test(labelOf(el));
+
+      // Tìm thanh nút nằm trong cùng thẻ ảnh với ảnh kết quả.
+      let card = target.parentElement;
+      for (let depth = 0; depth < 8 && card; depth += 1) {
+        const buttons = Array.from(card.querySelectorAll('button,[role="button"]')).filter(seen);
+        if (buttons.length >= 2 && buttons.length <= 8) {
+          const reuse = buttons.find((el) => wantsReuse(el) && !blocked(el));
+          if (reuse) { reuse.click(); return true; }
+        }
+        card = card.parentElement;
+      }
+
+      // Toàn trang: ưu tiên nút có nhãn dùng lại câu lệnh.
+      const globalReuse = Array.from(document.querySelectorAll('button,[role="button"]')).filter(seen).find((el) => wantsReuse(el) && !blocked(el));
+      if (globalReuse) { globalReuse.click(); return true; }
+
+      // Cuối cùng: trong thanh 3 nút (tim · dùng lại · menu) chọn nút giữa.
+      card = target.parentElement;
+      for (let depth = 0; depth < 8 && card; depth += 1) {
+        const buttons = Array.from(card.querySelectorAll('button,[role="button"]')).filter(seen);
+        if (buttons.length === 3) { buttons[1].click(); return true; }
+        card = card.parentElement;
+      }
       return false;
     })()`
   ).catch(() => false)
@@ -512,7 +606,11 @@ async function rerunImageInTab(page: BrowserPage, imageIndex: number): Promise<b
   ).catch(() => false)
 }
 
-async function runSceneFlow(projectId: string, scene: Scene): Promise<FlowImage[]> {
+async function runSceneFlow(
+  projectId: string,
+  scene: Scene,
+  sharedSession?: BrowserSessionInfo
+): Promise<FlowImage[]> {
   const settings = getAllSettings()
   const prompt = scenePrompt(scene)
   if (!prompt) {
@@ -532,7 +630,7 @@ async function runSceneFlow(projectId: string, scene: Scene): Promise<FlowImage[
   }
 
   report(projectId, scene.id, 'dang_chay', 'Đang kết nối với Flow...', [], 0)
-  const session: BrowserSessionInfo = await openAccountSession(accounts[0]!.id)
+  const session: BrowserSessionInfo = sharedSession ?? (await openAccountSession(accounts[0]!.id))
   const page = await openTab(session, settings.flowUrl || 'https://labs.google/fx/vi/tools/flow')
   flowTabs.set(scene.id, page)
 
@@ -559,13 +657,14 @@ async function runSceneFlow(projectId: string, scene: Scene): Promise<FlowImage[
     report(projectId, scene.id, 'dang_chay', 'Đang chọn x4 ảnh...', [], 0)
     await chooseFour(page)
 
-    report(projectId, scene.id, 'dang_chay', 'Đang tắt tác nhân...', [], 0)
+    report(projectId, scene.id, 'dang_chay', `Đang chọn model Nano Banana ${settings.flowModel}...`, [], 0)
+    await chooseModel(page, settings.flowModel ?? '2.1')
+
+    report(projectId, scene.id, 'dang_chay', 'Đang tắt tác nhân Flow...', [], 0)
     await turnOffDefaultAgent(page)
+    await closeSettings(page)
 
-    report(projectId, scene.id, 'dang_chay', 'Đang chọn model Nano Banana...', [], 0)
-    await chooseModel(page)
-
-    report(projectId, scene.id, 'dang_chay', 'Đang tải ảnh cảnh lên Flow...', [], 0)
+    report(projectId, scene.id, 'dang_chay', 'Đang tải ảnh kết hợp của cảnh lên Flow...', [], 0)
     await ensureFileInput(page)
     const baseline = await snapshotSources(page)
     await uploadFiles(page, files)
@@ -599,7 +698,10 @@ async function runSceneFlow(projectId: string, scene: Scene): Promise<FlowImage[
 }
 
 /** Chạy Flow cho một cảnh. */
-export async function runFlowScene(input: FlowRunInput): Promise<FlowImage[]> {
+export async function runFlowScene(
+  input: FlowRunInput,
+  sharedSession?: BrowserSessionInfo
+): Promise<FlowImage[]> {
   const project = getProjectById(input.projectId)
   const scene = projectScenes(input.projectId).find((item) => item.id === input.sceneId)
   if (!scene) {
@@ -612,16 +714,16 @@ export async function runFlowScene(input: FlowRunInput): Promise<FlowImage[]> {
     if (input.rerun && input.imageIndex !== undefined && flowTabs.has(scene.id)) {
       const page = currentPageFor(scene.id)
       report(project.id, scene.id, 'dang_chay', 'Đang bấm làm lại trên Flow...', [], 0)
+      const baseline = await snapshotSources(page)
       const clicked = await rerunImageInTab(page, input.imageIndex)
       if (!clicked) {
         // Nếu không bấm được nút làm lại, chạy lại cảnh từ đầu.
         closeTab(page)
         flowTabs.delete(scene.id)
-        images = await runSceneFlow(project.id, scene)
+        images = await runSceneFlow(project.id, scene, sharedSession)
       } else {
         report(project.id, scene.id, 'dang_chay', 'Flow đang tạo lại ảnh...', [], 0)
         await delay(2500)
-        const baseline: string[] = []
         const results = await waitForResults(page, baseline, (imgs) => {
           const percent = imgs.length > 0 ? (imgs[0]?.percent ?? 50) : 10
           report(project.id, scene.id, 'dang_chay', 'Flow đang tạo lại ảnh...', [], percent)
@@ -635,7 +737,7 @@ export async function runFlowScene(input: FlowRunInput): Promise<FlowImage[]> {
         closeTab(flowTabs.get(scene.id)!)
         flowTabs.delete(scene.id)
       }
-      images = await runSceneFlow(project.id, scene)
+      images = await runSceneFlow(project.id, scene, sharedSession)
     }
     const updated = saveSceneFlow(scene.id, 'xong', images, `Đã tạo ${images.length} ảnh.`)
     if (updated) report(project.id, scene.id, 'xong', `Đã tạo ${images.length} ảnh.`, images, 100)
@@ -661,20 +763,42 @@ export async function runFlowAll(projectId: string): Promise<{ done: number; fai
   const queue = scenes.filter((scene) => scene.flowStatus !== 'xong')
   if (queue.length === 0) return { done: 0, failed: 0, errors: [] }
 
-  // Chạy lần lượt theo yêu cầu.
+  const settings = getAllSettings()
+  const maxTabs = Math.max(1, Math.min(8, Math.round(settings.flowMaxTabs || 4)))
+
+  // Mở phiên Chrome đúng một lần, sau đó chia cảnh vào các tab Flow chạy song song.
+  const accounts = listAccounts().filter((account) => account.service === 'flow')
+  if (accounts.length === 0) {
+    throw new FoodToolError('UNKNOWN', {
+      messageVi: 'Chưa có tài khoản Google Flow',
+      fixHint: 'Vào mục Tài khoản để thêm tài khoản Flow và đăng nhập Google.'
+    })
+  }
+  const session = await openAccountSession(accounts[0]!.id)
+
   let done = 0
   let failed = 0
   const errors: string[] = []
-  for (const scene of queue) {
-    try {
-      await runFlowScene({ projectId, sceneId: scene.id })
-      done += 1
-    } catch (error) {
-      failed += 1
-      errors.push(error instanceof FoodToolError ? error.appError.messageVi : String(error))
+  let cursor = 0
+
+  const worker = async (): Promise<void> => {
+    while (cursor < queue.length) {
+      const scene = queue[cursor]
+      cursor += 1
+      if (!scene) break
+      try {
+        await runFlowScene({ projectId, sceneId: scene.id }, session)
+        done += 1
+      } catch (error) {
+        failed += 1
+        errors.push(error instanceof FoodToolError ? error.appError.messageVi : String(error))
+      }
     }
   }
-  logger.info('flow', 'Chạy tất cả Flow xong', { projectId, done, failed })
+
+  const workerCount = Math.min(maxTabs, queue.length)
+  await Promise.all(Array.from({ length: workerCount }, () => worker()))
+  logger.info('flow', 'Chạy tất cả Flow xong', { projectId, done, failed, maxTabs })
   return { done, failed, errors }
 }
 

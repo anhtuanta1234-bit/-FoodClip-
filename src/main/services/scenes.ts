@@ -520,6 +520,63 @@ export async function importSourceVideo(input: ImportSourceInput): Promise<Impor
   }
 }
 
+/**
+ * Thư mục chứa bộ ảnh gốc đã sắp xếp/kết hợp của một cảnh (Bước 2).
+ * Ví dụ: <dự án>\_anhtamkethop\canh_01\01_anh_1.webp + 02_anh_4.webp
+ */
+export function combinedSetDir(projectId: string, sceneIdx: number): string {
+  const project = getProjectById(projectId)
+  return path.join(project.projectDir, '_anhtamkethop', `canh_${String(sceneIdx).padStart(2, '0')}`)
+}
+
+/**
+ * Đồng bộ bộ ảnh kết hợp của một cảnh ra thư mục _anhtamkethop và trả về
+ * danh sách tệp đúng thứ tự trái → phải như Bước 2.
+ */
+export function ensureSceneCombinedSet(projectId: string, scene: Scene): string[] {
+  const scenes = projectScenes(projectId)
+  const byIdx = new Map(scenes.map((item) => [item.idx, item]))
+  const numbers = scene.gemImages.length > 0 ? scene.gemImages : [scene.idx]
+  const sources = numbers
+    .map((n) => byIdx.get(n)?.thumbPath ?? null)
+    .filter((file): file is string => Boolean(file && fs.existsSync(file)))
+  if (sources.length === 0) {
+    if (scene.thumbPath && fs.existsSync(scene.thumbPath)) sources.push(scene.thumbPath)
+  }
+  if (sources.length === 0) return []
+
+  const dir = combinedSetDir(projectId, scene.idx)
+  ensureDir(dir)
+  // Xoá bộ cũ để không lẫn ảnh của lần chạy trước.
+  for (const name of fs.readdirSync(dir)) {
+    try {
+      fs.rmSync(path.join(dir, name), { force: true })
+    } catch {
+      // bỏ qua tệp đang bị khoá
+    }
+  }
+  const files: string[] = []
+  sources.forEach((source, index) => {
+    const ext = path.extname(source).toLowerCase() || '.webp'
+    const imageNo = numbers[index] ?? scene.idx
+    const target = path.join(dir, `${String(index + 1).padStart(2, '0')}_anh_${imageNo}${ext}`)
+    try {
+      fs.copyFileSync(source, target)
+      files.push(target)
+    } catch (error) {
+      logger.warn('scenes', 'Không lưu được ảnh kết hợp Bước 2', { error: String(error), target })
+    }
+  })
+  return files
+}
+
+/** Lưu lại bộ ảnh kết hợp cho tất cả cảnh (gọi khi xác nhận Bước 2). */
+export function syncCombinedSets(projectId: string): void {
+  for (const scene of projectScenes(projectId)) {
+    ensureSceneCombinedSet(projectId, scene)
+  }
+}
+
 /** Lưu kết quả Bước 2 (Gem) cho một cảnh. */
 export function saveSceneGem(
   sceneId: string,

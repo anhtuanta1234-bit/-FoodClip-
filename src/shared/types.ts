@@ -401,6 +401,8 @@ export interface AppSettings {
   actionTimeoutMs: number
   flowImagesPerScene: number
   flowMaxTabs: number
+  /** Model Nano Banana dùng khi chạy Flow: "2.1" hoặc "3". */
+  flowModel: '2.1' | '3'
   fireflyDailyLimit: number
   fireflyBrush: number
   museMaxPerLane: number

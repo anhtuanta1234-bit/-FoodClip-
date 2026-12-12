@@ -10,7 +10,16 @@ import {
   ScanLine,
   XCircle
 } from 'lucide-react'
-import { Button, Chip, EmptyState, FieldLabel, NumberInput, ProgressBar, Switch } from '@/components/ui/primitives'
+import {
+  Button,
+  Chip,
+  EmptyState,
+  FieldLabel,
+  NumberInput,
+  ProgressBar,
+  Select,
+  Switch
+} from '@/components/ui/primitives'
 import { api, errorText } from '@/lib/bridge'
 import { toast } from '@/stores/ui'
 import { cn } from '@/lib/cn'
@@ -41,7 +50,7 @@ function sceneRefImages(scene: Scene, allScenes: Scene[]): { src: string; label:
     })
     .filter((x): x is { src: string; label: string } => Boolean(x))
   if (refs.length > 0) return refs
-  if (scene.thumbUrl) return [{ src: scene.thumbUrl, label: `Cảnh ${scene.idx}` }]
+  if (scene.thumbUrl) return [{ src: scene.thumbUrl, label: `Ảnh ${scene.idx}` }]
   return []
 }
 
@@ -63,6 +72,8 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
 
   const doneCount = scenes.filter((scene) => scene.flowStatus === 'xong').length
   const canConfirm = doneCount > 0 && !runningAll && !busyScene
+  const flowMaxTabs = settings.data?.flowMaxTabs ?? 4
+  const flowModel = settings.data?.flowModel ?? '2.1'
 
   const refresh = (): void => {
     onChanged()
@@ -179,7 +190,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
               leftIcon={runningAll ? Loader2 : Play}
               loading={runningAll}
               onClick={() => void runAll()}
-              title="Chạy Flow lần lượt cho các cảnh chưa xong."
+              title="Chạy Flow song song cho các cảnh chưa xong."
             >
               {runningAll ? 'Flow đang chạy...' : 'Chạy tất cả bằng Flow'}
             </Button>
@@ -201,25 +212,34 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Chip tone={doneCount === scenes.length ? 'success' : 'accent'}>{doneCount}/{scenes.length} cảnh có ảnh</Chip>
-            <Chip tone="neutral">Chạy lần lượt từng cảnh</Chip>
+            <Chip tone="neutral">{`Chạy song song ${flowMaxTabs} tab`}</Chip>
           </div>
           <div className="mt-3">
             <ProgressBar value={Math.round((doneCount / Math.max(1, scenes.length)) * 100)} />
           </div>
           <div className="mt-3 grid gap-3 border-t border-border/60 pt-3 sm:grid-cols-2">
             <div>
-              <FieldLabel hint="6 đến 80">Cỡ cọ xóa logo</FieldLabel>
+              <FieldLabel>Số tab Flow chạy song song</FieldLabel>
               <NumberInput
-                value={settings.data?.fireflyBrush ?? 16}
-                min={6}
-                max={80}
-                disabled={!settings.data?.removeLogo}
-                onChange={(value) => saveSettings.mutate({ fireflyBrush: value })}
-                aria-label="Cỡ cọ xóa logo"
+                value={flowMaxTabs}
+                min={1}
+                max={8}
+                disabled={runningAll}
+                onChange={(value) => saveSettings.mutate({ flowMaxTabs: value })}
+                aria-label="Số tab Flow chạy song song"
               />
             </div>
-            <div className="text-[10.5px] leading-relaxed text-faint self-end pb-2">
-              Gõ số trực tiếp để chỉnh thông số.
+            <div>
+              <FieldLabel>Model Flow</FieldLabel>
+              <Select
+                value={flowModel}
+                disabled={runningAll}
+                onChange={(event) => saveSettings.mutate({ flowModel: event.target.value === '3' ? '3' : '2.1' })}
+                aria-label="Model Flow"
+              >
+                <option value="2.1">Nano Banana 2.1</option>
+                <option value="3">Nano Banana 3</option>
+              </Select>
             </div>
           </div>
         </div>
@@ -232,42 +252,82 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                 Xóa logo trên ảnh
               </div>
               <div className="mt-1 text-[11px] leading-relaxed text-muted">
-                Bật để thêm bước xóa logo bằng Adobe Firefly sau bước này. Vùng logo áp dụng chung cho mọi ảnh.
+                Bật để thêm bước xóa logo bằng Adobe Firefly sau bước này.
               </div>
             </div>
             <Switch checked={logo?.removeLogo ?? false} onCheckedChange={toggleLogo} disabled={!logo} label="Bật xóa logo" />
           </div>
           <div className={cn('mt-3 grid gap-3 border-t border-border/60 pt-3 sm:grid-cols-2 lg:grid-cols-3', !logo?.removeLogo && 'opacity-50')}>
             <div>
-              <FieldLabel hint="mỗi ngày">Lượt Firefly</FieldLabel>
+              <FieldLabel>Cỡ cọ xóa logo</FieldLabel>
+              <NumberInput
+                value={settings.data?.fireflyBrush ?? 16}
+                min={6}
+                max={80}
+                disabled={!settings.data?.removeLogo}
+                onChange={(value) => saveSettings.mutate({ fireflyBrush: value })}
+                aria-label="Cỡ cọ xóa logo"
+              />
+            </div>
+            <div>
+              <FieldLabel>Lượt Firefly</FieldLabel>
               <NumberInput
                 value={settings.data?.fireflyDailyLimit ?? 3}
                 min={1}
                 max={50}
                 disabled={!settings.data?.removeLogo}
                 onChange={(value) => saveSettings.mutate({ fireflyDailyLimit: value })}
-                aria-label="Số lượt Firefly mỗi ngày"
+                aria-label="Số lượt Firefly"
               />
             </div>
             <div>
-              <FieldLabel hint="% từ trái">Toạ độ x</FieldLabel>
-              <NumberInput value={logo?.fireflyLogoX ?? 80.1} min={0} max={100} step={0.1} suffix="%" disabled={!logo?.removeLogo} onChange={(value) => saveLogo({ fireflyLogoX: value })} />
+              <FieldLabel>Toạ độ x</FieldLabel>
+              <NumberInput
+                value={logo?.fireflyLogoX ?? 80.1}
+                min={0}
+                max={100}
+                step={0.1}
+                suffix="%"
+                disabled={!logo?.removeLogo}
+                onChange={(value) => saveLogo({ fireflyLogoX: value })}
+              />
             </div>
             <div>
-              <FieldLabel hint="% từ trên xuống">Toạ độ y</FieldLabel>
-              <NumberInput value={logo?.fireflyLogoY ?? 88.9} min={0} max={100} step={0.1} suffix="%" disabled={!logo?.removeLogo} onChange={(value) => saveLogo({ fireflyLogoY: value })} />
+              <FieldLabel>Toạ độ y</FieldLabel>
+              <NumberInput
+                value={logo?.fireflyLogoY ?? 88.9}
+                min={0}
+                max={100}
+                step={0.1}
+                suffix="%"
+                disabled={!logo?.removeLogo}
+                onChange={(value) => saveLogo({ fireflyLogoY: value })}
+              />
             </div>
             <div>
-              <FieldLabel hint="% chiều rộng ảnh">Chiều rộng vùng</FieldLabel>
-              <NumberInput value={logo?.fireflyLogoW ?? 6.8} min={0.5} max={100} step={0.1} suffix="%" disabled={!logo?.removeLogo} onChange={(value) => saveLogo({ fireflyLogoW: value })} />
+              <FieldLabel>Chiều rộng vùng</FieldLabel>
+              <NumberInput
+                value={logo?.fireflyLogoW ?? 6.8}
+                min={0.5}
+                max={100}
+                step={0.1}
+                suffix="%"
+                disabled={!logo?.removeLogo}
+                onChange={(value) => saveLogo({ fireflyLogoW: value })}
+              />
             </div>
             <div>
-              <FieldLabel hint="% chiều cao ảnh">Chiều cao vùng</FieldLabel>
-              <NumberInput value={logo?.fireflyLogoH ?? 3.8} min={0.5} max={100} step={0.1} suffix="%" disabled={!logo?.removeLogo} onChange={(value) => saveLogo({ fireflyLogoH: value })} />
+              <FieldLabel>Chiều cao vùng</FieldLabel>
+              <NumberInput
+                value={logo?.fireflyLogoH ?? 3.8}
+                min={0.5}
+                max={100}
+                step={0.1}
+                suffix="%"
+                disabled={!logo?.removeLogo}
+                onChange={(value) => saveLogo({ fireflyLogoH: value })}
+              />
             </div>
-          </div>
-          <div className="mt-2 text-[10.5px] leading-relaxed text-faint">
-            Toạ độ tính theo % ảnh dọc 9:16, gốc là góc trên-trái.
           </div>
         </div>
       </div>
@@ -277,7 +337,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
         <div className="flex items-center justify-between gap-2 border-b border-border/70 px-4 py-2.5">
           <div>
             <div className="text-[12px] font-medium text-text">Các cảnh</div>
-            <div className="mt-0.5 text-[10.5px] text-faint">Bên trái là ảnh gốc của cảnh. Bên phải là ảnh Flow trả về.</div>
+            <div className="mt-0.5 text-[10.5px] text-faint">Bên trái là ảnh gốc đã kết hợp ở Bước 2. Bên phải là ảnh Flow trả về.</div>
           </div>
           <Chip tone="neutral">{scenes.length} cảnh</Chip>
         </div>
@@ -289,12 +349,13 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
             const statusText = isBusy ? (p?.message || 'Đang xử lý...') : (scene.flowStatus === 'xong' ? 'Đã tạo xong.' : scene.flowStatus === 'loi' ? (scene.flowNote || 'Lỗi khi tạo ảnh.') : 'Chưa chạy.')
             const refs = sceneRefImages(scene, scenes)
             const percent = p?.percent ?? null
+            const refsLabel = refs.map((ref) => ref.label).join(' + ')
 
             return (
               <div key={scene.id} className="px-4 py-3">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="rounded-md bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent shrink-0">Cảnh {scene.idx}</span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="shrink-0 rounded-md bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent">Cảnh {scene.idx}</span>
                     {statusChip(scene)}
                     <span className="truncate text-[11px] text-muted" title={statusText}>{statusText}</span>
                   </div>
@@ -310,65 +371,50 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                   </Button>
                 </div>
 
-                <div className="grid gap-3 md:grid-cols-[240px_minmax(0,1fr)]">
-                  {/* Bên trái: ảnh gốc / kết hợp */}
-                  <div className="rounded-xl border border-border/70 bg-black/20 p-3">
-                    <div className="mb-2 text-[10px] font-medium uppercase tracking-[0.08em] text-faint">
-                      Ảnh gốc cảnh {scene.idx}
+                <div className="grid items-start gap-3 md:grid-cols-[203px_minmax(0,1fr)]">
+                  {/* Bên trái: ảnh gốc đã kết hợp */}
+                  <div className="flex min-w-0 flex-col">
+                    <div className="mb-1 h-4 truncate text-[10.5px] font-medium text-amber-300" title={refsLabel || `Cảnh ${scene.idx}`}>
+                      {refsLabel || `Cảnh ${scene.idx}`}
                     </div>
                     {refs.length === 0 ? (
-                      <div className="aspect-[9/16] w-full overflow-hidden rounded-lg border border-border/70 bg-black/40 flex items-center justify-center text-faint">
+                      <div className="flex h-[360px] w-[203px] items-center justify-center rounded-lg border border-dashed border-border/70 text-faint">
                         <ImageIcon className="h-5 w-5" />
                       </div>
-                    ) : refs.length === 1 ? (
-                      <div className="overflow-hidden rounded-lg border border-border/70 bg-black/40">
-                        <div className="aspect-[9/16] w-full flex items-center justify-center bg-black/50">
-                          <img src={refs[0]!.src} alt={refs[0]!.label} className="max-h-full max-w-full object-contain" loading="lazy" />
-                        </div>
-                        <div className="px-1 py-1 text-center text-[10px] text-faint">{refs[0]!.label}</div>
-                      </div>
                     ) : (
-                      <div className="aspect-[9/16] w-full overflow-hidden rounded-lg border border-border/70 bg-black/30 p-1.5">
-                        <div className="flex h-full flex-col">
-                          <div className="relative min-h-0 flex-1 overflow-hidden rounded-md border border-border/70 bg-black/50 flex items-center justify-center">
-                            <img src={refs[0]!.src} alt={refs[0]!.label} className="max-h-full max-w-full object-contain" loading="lazy" />
-                            <span className="absolute left-1 top-1 rounded bg-black/65 px-1 py-0.5 text-[9px] text-white">{refs[0]!.label}</span>
+                      <div className="flex h-[360px] w-[203px] flex-col items-center justify-center">
+                        {refs.slice(0, 4).map((ref, i) => (
+                          <div key={`${ref.label}-${i}`} className="flex min-h-0 w-full flex-1 flex-col items-center justify-center">
+                            {i > 0 && <div className="shrink-0 py-0.5 text-[16px] font-light leading-none text-accent">+</div>}
+                            <div className="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
+                              <img src={ref.src} alt={ref.label} className="max-h-full max-w-full rounded-md object-contain" loading="lazy" />
+                            </div>
                           </div>
-                          <div className="flex items-center justify-center py-1 shrink-0">
-                            <span className="flex h-6 w-6 items-center justify-center rounded-full border border-accent/40 bg-accent/10 text-[12px] font-semibold text-accent">+</span>
-                          </div>
-                          <div className="relative min-h-0 flex-1 overflow-hidden rounded-md border border-border/70 bg-black/50 flex items-center justify-center">
-                            <img src={refs[1]!.src} alt={refs[1]!.label} className="max-h-full max-w-full object-contain" loading="lazy" />
-                            <span className="absolute left-1 top-1 rounded bg-black/65 px-1 py-0.5 text-[9px] text-white">{refs[1]!.label}</span>
-                          </div>
-                        </div>
+                        ))}
                       </div>
-                    )}
-                    {refs.length > 1 && (
-                      <div className="mt-2 text-center text-[10px] text-faint">{refs.map((r) => r.label).join(' + ')}</div>
                     )}
                   </div>
 
-                  {/* Bên phải: ảnh Flow trả về (4 khung như Flow) */}
-                  <div className="rounded-xl border border-border/70 bg-text/[0.012] p-2.5">
-                    <div className="mb-2 flex items-center justify-between gap-2">
+                  {/* Bên phải: ảnh Flow trả về (4 khung 9:16 như Flow) */}
+                  <div className="min-w-0">
+                    <div className="mb-1 flex h-4 items-center justify-between gap-2">
                       <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-faint">Ảnh Flow trả về</div>
                       {isBusy && <span className="text-[11px] font-medium text-accent">{percent !== null ? `${percent}%` : statusText}</span>}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                    <div className="flex gap-2 overflow-x-auto pb-1">
                       {Array.from({ length: 4 }, (_, index) => {
                         const image = scene.flowImages[index] ?? null
                         const imgChosen = Boolean(image?.chosen)
                         const loading = !image?.url && isBusy
                         const imgPercent = image?.percent ?? (loading ? percent : null)
                         return (
-                          <div key={index} className={cn('group relative overflow-hidden rounded-xl border bg-black/30', imgChosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70')}>
-                            <div className="aspect-[9/16] w-full">
+                          <div key={index} className="w-[203px] shrink-0">
+                            <div className={cn('group relative h-[360px] w-[203px] overflow-hidden rounded-lg border', imgChosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70')}>
                               {image?.url ? (
                                 <img src={image.url} alt={`Ảnh Flow ${index + 1} cảnh ${scene.idx}`} className="h-full w-full object-cover" loading="lazy" />
                               ) : (
-                                <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-faint">
+                                <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-black/30 text-faint">
                                   {loading ? (
                                     <>
                                       <Loader2 className="h-5 w-5 animate-spin text-accent" />
@@ -383,47 +429,41 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                                   )}
                                 </div>
                               )}
-                            </div>
 
-                            <div className="pointer-events-none absolute left-1.5 top-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[9.5px] font-medium text-white">
-                              Ảnh {index + 1}
+                              <div className="pointer-events-none absolute left-1.5 top-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[9.5px] font-medium text-white">
+                                Ảnh {index + 1}
+                              </div>
+                              {imgChosen && (
+                                <div className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-md bg-success px-1.5 py-0.5 text-[9px] font-medium text-black">
+                                  <Check className="h-2.5 w-2.5" />
+                                  Đã chọn
+                                </div>
+                              )}
                             </div>
-                            {imgPercent !== null && !image?.url && (
-                              <div className="pointer-events-none absolute right-1.5 top-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[9.5px] font-medium text-white">
-                                {imgPercent}%
-                              </div>
-                            )}
-                            {imgChosen && (
-                              <div className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-md bg-success px-1.5 py-0.5 text-[9px] font-medium text-black">
-                                <Check className="h-2.5 w-2.5" />
-                                Đã chọn
-                              </div>
-                            )}
-
-                            {image?.url && (
-                              <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-gradient-to-t from-black/85 to-transparent px-1.5 pb-1.5 pt-6">
-                                <Button
-                                  variant={imgChosen ? 'soft' : 'primary'}
-                                  size="xs"
-                                  leftIcon={Check}
-                                  disabled={imgChosen || isBusy}
-                                  onClick={() => void chooseImage(scene.id, index)}
-                                  title="Chọn ảnh này làm ảnh chính thức của cảnh."
-                                >
-                                  {imgChosen ? 'Đã chọn' : 'Chọn'}
-                                </Button>
-                                <Button
-                                  variant="secondary"
-                                  size="xs"
-                                  leftIcon={RotateCcw}
-                                  disabled={busyScene !== null || runningAll}
-                                  onClick={() => void rerunImage(scene.id, index)}
-                                  title="Làm lại ảnh này."
-                                >
-                                  Làm lại
-                                </Button>
-                              </div>
-                            )}
+                            <div className="mt-1.5 flex items-center gap-1.5">
+                              <Button
+                                variant={imgChosen ? 'soft' : 'primary'}
+                                size="xs"
+                                leftIcon={Check}
+                                disabled={!image?.url || imgChosen || isBusy}
+                                onClick={() => void chooseImage(scene.id, index)}
+                                title="Chọn ảnh này làm ảnh chính thức của cảnh."
+                                className="flex-1"
+                              >
+                                {imgChosen ? 'Đã chọn' : 'Chọn'}
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                size="xs"
+                                leftIcon={RotateCcw}
+                                disabled={!image?.url || busyScene !== null || runningAll}
+                                onClick={() => void rerunImage(scene.id, index)}
+                                title="Làm lại chính ảnh này trên tab Flow (dùng lại câu lệnh cũ)."
+                                className="flex-1"
+                              >
+                                Làm lại
+                              </Button>
+                            </div>
                           </div>
                         )
                       })}
