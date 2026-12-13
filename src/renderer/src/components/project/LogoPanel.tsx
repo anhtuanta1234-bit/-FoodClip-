@@ -532,7 +532,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                         variant={chosen ? 'primary' : 'secondary'}
                         size="xs"
                         leftIcon={Check}
-                        disabled={chosen || busy}
+                        disabled={busy}
                         onClick={() => void chooseScene(scene.id)}
                         title="Chọn ảnh đã xóa logo này để đưa sang bước tiếp theo."
                         className="flex-1"

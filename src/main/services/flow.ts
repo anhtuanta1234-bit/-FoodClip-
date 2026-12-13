@@ -917,10 +917,10 @@ async function clickGenerate(page: BrowserPage, baseline: string[] = []): Promis
     )
   }
 
-  // Bấm trực tiếp phần tử trước (cách đã chạy thành công khi test thật),
-  // chưa thấy Flow chạy thì bấm chuột thật vào tâm nút, rồi lặp lại.
+  // Chuột thật vào tâm nút trước (đã kiểm chứng ăn trên Flow thật);
+  // click trực tiếp phần tử làm dự phòng rồi lặp lại chuột thật.
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    if (attempt === 1) {
+    if (attempt !== 1) {
       await mouseClickAt(page, spot.x, spot.y)
     } else {
       await evaluate<boolean>(page, `(() => {

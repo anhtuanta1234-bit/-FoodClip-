@@ -86,7 +86,7 @@ export function ZoomableImage({
   }, [src])
   return (
     <>
-      <div className={cn('group/zoom relative', className)}>
+      <div className={cn('group/zoom relative flex items-center justify-center overflow-hidden', className)}>
         {broken ? (
           <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-text/[0.03] text-faint">
             <ImageOff className="h-5 w-5" />

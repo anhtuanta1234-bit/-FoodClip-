@@ -525,7 +525,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                               <ZoomableImage
                                 src={ref.src}
                                 alt={ref.label}
-                                className="max-h-full max-w-full"
+                                className="h-full w-full"
                                 imgClassName="max-h-full max-w-full rounded-md object-contain"
                               />
                             </div>
@@ -607,7 +607,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                                   variant={imgChosen ? 'primary' : 'secondary'}
                                   size="xs"
                                   leftIcon={Check}
-                                  disabled={imgChosen}
+                                  disabled={false}
                                   onClick={() => void chooseImage(scene.id, index)}
                                   title="Chọn ảnh này làm ảnh chính thức của cảnh."
                                   className="flex-1"
