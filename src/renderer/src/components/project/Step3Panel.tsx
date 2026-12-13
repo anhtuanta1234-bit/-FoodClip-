@@ -461,42 +461,63 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                     ? (errorMessage || 'Lỗi khi tạo ảnh.')
                     : 'Chưa chạy.'
             const refs = sceneRefImages(scene, scenes)
-            const percent = p?.percent ?? null
             const refsLabel = refs.map((ref) => ref.label).join(' + ')
 
             return (
               <div key={scene.id} className="scene-card relative px-4 py-3">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2">
+                <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 items-start gap-2">
                     <span className="shrink-0 rounded-md bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent">Cảnh {scene.idx}</span>
-                    {statusChip(scene, isStale)}
-                    <span className="truncate text-[11px] text-muted" title={statusText}>{statusText}</span>
+                    <span className="shrink-0">{statusChip(scene, isStale)}</span>
+                    <span className="min-w-0 flex-1 break-words text-[11px] leading-snug text-muted">{statusText}</span>
                   </div>
-                  <Button
-                    variant={showRetry ? 'primary' : 'secondary'}
-                    size="xs"
-                    leftIcon={RotateCcw}
-                    disabled={busyScene !== null || runningAll}
-                    onClick={() => void runScene(scene.id)}
-                    title="Làm lại riêng cảnh này trên Flow."
-                    className="shrink-0"
-                  >
-                    Làm lại cảnh này
-                  </Button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button
+                      variant={showRetry ? 'primary' : 'secondary'}
+                      size="xs"
+                      leftIcon={RotateCcw}
+                      disabled={liveBusy}
+                      onClick={() => void runScene(scene.id)}
+                      title="Làm lại riêng cảnh này trên Flow."
+                    >
+                      Làm lại cảnh này
+                    </Button>
+                    {liveBusy && (
+                      <button
+                        type="button"
+                        aria-label={`Dừng cảnh ${scene.idx}`}
+                        title="Dừng cảnh này"
+                        onClick={() => void stopScene(scene.id)}
+                        className="flex h-7 w-7 items-center justify-center rounded-md border border-border/70 bg-card/90 text-danger transition-colors hover:bg-danger/10"
+                      >
+                        <Square className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Xoá cảnh ${scene.idx}`}
+                      title="Xoá cảnh này khỏi dự án"
+                      disabled={liveBusy}
+                      onClick={() => setDeleteTarget(scene)}
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-border/70 bg-card/90 text-danger transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
 
-                <div className="grid items-start gap-3 md:grid-cols-[251px_minmax(0,1fr)]">
+                <div className="grid items-start gap-3 md:grid-cols-[219px_minmax(0,1fr)]">
                   {/* Bên trái: ảnh gốc đã kết hợp */}
-                  <div className="w-[251px] rounded-xl border border-border/70 bg-text/[0.03] p-2">
+                  <div className="w-[219px] rounded-xl border border-border/70 bg-text/[0.03] p-2">
                     <div className="mb-1 h-4 truncate text-[10.5px] font-medium text-accent" title={refsLabel || `Cảnh ${scene.idx}`}>
                       {refsLabel || `Cảnh ${scene.idx}`}
                     </div>
                     {refs.length === 0 ? (
-                      <div className="flex h-[418px] w-[235px] items-center justify-center rounded-lg border border-dashed border-border/70 text-faint">
+                      <div className="flex h-[360px] w-[203px] items-center justify-center rounded-lg border border-dashed border-border/70 text-faint">
                         <ImageIcon className="h-5 w-5" />
                       </div>
                     ) : (
-                      <div className="flex h-[418px] w-[235px] flex-col items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-text/[0.03] p-1">
+                      <div className="flex h-[360px] w-[203px] flex-col items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-text/[0.03] p-1">
                         {refs.slice(0, 4).map((ref, i) => (
                           <div key={`${ref.label}-${i}`} className="flex min-h-0 w-full flex-1 flex-col items-center justify-center">
                             {i > 0 && <div className="shrink-0 py-0.5 text-[16px] font-light leading-none text-accent">+</div>}
@@ -516,10 +537,13 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
 
                   {/* Bên phải: ảnh Flow trả về (4 khung 9:16 như Flow) */}
                   <div className="min-w-0">
-                    <div className="mb-1 flex h-4 items-center justify-between gap-2">
-                      <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-faint">Ảnh Flow trả về</div>
-                      {isBusy && <span className="text-[11px] font-medium text-accent">{percent !== null ? `${percent}%` : statusText}</span>}
-                    </div>
+                    <div className="mb-1 text-[10px] font-medium uppercase tracking-[0.08em] text-faint">Ảnh Flow trả về</div>
+                    {isError && !isBusy && (
+                      <div className="mb-2 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/[0.07] px-3 py-2 text-[11px] text-danger">
+                        <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span className="break-words">{errorMessage || 'Lỗi khi tạo ảnh.'}</span>
+                      </div>
+                    )}
 
                     <div className="flex gap-2 overflow-x-auto pb-1">
                       {Array.from({ length: 4 }, (_, index) => {
@@ -531,8 +555,8 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                         const loading = !image?.url && isBusy
                         const imgPercent = isBusy ? (progImage?.percent ?? null) : (image?.percent ?? null)
                         return (
-                          <div key={index} className="w-[235px] shrink-0">
-                            <div className={cn('group relative h-[418px] w-[235px] overflow-hidden rounded-lg border bg-text/[0.03]', imgChosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70')}>
+                          <div key={index} className="w-[203px] shrink-0">
+                            <div className={cn('group relative h-[360px] w-[203px] overflow-hidden rounded-lg border bg-text/[0.03]', imgChosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70')}>
                               {image?.url ? (
                                 <ZoomableImage
                                   src={image.url}
@@ -560,24 +584,26 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                               <div className="pointer-events-none absolute left-1.5 top-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[9.5px] font-medium text-white">
                                 Ảnh {index + 1}
                               </div>
-                              {isBusy && imgPercent !== null ? (
-                                <div className="absolute right-1.5 top-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                                  {imgPercent}%
+                              {isBusy && imgPercent !== null && image?.url ? (
+                                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                                  <span className="rounded-full bg-black/70 px-3 py-1 text-[15px] font-semibold text-white">
+                                    {imgPercent}%
+                                  </span>
                                 </div>
-                              ) : imgChosen ? (
+                              ) : imgChosen && !isBusy ? (
                                 <div className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded-md bg-success px-1.5 py-0.5 text-[9px] font-medium text-black">
                                   <Check className="h-2.5 w-2.5" />
                                   Đã chọn
                                 </div>
                               ) : null}
                             </div>
-                            {image?.url && (
+                            {image?.url && !isBusy && scene.flowStatus === 'xong' && (
                               <div className="mt-1.5 flex items-center gap-1.5">
                                 <Button
-                                  variant={imgChosen ? 'soft' : 'primary'}
+                                  variant={imgChosen ? 'primary' : 'secondary'}
                                   size="xs"
                                   leftIcon={Check}
-                                  disabled={imgChosen || isBusy}
+                                  disabled={imgChosen}
                                   onClick={() => void chooseImage(scene.id, index)}
                                   title="Chọn ảnh này làm ảnh chính thức của cảnh."
                                   className="flex-1"
@@ -588,7 +614,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                                   variant="secondary"
                                   size="xs"
                                   leftIcon={RotateCcw}
-                                  disabled={busyScene !== null || runningAll}
+                                  disabled={isBusy}
                                   onClick={() => void rerunImage(scene.id, index)}
                                   title="Làm lại chính ảnh này trên tab Flow (dùng lại câu lệnh cũ)."
                                   className="flex-1"
@@ -626,40 +652,11 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
 
                     {isBusy && statusText && (
                       <div className="mt-2 flex items-center gap-2 rounded-lg border border-border/70 bg-text/[0.02] px-3 py-2 text-[11px] text-muted">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
-                        <span className="truncate">{statusText}</span>
-                      </div>
-                    )}
-                    {isError && !isBusy && (
-                      <div className="mt-2 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/[0.07] px-3 py-2 text-[11px] text-danger">
-                        <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        <span>{errorMessage || 'Lỗi khi tạo ảnh.'}</span>
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-accent" />
+                        <span className="break-words">{statusText}</span>
                       </div>
                     )}
                   </div>
-                </div>
-                <div className="absolute bottom-2 right-2 flex items-center gap-1.5">
-                  {liveBusy && (
-                    <button
-                      type="button"
-                      aria-label={`Dừng cảnh ${scene.idx}`}
-                      title="Dừng cảnh này"
-                      onClick={() => void stopScene(scene.id)}
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-border/70 bg-card/90 text-danger transition-colors hover:bg-danger/10"
-                    >
-                      <Square className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    aria-label={`Xoá cảnh ${scene.idx}`}
-                    title="Xoá cảnh này khỏi dự án"
-                    disabled={liveBusy}
-                    onClick={() => setDeleteTarget(scene)}
-                    className="flex h-7 w-7 items-center justify-center rounded-md border border-border/70 bg-card/90 text-danger transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-45"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
                 </div>
               </div>
             )

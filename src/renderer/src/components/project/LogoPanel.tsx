@@ -418,33 +418,33 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                 scene.logoStatus === 'xong' ? 'border-success/25' : 'border-border'
               )}
             >
-              <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
-                <div className="flex min-w-0 items-center gap-2">
+              <div className="flex items-start justify-between gap-2 border-b border-border/70 px-3 py-2">
+                <div className="flex min-w-0 flex-1 items-start gap-2">
                   <span className="shrink-0 rounded-md bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-medium text-accent">
                     Cảnh {scene.idx}
                   </span>
-                  <Chip tone={stateTone(state)} icon={busy ? Loader2 : state === 'hoan_thanh' ? CheckCircle2 : state === 'loi' ? XCircle : undefined}>
-                    {stateText(state)}
-                  </Chip>
+                  <span className="shrink-0">
+                    <Chip tone={stateTone(state)} icon={busy ? Loader2 : state === 'hoan_thanh' ? CheckCircle2 : state === 'loi' ? XCircle : undefined}>
+                      {stateText(state)}
+                    </Chip>
+                  </span>
                   {item?.message && scene.logoStatus !== 'loi' && (
-                    <span className="truncate text-[11px] text-muted" title={item.message}>{item.message}</span>
+                    <span className="min-w-0 flex-1 break-words text-[11px] leading-snug text-muted">{item.message}</span>
                   )}
                 </div>
-                {busy ? (
-                  <span className="shrink-0 text-[11px] font-medium text-accent">{percent !== null ? `${percent}%` : ''}</span>
-                ) : showRetry ? (
+                {showRetry && (
                   <Button
                     variant="primary"
                     size="xs"
                     leftIcon={RotateCcw}
-                    disabled={busyScene !== null || runningAll}
+                    disabled={busy}
                     onClick={() => void runScene(scene.id, true)}
                     title="Làm lại riêng cảnh này trên Firefly."
                     className="shrink-0"
                   >
                     Làm lại cảnh này
                   </Button>
-                ) : null}
+                )}
               </div>
 
               <div className="grid items-start gap-3 px-3 py-3 lg:grid-cols-[220px_minmax(0,1fr)_220px]">
@@ -529,7 +529,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                   {result && (
                     <div className="mt-1.5 flex items-center gap-1.5">
                       <Button
-                        variant={chosen ? 'soft' : 'primary'}
+                        variant={chosen ? 'primary' : 'secondary'}
                         size="xs"
                         leftIcon={Check}
                         disabled={chosen || busy}
@@ -586,7 +586,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                     size="xs"
                     leftIcon={busy ? Loader2 : Play}
                     loading={busy}
-                    disabled={runningAll || (busyScene !== null && !busy)}
+                    disabled={busy}
                     onClick={() => void runScene(scene.id)}
                     title="Xoá logo riêng cho cảnh này trong một tab Firefly riêng."
                   >

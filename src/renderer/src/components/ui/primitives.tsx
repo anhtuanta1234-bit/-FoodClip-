@@ -1,5 +1,8 @@
 import {
   forwardRef,
+  useEffect,
+  useRef,
+  useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
@@ -205,7 +208,7 @@ export function NumberInput({
   onChange,
   min = -Infinity,
   max = Infinity,
-  step = 1,
+  step: _step = 1,
   unit,
   suffix,
   disabled,
@@ -213,8 +216,20 @@ export function NumberInput({
   'aria-label': ariaLabel
 }: NumberInputProps): JSX.Element {
   const clamp = (next: number): number => Math.min(max, Math.max(min, next))
-  const commit = (next: number): void => {
-    if (Number.isFinite(next)) onChange(clamp(next))
+  // Giữ chữ đang gõ trong ô để xóa bằng Backspace được tự nhiên (kể cả xóa hết rồi gõ lại).
+  const focusedRef = useRef(false)
+  const [text, setText] = useState(String(value))
+  useEffect(() => {
+    if (!focusedRef.current) setText(String(value))
+  }, [value])
+  const commit = (): void => {
+    const next = Number(text.trim().replace(',', '.'))
+    if (Number.isFinite(next) && text.trim() !== '') {
+      onChange(clamp(next))
+      setText(String(clamp(next)))
+    } else {
+      setText(String(value))
+    }
   }
   return (
     <div
@@ -225,19 +240,33 @@ export function NumberInput({
       )}
     >
       <input
-        type="number"
+        type="text"
+        inputMode="decimal"
         aria-label={ariaLabel}
         className="h-full w-20 min-w-0 bg-transparent px-3 text-left text-[13px] font-medium text-text outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-        value={value}
-        min={Number.isFinite(min) ? min : undefined}
-        max={Number.isFinite(max) ? max : undefined}
-        step={step}
+        value={text}
         disabled={disabled}
-        onChange={(event) => {
-          const next = Number(event.target.value)
-          if (event.target.value !== '' && Number.isFinite(next)) onChange(next)
+        onFocus={() => {
+          focusedRef.current = true
+          setText(String(value))
         }}
-        onBlur={() => commit(value)}
+        onChange={(event) => {
+          const raw = event.target.value
+          setText(raw)
+          if (raw.trim() === '') return
+          const next = Number(raw.trim().replace(',', '.'))
+          if (Number.isFinite(next)) onChange(next)
+        }}
+        onBlur={() => {
+          focusedRef.current = false
+          commit()
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            commit()
+            event.currentTarget.blur()
+          }
+        }}
       />
       {(unit || suffix) && <span className="pr-3 text-[11px] font-medium text-faint">{unit ?? suffix}</span>}
     </div>

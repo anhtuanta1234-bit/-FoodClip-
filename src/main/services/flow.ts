@@ -1108,7 +1108,7 @@ async function tryDownload2K(
     return false;
   })()`).catch(() => false)
 
-  const downloaded = await waitForNewFile(dir, before, 45_000)
+  const downloaded = await waitForNewFile(dir, before, 22_000)
   await closeImageDetail(page)
   return downloaded
 }
@@ -1154,6 +1154,21 @@ async function saveResults(
   const settings = getAllSettings()
   const page = flowTabs.get(scene.id) ?? null
   const saved: FlowImage[] = []
+  const emitPartial = (): void => {
+    const padded: FlowImage[] = [...saved]
+    while (padded.length < 4) {
+      const src = images[padded.length]?.src ?? null
+      padded.push({ path: null, url: src, percent: images[padded.length]?.percent ?? null, chosen: false })
+    }
+    report(
+      projectId,
+      scene.id,
+      'dang_chay',
+      `Đang tải ảnh 2K về thư mục _anhtam2K... (${saved.length}/${images.length})`,
+      padded,
+      Math.min(99, 92 + saved.length)
+    )
+  }
   for (let index = 0; index < images.length; index += 1) {
     const image = images[index]!
     // Ưu tiên file 2K tải thật từ Flow về _anhtam2K.
@@ -1164,6 +1179,7 @@ async function saveResults(
         const finalPath = path.join(dir, `flow_${index + 1}${ext}`)
         if (path.resolve(downloaded) !== path.resolve(finalPath)) fs.copyFileSync(downloaded, finalPath)
         saved.push({ path: finalPath, url: mediaUrlFor(finalPath), percent: 100, chosen: index === 0 })
+        emitPartial()
         continue
       }
     }
@@ -1180,6 +1196,7 @@ async function saveResults(
     } else {
       saved.push({ path: null, url: image.src, percent: image.percent, chosen: index === 0 })
     }
+    emitPartial()
   }
   return saved
 }

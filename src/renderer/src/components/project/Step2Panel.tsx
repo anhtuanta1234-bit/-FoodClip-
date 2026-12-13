@@ -289,7 +289,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
                       Cảnh {scene.idx}
                     </span>
                     {scene.gemName ? (
-                      <span className="truncate text-[11px] font-medium text-text/90" title={scene.gemName}>
+                      <span className="break-words text-[11px] font-medium leading-snug text-text/90" title={scene.gemName}>
                         {scene.gemName}
                       </span>
                     ) : null}
