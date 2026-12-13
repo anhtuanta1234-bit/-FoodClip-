@@ -565,16 +565,20 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                                   imgClassName="h-full w-full object-cover"
                                 />
                               ) : (
-                                <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-text/[0.03] text-faint">
+                                <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-b from-text/[0.05] to-transparent text-faint">
                                   {loading ? (
                                     <>
-                                      <Loader2 className="h-5 w-5 animate-spin text-accent" />
-                                      <span className="text-[10.5px] text-muted">Đang tạo...</span>
-                                      {imgPercent !== null && <span className="text-[12px] font-medium text-accent">{imgPercent}%</span>}
+                                      <Loader2 className="h-6 w-6 animate-spin text-accent" />
+                                      <span className="text-[11px] text-muted">Đang tạo...</span>
+                                      {imgPercent !== null && (
+                                        <span className="text-[16px] font-semibold text-accent">{imgPercent}%</span>
+                                      )}
                                     </>
                                   ) : (
                                     <>
-                                      <ImageIcon className="h-5 w-5" />
+                                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-text/[0.05]">
+                                        <ImageIcon className="h-5 w-5" />
+                                      </span>
                                       <span className="text-[10.5px]">Chưa có ảnh</span>
                                     </>
                                   )}

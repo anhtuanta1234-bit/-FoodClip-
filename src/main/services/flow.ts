@@ -833,26 +833,44 @@ async function mouseClickAt(page: BrowserPage, x: number, y: number): Promise<vo
 }
 
 /**
- * Kiểm tra Flow đã bắt đầu chạy: ô lệnh đã được gửi đi (trống) hoặc thấy %
- * tiến trình NGOÀI ô lệnh. Không dùng % trong toàn trang vì prompt cũng chứa dấu %.
+ * Kiểm tra Flow đã bắt đầu chạy bằng nhiều dấu hiệu, không dùng % trong toàn trang
+ * vì chính prompt cũng chứa dấu %:
+ * - ô lệnh đã trống (đã gửi đi), hoặc
+ * - nút gửi chuyển sang trạng thái tắt/khóa trong lúc ô lệnh vẫn còn prompt (đang tạo), hoặc
+ * - thấy % tiến trình trên canvas (ngoài thanh nhập), hoặc đã có ảnh kết quả mới.
  */
-async function generationStarted(page: BrowserPage): Promise<boolean> {
-  return evaluate<boolean>(page, `(() => {
+async function generationStarted(page: BrowserPage, baseline: string[] = []): Promise<boolean> {
+  const byDom = await evaluate<boolean>(page, `(() => {
     ${HELPERS}
     const editors = Array.from(document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"]')).filter(seen);
     const editor = editors[editors.length - 1];
-    if (editor) {
-      const text = (editor.tagName === 'TEXTAREA' ? editor.value || '' : editor.innerText || '').trim();
-      if (!text) return true;
+    let bar = editor;
+    for (let i = 0; i < 8 && bar; i += 1) bar = bar.parentElement;
+    const editorText = editor
+      ? (editor.tagName === 'TEXTAREA' ? editor.value || '' : editor.innerText || '').trim()
+      : '';
+    if (editor && !editorText) return true;
+    // Nút gửi đang khóa trong khi ô lệnh còn prompt => Flow đang tạo (nút tắt khi trống lệnh từ đầu).
+    if (editor && editorText) {
+      const sendBtns = Array.from(document.querySelectorAll('button,[role="button"]')).filter(seen)
+        .filter((el) => /bat dau tao|arrow_forward/.test(norm(el.getAttribute('aria-label') || '') + ' ' + norm(el.innerText || '')));
+      if (sendBtns.length > 0 && sendBtns.every((el) => el.disabled || el.getAttribute('aria-disabled') === 'true')) return true;
     }
     for (const el of Array.from(document.querySelectorAll('*'))) {
       if (el.children.length !== 0) continue;
+      if (bar && bar.contains(el)) continue;
       if (editor && editor.contains(el)) continue;
       const t = (el.textContent || '').replace(/\\s+/g, ' ').trim();
-      if (/^\\d{1,3}%$/.test(t) && seen(el)) return true;
+      if (/\\d{1,3}\\s*%/.test(t) && seen(el)) return true;
     }
     return false;
   })()`).catch(() => false)
+  if (byDom) return true
+  if (baseline.length > 0) {
+    const fresh = await listResultImages(page, baseline).catch(() => [])
+    if (fresh.length > 0) return true
+  }
+  return false
 }
 
 /** Quét các % tiến trình đang hiện trên canvas (ngoài ô lệnh), theo thứ tự đọc trái->phải, trên->dưới. */
@@ -861,12 +879,16 @@ async function listGenerationPercents(page: BrowserPage): Promise<number[]> {
     ${HELPERS}
     const editors = Array.from(document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"]')).filter(seen);
     const editor = editors[editors.length - 1];
+    let bar = editor;
+    for (let i = 0; i < 8 && bar; i += 1) bar = bar.parentElement;
     const hits = [];
     for (const el of Array.from(document.querySelectorAll('*'))) {
       if (el.children.length !== 0) continue;
+      if (bar && bar.contains(el)) continue;
       if (editor && editor.contains(el)) continue;
       const t = (el.textContent || '').replace(/\\s+/g, ' ').trim();
-      const m = t.match(/^(\\d{1,3})%$/);
+      if (t.length > 24) continue;
+      const m = t.match(/(\\d{1,3})\\s*%/);
       if (!m || !seen(el)) continue;
       const r = el.getBoundingClientRect();
       hits.push({ value: Number(m[1]), top: r.top, left: r.left });
@@ -876,7 +898,7 @@ async function listGenerationPercents(page: BrowserPage): Promise<number[]> {
   })()`).catch(() => [])
 }
 
-async function clickGenerate(page: BrowserPage): Promise<void> {
+async function clickGenerate(page: BrowserPage, baseline: string[] = []): Promise<void> {
   // Chờ mũi tên gửi sáng lên (enabled) rồi mới bấm.
   let spot: SendButtonSpot | null = null
   const deadline = Date.now() + 12_000
@@ -895,10 +917,12 @@ async function clickGenerate(page: BrowserPage): Promise<void> {
     )
   }
 
-  // Bấm chuột thật vào đúng tâm mũi tên sáng; chưa thấy Flow chạy thì thử
-  // click trực tiếp phần tử và bấm lại, tối đa vài lần cho chắc chắn từng tab.
+  // Bấm trực tiếp phần tử trước (cách đã chạy thành công khi test thật),
+  // chưa thấy Flow chạy thì bấm chuột thật vào tâm nút, rồi lặp lại.
   for (let attempt = 0; attempt < 3; attempt += 1) {
     if (attempt === 1) {
+      await mouseClickAt(page, spot.x, spot.y)
+    } else {
       await evaluate<boolean>(page, `(() => {
         ${HELPERS}
         const nodes = Array.from(document.querySelectorAll('button,[role="button"]')).filter(seen);
@@ -909,13 +933,11 @@ async function clickGenerate(page: BrowserPage): Promise<void> {
         if (btn) { btn.click(); return true; }
         return false;
       })()`).catch(() => false)
-    } else {
-      await mouseClickAt(page, spot.x, spot.y)
     }
-    const deadline = Date.now() + 6000
+    const deadline = Date.now() + 8000
     let started = false
     while (Date.now() < deadline) {
-      if (await generationStarted(page)) {
+      if (await generationStarted(page, baseline)) {
         started = true
         break
       }
@@ -1378,7 +1400,7 @@ async function runSceneFlow(
 
     assertFlowNotStopped(projectId, scene.id)
     report(projectId, scene.id, 'dang_chay', 'Đang gửi lệnh tạo ảnh...', [], 0)
-    await clickGenerate(page)
+    await clickGenerate(page, baseline)
 
     report(projectId, scene.id, 'dang_chay', 'Flow đang tạo ảnh...', [], 0)
     const results = await waitForResults(
