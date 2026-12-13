@@ -68,6 +68,7 @@ interface SceneRow {
   product_image_path: string | null
   flow_status: string | null
   flow_images: string | null
+  flow_images_prev: string | null
   flow_note: string | null
   logo_status: string | null
   logo_image_path: string | null
@@ -169,11 +170,11 @@ function toScene(row: SceneRow): Scene {
   } catch {
     gemImages = []
   }
-  let flowImages: Scene['flowImages'] = []
-  try {
-    const parsed: unknown = row.flow_images ? JSON.parse(row.flow_images) : []
-    if (Array.isArray(parsed)) {
-      flowImages = parsed
+  const parseFlowList = (raw: string | null | undefined): Scene['flowImages'] => {
+    try {
+      const parsed: unknown = raw ? JSON.parse(raw) : []
+      if (!Array.isArray(parsed)) return []
+      return parsed
         .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
         .map((item) => ({
           path: typeof item.path === 'string' ? item.path : null,
@@ -181,10 +182,12 @@ function toScene(row: SceneRow): Scene {
           percent: typeof item.percent === 'number' ? item.percent : null,
           chosen: Boolean(item.chosen)
         }))
+    } catch {
+      return []
     }
-  } catch {
-    flowImages = []
   }
+  const flowImages = parseFlowList(row.flow_images)
+  const flowPrevImages = parseFlowList(row.flow_images_prev)
   const flowStatus =
     row.flow_status === 'dang_chay' || row.flow_status === 'xong' || row.flow_status === 'loi'
       ? row.flow_status
@@ -216,6 +219,7 @@ function toScene(row: SceneRow): Scene {
     productImageUrl: mediaUrlFor(row.product_image_path),
     flowStatus,
     flowImages,
+    flowPrevImages,
     flowNote: row.flow_note,
     logoStatus,
     logoImagePath: row.logo_image_path,

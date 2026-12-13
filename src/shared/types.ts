@@ -84,6 +84,8 @@ export interface Scene {
   productImageUrl: string | null
   flowStatus: FlowStatus
   flowImages: FlowImage[]
+  /** Ảnh của lượt chạy Flow trước đó (để xem lại), khi chạy mới sẽ được thay bằng lượt đó. */
+  flowPrevImages: FlowImage[]
   flowNote: string | null
   logoStatus: FlowStatus
   logoImagePath: string | null

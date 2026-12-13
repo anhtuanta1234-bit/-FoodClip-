@@ -43,6 +43,7 @@ interface SceneRow {
   product_image_path: string | null
   flow_status: string | null
   flow_images: string | null
+  flow_images_prev: string | null
   flow_note: string | null
   logo_status: string | null
   logo_image_path: string | null
@@ -108,6 +109,7 @@ function toScene(row: SceneRow): Scene {
     productImageUrl: null,
     flowStatus,
     flowImages: parseFlowImages(row.flow_images),
+    flowPrevImages: parseFlowImages(row.flow_images_prev),
     flowNote: row.flow_note,
     logoStatus,
     logoImagePath: row.logo_image_path,
@@ -164,6 +166,7 @@ export function createScenes(projectId: string, payload: CreateScenesInput): Sce
         productImageUrl: null,
         flowStatus: 'chua',
         flowImages: [],
+        flowPrevImages: [],
         flowNote: null,
         logoStatus: 'chua',
         logoImagePath: null,
@@ -617,6 +620,12 @@ export function saveSceneFlow(
   return row ? { ...toScene(row), productImageUrl: mediaUrlFor(row.product_image_path) } : null
 }
 
+/** Lưu ảnh của lượt chạy trước đó để xem lại khi bắt đầu lượt chạy mới hoàn toàn. */
+export function archiveSceneFlowRun(sceneId: string, previousImages: FlowImage[]): void {
+  if (!previousImages || previousImages.length === 0) return
+  getDb().run('UPDATE scenes SET flow_images_prev = ? WHERE id = ?', JSON.stringify(previousImages), sceneId)
+}
+
 /** Chọn một ảnh Flow làm ảnh chính thức của cảnh. */
 export function chooseSceneFlowImage(sceneId: string, imageIndex: number): Scene | null {
   const row = getDb().get<SceneRow>('SELECT * FROM scenes WHERE id = ?', sceneId)
@@ -633,7 +642,7 @@ export function chooseSceneFlowImage(sceneId: string, imageIndex: number): Scene
 /** Xoá kết quả Bước 3 của một cảnh để chạy lại. */
 export function resetSceneFlow(sceneId: string): Scene | null {
   getDb().run(
-    "UPDATE scenes SET flow_status = 'chua', flow_images = NULL, flow_note = NULL WHERE id = ?",
+    "UPDATE scenes SET flow_status = 'chua', flow_images = NULL, flow_images_prev = NULL, flow_note = NULL WHERE id = ?",
     sceneId
   )
   const row = getDb().get<SceneRow>('SELECT * FROM scenes WHERE id = ?', sceneId)

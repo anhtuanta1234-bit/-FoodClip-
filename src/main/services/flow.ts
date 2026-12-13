@@ -15,7 +15,13 @@ import { IPC } from '@shared/ipc'
 import { FLOW_MODELS } from '@shared/constants'
 import { getAllSettings } from './settings'
 import { getProjectById, completeStep } from './projects'
-import { projectScenes, saveSceneFlow, resetSceneFlow, chooseSceneFlowImage } from './scenes'
+import {
+  projectScenes,
+  saveSceneFlow,
+  resetSceneFlow,
+  chooseSceneFlowImage,
+  archiveSceneFlowRun
+} from './scenes'
 import { listAccounts } from './accounts'
 import { closeSessionsForService, openAccountSession } from './chromeSession'
 import {
@@ -1357,10 +1363,16 @@ export async function runFlowScene(
   if (!scene) {
     throw new FoodToolError('UNKNOWN', { messageVi: 'Không tìm thấy cảnh này trong dự án' })
   }
-  // Giữ nguyên ảnh cũ trong lúc chạy lại để khung ảnh không bị trống/xóa mất ảnh.
+  // Chạy mới hoàn toàn: ảnh cũ chuyển thành "lượt chạy trước đó", 4 khung bắt đầu trống
+  // và chạy % theo Flow. Chỉ làm lại từng ảnh (rerun) mới giữ ảnh cũ tới khi có kết quả mới.
   const previousImages = scene.flowImages ?? []
-  saveSceneFlow(scene.id, 'dang_chay', previousImages, 'Đang chạy Flow...')
-  report(project.id, scene.id, 'dang_chay', 'Đang kết nối với Flow...', previousImages, 0)
+  const isSingleRerun = Boolean(input.rerun && input.imageIndex !== undefined)
+  if (!isSingleRerun && previousImages.length > 0) {
+    archiveSceneFlowRun(scene.id, previousImages)
+  }
+  const startImages = isSingleRerun ? previousImages : []
+  saveSceneFlow(scene.id, 'dang_chay', startImages, 'Đang chạy Flow...')
+  report(project.id, scene.id, 'dang_chay', 'Đang kết nối với Flow...', startImages, 0)
   try {
     let images: FlowImage[]
     if (input.rerun && input.imageIndex !== undefined && flowTabs.has(scene.id)) {
@@ -1390,14 +1402,17 @@ export async function runFlowScene(
       }
       images = await runSceneFlow(project.id, scene, sharedSession)
     }
+    if (isSingleRerun && previousImages.length > 0) {
+      archiveSceneFlowRun(scene.id, previousImages)
+    }
     const updated = saveSceneFlow(scene.id, 'xong', images, `Đã tạo ${images.length} ảnh.`)
     if (updated) report(project.id, scene.id, 'xong', `Đã tạo ${images.length} ảnh.`, images, 100)
     return images
   } catch (error) {
     const message = error instanceof FoodToolError ? error.appError.messageVi : 'Không chạy được Flow'
-    // Báo lỗi về nhưng vẫn giữ ảnh cũ để người dùng còn xem được và làm lại.
-    const latest = projectScenes(project.id).find((item) => item.id === scene.id)
-    const keepImages = latest?.flowImages?.length ? latest.flowImages : previousImages
+    // Lỗi khi chạy mới: khung mới vẫn trống, ảnh cũ nằm ở "lượt trước".
+    // Lỗi khi làm lại từng ảnh: giữ nguyên ảnh hiện tại để còn xem và chọn được.
+    const keepImages = isSingleRerun ? previousImages : []
     saveSceneFlow(scene.id, 'loi', keepImages, message)
     report(project.id, scene.id, 'loi', message, keepImages, null)
     throw error

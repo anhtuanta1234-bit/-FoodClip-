@@ -396,11 +396,11 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
         <div className="divide-y divide-border/60">
           {scenes.map((scene) => {
             const p = progress[scene.id]
-            const liveBusy = busyScene === scene.id || p?.status === 'dang_chay' || runningAll
+            const liveBusy = busyScene === scene.id || p?.status === 'dang_chay'
             const isBusy = liveBusy
             // Cảnh đang "đang_chay" trong dữ liệu nhưng thực tế không còn tiến trình nào chạy
             // (tắt app/chạy dở giữa chừng) coi như bị tạm dừng.
-            const isStale = scene.flowStatus === 'dang_chay' && !liveBusy
+            const isStale = scene.flowStatus === 'dang_chay' && !liveBusy && !runningAll
             const isError = p?.status === 'loi' || scene.flowStatus === 'loi' || isStale
             const showRetry = isError && !liveBusy
             const errorMessage = p?.status === 'loi' ? p.message : scene.flowNote
@@ -544,6 +544,28 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                         )
                       })}
                     </div>
+
+                    {(scene.flowPrevImages?.length ?? 0) > 0 && (
+                      <div className="mt-2 rounded-lg border border-border/60 bg-text/[0.02] px-3 py-2">
+                        <div className="mb-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-faint">
+                          Lượt chạy trước ({scene.flowPrevImages.length} ảnh)
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {scene.flowPrevImages.map((prev, prevIndex) =>
+                            prev.url ? (
+                              <img
+                                key={prevIndex}
+                                src={prev.url}
+                                alt={`Ảnh lượt trước ${prevIndex + 1} cảnh ${scene.idx}`}
+                                title={`Lượt trước - Ảnh ${prevIndex + 1}`}
+                                className="h-20 w-11 rounded-md border border-border/60 object-cover"
+                                loading="lazy"
+                              />
+                            ) : null
+                          )}
+                        </div>
+                      </div>
+                    )}
 
                     {isBusy && statusText && (
                       <div className="mt-2 flex items-center gap-2 rounded-lg border border-border/70 bg-text/[0.02] px-3 py-2 text-[11px] text-muted">
