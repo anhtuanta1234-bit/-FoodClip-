@@ -120,6 +120,22 @@ describe('parseGemResponse', () => {
     expect(result.rows[1]!.angle).toBe('first-person POV holding')
   })
 
+  it('đọc Cảnh 4 với Đính kèm ảnh 7 + ảnh 4 và ô Plaintext dài như Gem trả thật', () => {
+    const prompt =
+      'Vertical 9:16 photo. Replace the entire original background and remove the shop button bar at the bottom. Keep the same hand pouring clear water from a ribbed glass into the blue pot of fish steaks.'
+    const text = [
+      'Cảnh 4: Rót nước vào nồi cá kho đang ướp sốt (nồi xanh và ly thủy tinh) – low angle looking slightly up',
+      'Đính kèm: ảnh 7 + ảnh 4 (nền có bày hũ)',
+      'Plaintext',
+      prompt
+    ].join('\n')
+    const result = parseGemResponse(text)
+    expect(result.rows).toHaveLength(1)
+    expect(result.rows[0]!.sceneNo).toBe(4)
+    expect(result.rows[0]!.images).toEqual([7, 4])
+    expect(result.rows[0]!.prompt).toBe(prompt)
+  })
+
   it('không lấy tên cảnh làm prompt khi cảnh chưa có ô Plaintext', () => {
     const text = [
       'Cảnh 1: Bày mẹt bánh dừa nướng và bao bì (mẹt tre) – eye-level straight-on',

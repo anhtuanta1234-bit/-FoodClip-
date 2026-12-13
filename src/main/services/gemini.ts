@@ -621,16 +621,47 @@ async function countComposerAttachments(page: BrowserPage): Promise<number> {
   })()`).catch(() => 0)
 }
 
-/** Chờ Gem nhận đủ số ảnh của đợt này mới gửi câu lệnh (Gem chỉ nhận tối đa 10 ảnh/lần). */
+/**
+ * Chờ Gem nhận ảnh đính kèm xong mới gửi câu lệnh:
+ * đủ số ảnh kỳ vọng, hoặc số ảnh ổn định (Gem có thể giới hạn 10 ảnh/lần
+ * thì các ảnh còn lại sẽ được xử lý riêng ở bước kiểm tra thiếu prompt).
+ */
 async function waitForAttachments(page: BrowserPage, expected: number): Promise<number> {
   const deadline = Date.now() + 60_000
   let count = 0
+  let stablePolls = 0
+  let lastCount = -1
   while (Date.now() < deadline) {
     count = await countComposerAttachments(page)
     if (count >= expected) return count
+    if (count === lastCount && count > 0) {
+      stablePolls += 1
+      if (stablePolls >= 3) return count
+    } else {
+      stablePolls = 0
+    }
+    lastCount = count
     await delay(500)
   }
   return count
+}
+
+/** Cuộn hết câu trả lời xuống cuối để Gem dựng đủ mọi khung prompt trước khi đọc. */
+async function scrollAnswerFully(page: BrowserPage): Promise<void> {
+  await evaluate<boolean>(page, `(() => {
+    const root = (${ANSWER_STATE_JS}).root;
+    const targets = [];
+    if (root) targets.push(root);
+    for (const el of Array.from(document.querySelectorAll('*'))) {
+      if (el.scrollHeight > el.clientHeight + 40) targets.push(el);
+    }
+    for (const t of targets) {
+      try { t.scrollTop = t.scrollHeight; } catch {}
+    }
+    try { window.scrollTo(0, document.body ? document.body.scrollHeight : 0); } catch {}
+    return true;
+  })()`).catch(() => false)
+  await delay(900)
 }
 
 function filesForVideoPrompt(scenes: Scene[], removeLogo: boolean): string[] {
@@ -718,62 +749,60 @@ export async function runGeminiStep(
     gemStopRequests.delete(`${projectId}:${kind}`)
     const shouldStop = (): boolean => gemStopped(projectId, kind)
 
-    // Gem chỉ nhận tối đa 10 ảnh đính kèm mỗi tin nhắn. Nhiều cảnh hơn thì chia đợt:
-    // mỗi đợt tải tối đa 10 ảnh, gửi lệnh, chờ trả lời, rồi cộng đúng số thứ tự cảnh toàn bộ.
-    const BATCH_SIZE = 10
-    const chunks: Array<{ files: string[]; offset: number }> = []
-    for (let i = 0; i < files.length; i += BATCH_SIZE) {
-      chunks.push({ files: files.slice(i, i + BATCH_SIZE), offset: i })
-    }
+    // Đúng thao tác tay: tải HẾT toàn bộ ảnh lên một lần, chờ Gem nhận đủ ảnh,
+    // nhập câu lệnh rồi mới bấm chạy. Hiếm khi Gem vẫn thiếu prompt (ví dụ giới hạn
+    // 10 ảnh/lần) thì mới gửi riêng các cảnh còn thiếu, không chia tin nhắn tràn lan.
     const allRows: GemRow[] = []
     // Ghi nhớ câu trả lời đang có sẵn để không đọc nhầm kết quả của lần chạy trước.
     let baselineKey = await readAnswerKey(page).catch(() => '')
 
-    for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex += 1) {
-      const chunk = chunks[chunkIndex]!
+    const runBatch = async (
+      batchFiles: string[],
+      batchCommand: string,
+      expected: number,
+      label: string,
+      globalize: (row: GemRow) => GemRow
+    ): Promise<void> => {
+      const targetPage = page
+      if (!targetPage) throw new FoodToolError('UNKNOWN', { messageVi: 'Mất kết nối tới tab Gem' })
       assertGemNotStopped(projectId, kind)
-      const chunkLabel = chunks.length > 1 ? ` (đợt ${chunkIndex + 1}/${chunks.length})` : ''
-
       emit(
         projectId,
         'dang_chay',
-        `Đang tải ${chunk.files.length} ảnh lên Gem${chunkLabel}...`,
+        `Đang tải ${batchFiles.length} ảnh lên Gem${label}...`,
         0,
         scenes.length,
         kind
       )
-      const uploaded = await uploadFiles(page, chunk.files)
-      const attachedCount = await waitForAttachments(page, chunk.files.length)
-      if (attachedCount < chunk.files.length) {
+      const uploaded = await uploadFiles(targetPage, batchFiles)
+      const attachedCount = await waitForAttachments(targetPage, batchFiles.length)
+      if (attachedCount === 0) {
         throw new FoodToolError('UNKNOWN', {
-          messageVi: `Gem mới nhận ${attachedCount}/${chunk.files.length} ảnh của đợt ${chunkIndex + 1}`,
-          fixHint: 'Mở cửa sổ Chrome xem ô đính kèm của Gem còn thiếu ảnh nào, tải bổ sung rồi bấm chạy lại.'
+          messageVi: `Gem chưa nhận được ảnh đính kèm nào${label}`,
+          fixHint: 'Mở cửa sổ Chrome xem ô đính kèm của Gem, tải lại ảnh rồi bấm chạy lại.'
         })
       }
       assertGemNotStopped(projectId, kind)
       emit(
         projectId,
         'dang_chay',
-        `Đã tải đủ ${uploaded} ảnh${chunkLabel}. Đang gửi câu lệnh...`,
+        `Đã tải ${uploaded} ảnh${label} (Gem nhận ${attachedCount}). Đang gửi câu lệnh...`,
         0,
         scenes.length,
         kind
       )
 
-      const chunkCommand =
-        chunkIndex === 0
-          ? command
-          : `${command}\n\nLưu ý quan trọng: đây là loạt ảnh tiếp theo của cùng một bộ ảnh, bắt đầu từ Cảnh ${chunk.offset + 1}. Hãy viết tiếp prompt cho các cảnh trong loạt ảnh này và đánh số Cảnh bắt đầu từ Cảnh ${chunk.offset + 1}.`
-      await fillComposer(page, chunkCommand)
-      await sendComposer(page)
-      emit(projectId, 'dang_chay', `Gem đang viết prompt${chunkLabel}...`, 0, scenes.length, kind)
+      await fillComposer(targetPage, batchCommand)
+      await sendComposer(targetPage)
+      emit(projectId, 'dang_chay', `Gem đang viết prompt${label}...`, 0, scenes.length, kind)
 
-      const { rows } = await waitForAnswer(page, 240_000, chunk.files.length, baselineKey, shouldStop)
-      baselineKey = await readAnswerKey(page).catch(() => baselineKey)
+      const { rows } = await waitForAnswer(targetPage, 240_000, expected, baselineKey, shouldStop)
+      baselineKey = await readAnswerKey(targetPage).catch(() => baselineKey)
 
-      // Đọc nguyên văn prompt + ảnh đính kèm từ từng khung Gem trả về của đợt này.
+      // Cuộn hết câu trả lời rồi mới đọc từng khung để không bỏ sót khung cuối.
+      await scrollAnswerFully(targetPage)
       emit(projectId, 'dang_chay', 'Đang lấy prompt từng cảnh từ khung Gem...', 0, scenes.length, kind)
-      const copiedPrompts = await readPromptsFromCards(page, rows).catch(() => new Map<number, PromptCardResult>())
+      const copiedPrompts = await readPromptsFromCards(targetPage, rows).catch(() => new Map<number, PromptCardResult>())
       const mergedRows =
         copiedPrompts.size > 0
           ? rows.map((row) => {
@@ -801,14 +830,35 @@ export async function runGeminiStep(
           })
         }
       }
+      for (const row of mergedRows) allRows.push(globalize(row))
+    }
 
-      // Cộng số thứ tự theo đợt: Gem đánh số trong đợt (1..10) hoặc đã đánh số toàn bộ.
-      const toGlobal = (n: number): number => {
-        if (chunk.offset === 0) return n
-        return n > chunk.files.length ? n : n + chunk.offset
-      }
-      for (const row of mergedRows) {
-        allRows.push({ ...row, sceneNo: toGlobal(row.sceneNo), images: row.images.map(toGlobal) })
+    // Lần gửi chính: toàn bộ ảnh trong đúng một tin nhắn.
+    await runBatch(files, command, files.length, '', (row) => row)
+
+    // Kiểm tra lại: cảnh nào vẫn thiếu prompt/không có dòng kết quả thì xử lý riêng phần thiếu.
+    const covered = new Set(allRows.map((row) => row.sceneNo))
+    const missingPositions = scenes
+      .map((scene, position) => ({ scene, position }))
+      .filter(({ scene }) => !covered.has(scene.idx))
+      .map(({ position }) => position)
+    if (missingPositions.length > 0) {
+      for (let i = 0; i < missingPositions.length; i += 10) {
+        const part = missingPositions.slice(i, i + 10)
+        const partFiles = part.map((position) => files[position]!).filter(Boolean)
+        const firstMissingScene = scenes[part[0]!]!
+        const note =
+          `\n\nLưu ý quan trọng: các ảnh đính kèm lần này là các cảnh còn thiếu của cùng một bộ ảnh, bắt đầu từ Cảnh ${firstMissingScene.idx}. Hãy viết tiếp prompt cho các cảnh trong loạt ảnh này và đánh số Cảnh bắt đầu từ Cảnh ${firstMissingScene.idx}.`
+        const toGlobalRef = (n: number): number => {
+          if (n > part.length) return n
+          const position = part[n - 1]
+          return position === undefined ? n : scenes[position]!.idx
+        }
+        await runBatch(partFiles, command + note, partFiles.length, ' (bổ sung cảnh thiếu)', (row) => ({
+          ...row,
+          sceneNo: toGlobalRef(row.sceneNo),
+          images: row.images.map(toGlobalRef)
+        }))
       }
     }
 
