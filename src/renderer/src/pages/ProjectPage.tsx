@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
-  ArrowDown,
-  ArrowUp,
   Check,
   Clapperboard,
   ClipboardPaste,
@@ -10,7 +8,9 @@ import {
   FileSpreadsheet,
   Film,
   FolderOpen,
+  GripVertical,
   Image,
+  ZoomIn,
   Link2,
   Loader2,
   Lock,
@@ -33,6 +33,7 @@ import { LogoPanel } from '@/components/project/LogoPanel'
 import { Badge } from '@/components/ui/Badge'
 import { Button, Chip, EmptyState, FieldLabel, Input, NumberInput, ProgressBar, Skeleton, Textarea } from '@/components/ui/primitives'
 import { ConfirmDialog } from '@/components/ui/Dialog'
+import { ImageLightbox } from '@/components/ui/ImageViewer'
 import { qk, useProject, useSaveSettings, useSettings } from '@/hooks/useData'
 import { api, errorText } from '@/lib/bridge'
 import { formatDuration, formatRelative } from '@/lib/format'
@@ -243,6 +244,9 @@ function Step1Panel({
   const [dragOver, setDragOver] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [draggedSceneId, setDraggedSceneId] = useState<string | null>(null)
+  const [dragOverSceneId, setDragOverSceneId] = useState<string | null>(null)
+  const [zoomScene, setZoomScene] = useState<Scene | null>(null)
   const [savedAt, setSavedAt] = useState(project.updatedAt)
   const [saving, setSaving] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -451,7 +455,7 @@ function Step1Panel({
   }
 
   const toggleSelect = (id: string): void => {
-    if (project.orderLocked) return
+    // Đã khoá thứ tự vẫn chọn được ảnh để xoá (khoá chỉ chặn đổi thứ tự).
     setSelectedIds((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
@@ -463,17 +467,15 @@ function Step1Panel({
   const selectAll = (): void => setSelectedIds(new Set(scenes.map((scene) => scene.id)))
   const clearSelection = (): void => setSelectedIds(new Set())
 
-  const moveScene = async (sceneId: string, direction: -1 | 1): Promise<void> => {
-    if (project.orderLocked) {
-      toast({ kind: 'warning', message: 'Thứ tự đang bị khoá. Hãy mở khoá để đổi thứ tự.' })
-      return
-    }
-    const index = scenes.findIndex((scene) => scene.id === sceneId)
-    const target = index + direction
-    if (index < 0 || target < 0 || target >= scenes.length) return
+  /** Kéo-thả để sắp xếp: thả ảnh vào vị trí nào thì ảnh mang số thứ tự của vị trí đó. */
+  const reorderByDrag = async (draggedId: string, targetId: string): Promise<void> => {
+    if (project.orderLocked || draggedId === targetId) return
+    const from = scenes.findIndex((scene) => scene.id === draggedId)
+    const to = scenes.findIndex((scene) => scene.id === targetId)
+    if (from < 0 || to < 0) return
     const ordered = [...scenes]
-    const [item] = ordered.splice(index, 1)
-    ordered.splice(target, 0, item!)
+    const [item] = ordered.splice(from, 1)
+    ordered.splice(to, 0, item!)
     const result = await api.scenes.reorder(project.id, ordered.map((scene) => scene.id))
     if (!result.ok) {
       toast({ kind: 'error', message: result.error.messageVi })
@@ -843,7 +845,7 @@ function Step1Panel({
                   <Button variant="secondary" size="sm" leftIcon={Check} onClick={selectAll} disabled={scenes.length === 0 || locked}>
                     Chọn hết
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={clearSelection} disabled={selectedIds.size === 0 || locked}>
+                  <Button variant="ghost" size="sm" onClick={clearSelection} disabled={selectedIds.size === 0}>
                     Bỏ chọn
                   </Button>
                   <Button
@@ -909,19 +911,42 @@ function Step1Panel({
               return (
                 <div
                   key={scene.id}
+                  draggable={!project.orderLocked}
+                  onDragStart={(event: DragEvent) => {
+                    setDraggedSceneId(scene.id)
+                    event.dataTransfer.effectAllowed = 'move'
+                    event.dataTransfer.setData('text/plain', scene.id)
+                  }}
+                  onDragOver={(event: DragEvent) => {
+                    if (project.orderLocked || !draggedSceneId) return
+                    event.preventDefault()
+                    event.dataTransfer.dropEffect = 'move'
+                    if (dragOverSceneId !== scene.id) setDragOverSceneId(scene.id)
+                  }}
+                  onDrop={(event: DragEvent) => {
+                    event.preventDefault()
+                    const draggedId = event.dataTransfer.getData('text/plain') || draggedSceneId
+                    setDraggedSceneId(null)
+                    setDragOverSceneId(null)
+                    if (draggedId) void reorderByDrag(draggedId, scene.id)
+                  }}
+                  onDragEnd={() => {
+                    setDraggedSceneId(null)
+                    setDragOverSceneId(null)
+                  }}
                   className={cn(
-                    'group overflow-hidden rounded-xl border bg-text/[0.02] transition-colors',
-                    selected ? 'border-accent/60 ring-1 ring-accent/40' : 'border-border hover:border-border-strong'
+                    'scene-card group overflow-hidden rounded-xl border bg-text/[0.02] transition-colors',
+                    selected ? 'border-accent/60 ring-1 ring-accent/40' : 'border-border hover:border-border-strong',
+                    !project.orderLocked && 'cursor-grab active:cursor-grabbing',
+                    draggedSceneId === scene.id && 'opacity-50',
+                    dragOverSceneId === scene.id && draggedSceneId !== scene.id && 'border-accent ring-2 ring-accent/50'
                   )}
+                  title={project.orderLocked ? undefined : 'Kéo để sắp xếp thứ tự'}
                 >
                   <button
                     type="button"
-                    className={cn(
-                      'relative block w-full',
-                      project.orderLocked && 'cursor-not-allowed'
-                    )}
-                    disabled={project.orderLocked}
-                    title={project.orderLocked ? 'Đã khoá thứ tự — mở khoá để chọn ảnh' : undefined}
+                    className="relative block w-full"
+                    title="Bấm để chọn ảnh (để xoá)"
                     onClick={() => toggleSelect(scene.id)}
                   >
                     {scene.thumbUrl ? (
@@ -963,27 +988,26 @@ function Step1Panel({
                       <span>{formatDuration(scene.tEnd ?? 0)}</span>
                     </div>
                     <div className="flex items-center gap-1">
-                      <Button
-                        variant="ghost"
-                        size="iconSm"
-                        aria-label="Lên"
-                        disabled={project.orderLocked || index === 0}
-                        onClick={() => void moveScene(scene.id, -1)}
-                      >
-                        <ArrowUp className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="iconSm"
-                        aria-label="Xuống"
-                        disabled={project.orderLocked || index === scenes.length - 1}
-                        onClick={() => void moveScene(scene.id, 1)}
-                      >
-                        <ArrowDown className="h-3.5 w-3.5" />
-                      </Button>
+                      {!project.orderLocked && (
+                        <span className="flex items-center gap-1 text-[10px] text-faint" title="Kéo ảnh này để đổi thứ tự">
+                          <GripVertical className="h-3.5 w-3.5" />
+                          Kéo để sắp xếp
+                        </span>
+                      )}
                       <span className="ml-auto text-[10px] text-faint">
                         {Math.max(0, (scene.tEnd ?? 0) - (scene.tStart ?? 0)).toFixed(1)}s
                       </span>
+                      {scene.thumbUrl && (
+                        <Button
+                          variant="ghost"
+                          size="iconSm"
+                          aria-label="Xem ảnh lớn"
+                          title="Xem ảnh lớn (Ctrl + lăn chuột để phóng to)"
+                          onClick={() => setZoomScene(scene)}
+                        >
+                          <ZoomIn className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1001,6 +1025,12 @@ function Step1Panel({
         tone="danger"
         onOpenChange={setConfirmDelete}
         onConfirm={() => void removeSelected()}
+      />
+      <ImageLightbox
+        src={zoomScene?.thumbUrl ?? null}
+        alt={zoomScene ? `Ảnh ${zoomScene.idx}` : ''}
+        open={Boolean(zoomScene)}
+        onClose={() => setZoomScene(null)}
       />
     </div>
   )

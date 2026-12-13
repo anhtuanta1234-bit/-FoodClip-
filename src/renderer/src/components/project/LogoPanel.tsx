@@ -7,11 +7,15 @@ import {
   Play,
   RefreshCw,
   RotateCcw,
+  Square,
+  Trash2,
   UserRound,
   Wand2,
   XCircle
 } from 'lucide-react'
 import { Button, Chip, EmptyState, ProgressBar } from '@/components/ui/primitives'
+import { ConfirmDialog } from '@/components/ui/Dialog'
+import { ZoomableImage } from '@/components/ui/ImageViewer'
 import { api, errorText } from '@/lib/bridge'
 import { toast } from '@/stores/ui'
 import { cn } from '@/lib/cn'
@@ -84,6 +88,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
   const [confirming, setConfirming] = useState(false)
   const [rerunningScene, setRerunningScene] = useState<string | null>(null)
   const [chosenScenes, setChosenScenes] = useState<Set<string>>(new Set())
+  const [deleteTarget, setDeleteTarget] = useState<Scene | null>(null)
   const [switchingAccount, setSwitchingAccount] = useState(false)
   const [resuming, setResuming] = useState(false)
 
@@ -216,6 +221,38 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
     }
   }
 
+  const stopAll = async (): Promise<void> => {
+    try {
+      const result = await api.firefly.stopAll(project.id)
+      if (!result.ok) throw new Error(result.error.messageVi)
+      toast({ kind: 'info', message: 'Đã dừng tất cả các cảnh đang xóa logo.' })
+    } catch (error) {
+      toast({ kind: 'error', message: `Dừng xóa logo: ${errorText(error)}` })
+    }
+  }
+
+  const stopScene = async (sceneId: string): Promise<void> => {
+    try {
+      const result = await api.firefly.stopScene(sceneId)
+      if (!result.ok) throw new Error(result.error.messageVi)
+      toast({ kind: 'info', message: 'Đã dừng cảnh này.' })
+    } catch (error) {
+      toast({ kind: 'error', message: `Dừng cảnh: ${errorText(error)}` })
+    }
+  }
+
+  const deleteScene = async (scene: Scene): Promise<void> => {
+    try {
+      const result = await api.scenes.remove(project.id, [scene.id])
+      if (!result.ok) throw new Error(result.error.messageVi)
+      toast({ kind: 'success', message: `Đã xoá cảnh ${scene.idx}.` })
+      setDeleteTarget(null)
+      onChanged()
+    } catch (error) {
+      toast({ kind: 'error', message: `Xoá cảnh: ${errorText(error)}` })
+    }
+  }
+
   const closeChrome = async (): Promise<void> => {
     try {
       await api.firefly.close()
@@ -264,6 +301,17 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
           >
             {runningAll ? 'Firefly đang xoá logo...' : 'Chạy tất cả bằng Firefly'}
           </Button>
+          {(runningAll || busyScene !== null) && (
+            <Button
+              variant="outlineDanger"
+              size="sm"
+              leftIcon={Square}
+              onClick={() => void stopAll()}
+              title="Dừng tất cả các cảnh đang xóa logo."
+            >
+              Dừng tất cả
+            </Button>
+          )}
           <Button
             variant={canConfirm ? 'success' : 'secondary'}
             size="sm"
@@ -404,7 +452,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                   <div className="mb-1 text-[10px] font-medium uppercase tracking-[0.08em] text-faint">Ảnh gốc</div>
                   <div className="relative aspect-[9/16] w-full overflow-hidden rounded-lg border border-border/70 bg-text/[0.03]">
                     {source ? (
-                      <img src={source} alt={`Ảnh gốc cảnh ${scene.idx}`} className="h-full w-full object-cover" loading="lazy" />
+                      <ZoomableImage src={source} alt={`Ảnh gốc cảnh ${scene.idx}`} className="h-full w-full" imgClassName="h-full w-full object-cover" />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-faint">
                         <Wand2 className="h-4 w-4" />
@@ -458,7 +506,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                   <div className="mb-1 text-[10px] font-medium uppercase tracking-[0.08em] text-faint">Ảnh đã xóa logo</div>
                   <div className="relative aspect-[9/16] w-full overflow-hidden rounded-lg border border-border/70 bg-text/[0.03]">
                     {result ? (
-                      <img src={result} alt={`Ảnh đã xoá logo cảnh ${scene.idx}`} className="h-full w-full object-cover" loading="lazy" />
+                      <ZoomableImage src={result} alt={`Ảnh đã xoá logo cảnh ${scene.idx}`} className="h-full w-full" imgClassName="h-full w-full object-cover" />
                     ) : (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-faint">
                         {busy ? (
@@ -511,22 +559,59 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                 <div className="min-w-0 truncate text-[10.5px] text-faint">
                   {scene.logoStatus === 'loi' && scene.logoNote ? scene.logoNote : `Vùng logo: ${region} · cọ ${logo?.fireflyBrush ?? EMPTY}px`}
                 </div>
-                <Button
-                  variant={scene.logoStatus === 'xong' ? 'secondary' : 'primary'}
-                  size="xs"
-                  leftIcon={busy ? Loader2 : Play}
-                  loading={busy}
-                  disabled={runningAll || (busyScene !== null && !busy)}
-                  onClick={() => void runScene(scene.id)}
-                  title="Xoá logo riêng cho cảnh này trong một tab Firefly riêng."
-                >
-                  {scene.logoStatus === 'xong' ? 'Xoá lại cảnh này' : 'Xoá logo cảnh này'}
-                </Button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {busy && (
+                    <button
+                      type="button"
+                      aria-label={`Dừng cảnh ${scene.idx}`}
+                      title="Dừng cảnh này"
+                      onClick={() => void stopScene(scene.id)}
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-border/70 bg-card/90 text-danger transition-colors hover:bg-danger/10"
+                    >
+                      <Square className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`Xoá cảnh ${scene.idx}`}
+                    title="Xoá cảnh này khỏi dự án"
+                    disabled={busy}
+                    onClick={() => setDeleteTarget(scene)}
+                    className="flex h-7 w-7 items-center justify-center rounded-md border border-border/70 bg-card/90 text-danger transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                  <Button
+                    variant={scene.logoStatus === 'xong' ? 'secondary' : 'primary'}
+                    size="xs"
+                    leftIcon={busy ? Loader2 : Play}
+                    loading={busy}
+                    disabled={runningAll || (busyScene !== null && !busy)}
+                    onClick={() => void runScene(scene.id)}
+                    title="Xoá logo riêng cho cảnh này trong một tab Firefly riêng."
+                  >
+                    {scene.logoStatus === 'xong' ? 'Xoá lại cảnh này' : 'Xoá logo cảnh này'}
+                  </Button>
+                </div>
               </div>
             </div>
           )
         })}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null)
+        }}
+        title={deleteTarget ? `Xoá cảnh ${deleteTarget.idx}?` : ''}
+        body="Cảnh này sẽ bị xoá khỏi dự án. Bạn có thể chạy lại tách cảnh nếu cần."
+        confirmLabel="Xoá cảnh"
+        tone="danger"
+        onConfirm={() => {
+          if (deleteTarget) void deleteScene(deleteTarget)
+        }}
+      />
     </div>
   )
 }

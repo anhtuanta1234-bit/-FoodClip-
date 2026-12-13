@@ -1,6 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, Film, Image as ImageIcon, Loader2, Play, RotateCcw, SkipForward, XCircle } from 'lucide-react'
+import {
+  CheckCircle2,
+  Film,
+  Image as ImageIcon,
+  Loader2,
+  Play,
+  RotateCcw,
+  SkipForward,
+  Square,
+  Trash2,
+  XCircle
+} from 'lucide-react'
 import { Button, Chip, EmptyState, FieldLabel, Input, ProgressBar, Textarea } from '@/components/ui/primitives'
+import { ConfirmDialog } from '@/components/ui/Dialog'
+import { ZoomableImage } from '@/components/ui/ImageViewer'
 import { api, errorText } from '@/lib/bridge'
 import { toast } from '@/stores/ui'
 import { cn } from '@/lib/cn'
@@ -27,6 +40,7 @@ function sceneImage(scene: Scene): string | null {
 export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPromptPanelProps): JSX.Element {
   const settings = useSettings()
   const saveSettings = useSaveSettings()
+  const [deleteTarget, setDeleteTarget] = useState<Scene | null>(null)
   const [running, setRunning] = useState(project.videoGemState === 'dang_chay')
   const [confirming, setConfirming] = useState(false)
   const [command, setCommand] = useState(GEMINI_VIDEO_COMMAND)
@@ -101,6 +115,28 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
     }
   }
 
+  const stopAll = async (): Promise<void> => {
+    try {
+      const result = await api.gemini.stop(project.id, 'video')
+      if (!result.ok) throw new Error(result.error.messageVi)
+      toast({ kind: 'info', message: 'Đã dừng quá trình gửi prompt video lên Gem.' })
+    } catch (error) {
+      toast({ kind: 'error', message: `Dừng prompt video: ${errorText(error)}` })
+    }
+  }
+
+  const deleteScene = async (scene: Scene): Promise<void> => {
+    try {
+      const result = await api.scenes.remove(project.id, [scene.id])
+      if (!result.ok) throw new Error(result.error.messageVi)
+      toast({ kind: 'success', message: `Đã xoá cảnh ${scene.idx}.` })
+      setDeleteTarget(null)
+      onChanged()
+    } catch (error) {
+      toast({ kind: 'error', message: `Xoá cảnh: ${errorText(error)}` })
+    }
+  }
+
   const savePrompt = async (sceneId: string, prompt: string): Promise<void> => {
     try {
       const result = await api.scenes.saveVideoPrompt(sceneId, prompt.trim() || null)
@@ -135,6 +171,17 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
           >
             {running ? 'Gemini đang làm...' : done > 0 ? 'Chạy lại prompt video' : 'Chạy prompt video bằng Gemini'}
           </Button>
+          {running && (
+            <Button
+              variant="outlineDanger"
+              size="sm"
+              leftIcon={Square}
+              onClick={() => void stopAll()}
+              title="Dừng toàn bộ quá trình prompt video."
+            >
+              Dừng tất cả
+            </Button>
+          )}
           <Button
             variant={ready ? 'success' : 'secondary'}
             size="sm"
@@ -229,7 +276,10 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
           return (
             <div
               key={scene.id}
-              className={cn('card overflow-hidden transition-colors', hasPrompt ? 'border-success/25' : 'border-border')}
+              className={cn(
+                'scene-card card relative overflow-hidden transition-colors',
+                hasPrompt ? 'border-success/25' : 'border-border'
+              )}
             >
               <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2">
                 <div className="flex items-center gap-2">
@@ -256,11 +306,11 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
               <div className="flex gap-3 px-3 py-3">
                 <div className="flex w-[104px] shrink-0 flex-col gap-1.5">
                   {image ? (
-                    <img
+                    <ZoomableImage
                       src={image}
                       alt={`Ảnh cảnh ${scene.idx}`}
-                      className="aspect-[9/16] w-full rounded-lg border border-border/70 bg-black/30 object-cover"
-                      loading="lazy"
+                      className="aspect-[9/16] w-full"
+                      imgClassName="aspect-[9/16] h-full w-full rounded-lg border border-border/70 bg-text/[0.03] object-cover"
                     />
                   ) : (
                     <div className="flex aspect-[9/16] w-full items-center justify-center rounded-lg border border-dashed border-border/70 text-faint">
@@ -298,10 +348,33 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
                   <div className="mt-1 text-[10px] text-faint">Sửa xong bấm ra ngoài để tự lưu.</div>
                 </div>
               </div>
+              <button
+                type="button"
+                aria-label={`Xoá cảnh ${scene.idx}`}
+                title="Xoá cảnh này khỏi dự án"
+                onClick={() => setDeleteTarget(scene)}
+                className="absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-md border border-border/70 bg-card/90 text-danger transition-colors hover:bg-danger/10"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
             </div>
           )
         })}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null)
+        }}
+        title={deleteTarget ? `Xoá cảnh ${deleteTarget.idx}?` : ''}
+        body="Cảnh này sẽ bị xoá khỏi dự án. Bạn có thể chạy lại tách cảnh nếu cần."
+        confirmLabel="Xoá cảnh"
+        tone="danger"
+        onConfirm={() => {
+          if (deleteTarget) void deleteScene(deleteTarget)
+        }}
+      />
     </div>
   )
 }

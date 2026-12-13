@@ -37,6 +37,7 @@ export const IPC = {
   scenesSaveVideoPrompt: 'scenes:save-video-prompt',
 
   geminiRun: 'gemini:run',
+  geminiStop: 'gemini:stop',
   geminiConfirm: 'gemini:confirm',
   geminiEvent: 'gemini:event',
 
@@ -51,6 +52,8 @@ export const IPC = {
   fireflyReset: 'firefly:reset',
   fireflyPick: 'firefly:pick',
   fireflySwitchAccount: 'firefly:switch-account',
+  fireflyStopAll: 'firefly:stop-all',
+  fireflyStopScene: 'firefly:stop-scene',
   fireflyResume: 'firefly:resume',
   fireflyEvent: 'firefly:event',
 
@@ -60,6 +63,8 @@ export const IPC = {
   flowConfirm: 'flow:confirm',
   flowClose: 'flow:close',
   flowCheckModels: 'flow:check-models',
+  flowStopAll: 'flow:stop-all',
+  flowStopScene: 'flow:stop-scene',
   flowReset: 'flow:reset',
   flowEvent: 'flow:event',
 

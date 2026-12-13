@@ -30,6 +30,41 @@ import { logger } from './logger'
 /** Các tab Firefly đang mở, mỗi cảnh một tab riêng để chạy song song. */
 const fireflyTabs = new Map<string, BrowserPage>()
 
+/** Các cảnh/dự án đang bị người dùng bấm dừng xóa logo. */
+const fireflyStopScenes = new Set<string>()
+const fireflyStopProjects = new Set<string>()
+
+function fireflyStopped(projectId: string, sceneId: string): boolean {
+  return fireflyStopScenes.has(sceneId) || fireflyStopProjects.has(projectId)
+}
+
+function assertFireflyNotStopped(projectId: string, sceneId: string): void {
+  if (fireflyStopped(projectId, sceneId)) {
+    throw new FoodToolError('UNKNOWN', { messageVi: 'Đã dừng theo yêu cầu của bạn.' })
+  }
+}
+
+export function stopFireflyScene(sceneId: string): boolean {
+  fireflyStopScenes.add(sceneId)
+  const page = fireflyTabs.get(sceneId)
+  if (page) {
+    closeTab(page)
+    fireflyTabs.delete(sceneId)
+  }
+  return true
+}
+
+export function stopFireflyAll(projectId: string): boolean {
+  fireflyStopProjects.add(projectId)
+  const ids = new Set(projectScenes(projectId).map((scene) => scene.id))
+  for (const [sceneId, page] of [...fireflyTabs.entries()]) {
+    if (!ids.has(sceneId)) continue
+    closeTab(page)
+    fireflyTabs.delete(sceneId)
+  }
+  return true
+}
+
 /** Tab mở khi bấm "Đổi Gmail" để người dùng tự đăng nhập Gmail mới. */
 let switchTab: BrowserPage | null = null
 
@@ -427,9 +462,16 @@ async function listResultImages(page: BrowserPage, baseline: number): Promise<Re
   )
 }
 
-async function waitForResult(page: BrowserPage, baseline: number): Promise<ResultImage> {
+async function waitForResult(
+  page: BrowserPage,
+  baseline: number,
+  shouldStop?: () => boolean
+): Promise<ResultImage> {
   const deadline = Date.now() + 300_000
   while (Date.now() < deadline) {
+    if (shouldStop?.()) {
+      throw new FoodToolError('UNKNOWN', { messageVi: 'Đã dừng theo yêu cầu của bạn.' })
+    }
     const images = await listResultImages(page, baseline).catch(() => [] as ResultImage[])
     if (images.length > 0) {
       await delay(1500)
@@ -467,6 +509,7 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
   }
 
   const settings = getAllSettings()
+  fireflyStopScenes.delete(sceneId)
   report(projectId, sceneId, 'dang_chay', `Đang mở Firefly cho cảnh ${scene.idx}...`, 5, null)
 
   // Kiểm tra lượt free trong ngày trước khi mở tab.
@@ -503,7 +546,7 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
     const off = target.cdp.on('Page.screencastFrame', (params, incomingSession) => {
       if (incomingSession && incomingSession !== target.sessionId) return
       const now = Date.now()
-      if (now - lastSent < 180) return
+      if (now - lastSent < 300) return
       lastSent = now
       const frame = params as { data?: string; sessionId?: number }
       if (!frame.data) return
@@ -566,6 +609,7 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
     await openImageEditor(page)
     await ensureFileInput(page)
 
+    assertFireflyNotStopped(projectId, sceneId)
     emitSceneProgress('dang_chay', `Đang tải ảnh cảnh ${scene.idx} lên Firefly...`, 22)
     await uploadFiles(page, [source])
     await waitForEditor(page)
@@ -583,9 +627,10 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
     const baseline = (await listResultImages(page, 0).catch(() => [])).length
     await paintLogoRegion(page, box)
 
+    assertFireflyNotStopped(projectId, sceneId)
     emitSceneProgress('dang_chay', `Firefly đang xoá logo cảnh ${scene.idx}...`, 68)
     await clickEraseGenerate(page)
-    const result = await waitForResult(page, baseline)
+    const result = await waitForResult(page, baseline, () => fireflyStopped(projectId, sceneId))
 
     emitSceneProgress('dang_chay', `Đang tải ảnh đã xoá logo cảnh ${scene.idx} về...`, 84)
     const targetDir = path.join(project.projectDir, '_anhtamxoalogo')
@@ -636,7 +681,12 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
       closeTab(page)
       fireflyTabs.delete(sceneId)
     }
-    const message = error instanceof FoodToolError ? error.appError.messageVi : `Không xoá được logo cảnh ${scene.idx}`
+    const stopped = fireflyStopped(projectId, sceneId)
+    const message = stopped
+      ? 'Đã dừng theo yêu cầu của bạn.'
+      : error instanceof FoodToolError
+        ? error.appError.messageVi
+        : `Không xoá được logo cảnh ${scene.idx}`
     const isQuota = error instanceof FoodToolError && error.appError.code === 'FIREFLY_QUOTA'
     saveSceneLogo(sceneId, 'loi', scene.logoImagePath, message)
     report(projectId, sceneId, 'loi', message, null, null, { needSwitchAccount: isQuota })
@@ -670,11 +720,13 @@ export async function runFireflyAll(projectId: string): Promise<FireflyRunAllRes
     })
   }
 
+  fireflyStopProjects.delete(projectId)
   let done = 0
   const errors: string[] = []
   let cursor = 0
   const worker = async (): Promise<void> => {
     while (cursor < todo.length) {
+      if (fireflyStopProjects.has(projectId)) break
       const scene = todo[cursor]
       cursor += 1
       if (!scene) break
@@ -687,7 +739,11 @@ export async function runFireflyAll(projectId: string): Promise<FireflyRunAllRes
     }
   }
   const workerCount = Math.min(3, todo.length)
-  await Promise.all(Array.from({ length: workerCount }, () => worker()))
+  try {
+    await Promise.all(Array.from({ length: workerCount }, () => worker()))
+  } finally {
+    fireflyStopProjects.delete(projectId)
+  }
   return { done, failed: errors.length, errors }
 }
 

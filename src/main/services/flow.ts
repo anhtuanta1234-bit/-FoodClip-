@@ -115,6 +115,41 @@ interface ResultImage {
 
 const flowTabs = new Map<string, BrowserPage>()
 
+/** Các cảnh/dự án đang bị người dùng bấm dừng chạy Flow. */
+const flowStopScenes = new Set<string>()
+const flowStopProjects = new Set<string>()
+
+function flowStopped(projectId: string, sceneId: string): boolean {
+  return flowStopScenes.has(sceneId) || flowStopProjects.has(projectId)
+}
+
+function assertFlowNotStopped(projectId: string, sceneId: string): void {
+  if (flowStopped(projectId, sceneId)) {
+    throw new FoodToolError('UNKNOWN', { messageVi: 'Đã dừng theo yêu cầu của bạn.' })
+  }
+}
+
+export function stopFlowScene(sceneId: string): boolean {
+  flowStopScenes.add(sceneId)
+  const page = flowTabs.get(sceneId)
+  if (page) {
+    closeTab(page)
+    flowTabs.delete(sceneId)
+  }
+  return true
+}
+
+export function stopFlowAll(projectId: string): boolean {
+  flowStopProjects.add(projectId)
+  const ids = new Set(projectScenes(projectId).map((scene) => scene.id))
+  for (const [sceneId, page] of [...flowTabs.entries()]) {
+    if (!ids.has(sceneId)) continue
+    closeTab(page)
+    flowTabs.delete(sceneId)
+  }
+  return true
+}
+
 function emitProgress(progress: FlowProgress): void {
   emitToWindows(IPC.flowEvent, progress)
 }
@@ -949,12 +984,16 @@ async function snapshotSources(page: BrowserPage): Promise<string[]> {
 async function waitForResults(
   page: BrowserPage,
   baseline: string[],
-  onProgress: (images: ResultImage[]) => void
+  onProgress: (images: ResultImage[]) => void,
+  shouldStop?: () => boolean
 ): Promise<ResultImage[]> {
   const timeoutMs = 300_000
   const deadline = Date.now() + timeoutMs
   let lastCount = 0
   while (Date.now() < deadline) {
+    if (shouldStop?.()) {
+      throw new FoodToolError('UNKNOWN', { messageVi: 'Đã dừng theo yêu cầu của bạn.' })
+    }
     const images = await listResultImages(page, baseline).catch(() => [])
     // Báo tiến độ theo từng khung: ảnh thật (nếu có) + % đang chạy trên canvas như Flow.
     const percents = await listGenerationPercents(page)
@@ -1302,9 +1341,11 @@ async function runSceneFlow(
     await turnOffDefaultAgent(page)
     await closeSettings(page)
 
+    assertFlowNotStopped(projectId, scene.id)
     report(projectId, scene.id, 'dang_chay', 'Đang tải ảnh của cảnh lên Flow...', [], 0)
     await uploadToFlow(page, files)
     await delay(700)
+    assertFlowNotStopped(projectId, scene.id)
     // Chụp baseline SAU khi ảnh đã gắn vào câu lệnh để không nhầm ảnh tải lên là kết quả tạo.
     const baseline = await snapshotSources(page)
 
@@ -1318,21 +1359,35 @@ async function runSceneFlow(
     }
     await delay(400)
 
+    assertFlowNotStopped(projectId, scene.id)
     report(projectId, scene.id, 'dang_chay', 'Đang gửi lệnh tạo ảnh...', [], 0)
     await clickGenerate(page)
 
     report(projectId, scene.id, 'dang_chay', 'Flow đang tạo ảnh...', [], 0)
-    const results = await waitForResults(page, baseline, (images) => {
-      const percent = images.length > 0 ? (images[0]?.percent ?? Math.round((images.length / 4) * 100)) : 5
-      report(projectId, scene.id, 'dang_chay', 'Flow đang tạo ảnh...', progressImages(images), percent)
-    })
+    const results = await waitForResults(
+      page,
+      baseline,
+      (images) => {
+        const percent = images.length > 0 ? (images[0]?.percent ?? Math.round((images.length / 4) * 100)) : 5
+        report(projectId, scene.id, 'dang_chay', 'Flow đang tạo ảnh...', progressImages(images), percent)
+      },
+      () => flowStopped(projectId, scene.id)
+    )
 
     report(projectId, scene.id, 'dang_chay', 'Đang tải ảnh 2K về thư mục _anhtam2K...', progressImages(results), Math.max(...results.map((r) => r.percent ?? 0), 95))
     const saved = await saveResults(projectId, scene, results, baseline)
     return saved
   } catch (error) {
+    // Tab lỗi/dừng phải đóng ngay để đỡ tốn RAM/CPU; làm lại sẽ mở tab mới.
+    offException()
+    offLog()
+    closeTab(page)
+    flowTabs.delete(scene.id)
+    if (flowStopped(projectId, scene.id)) {
+      throw new FoodToolError('UNKNOWN', { messageVi: 'Đã dừng theo yêu cầu của bạn.' })
+    }
     // Luôn lấy lỗi thật từ trang Flow/console để báo ngược về tool.
-    const detail = await flowFailureDetail(page, browserErrors)
+    const detail = await flowFailureDetail(page, browserErrors).catch(() => null)
     if (detail) {
       if (error instanceof FoodToolError) {
         throw new FoodToolError(flowErrorCode(detail), {
@@ -1349,7 +1404,7 @@ async function runSceneFlow(
   } finally {
     offException()
     offLog()
-    // Giữ tab Flow mở để có thể làm lại bằng mũi tên "sử dụng câu lệnh ở trên".
+    // Thành công: giữ tab Flow mở để có thể làm lại từng ảnh bằng mũi tên "sử dụng lại câu lệnh".
   }
 }
 
@@ -1365,6 +1420,7 @@ export async function runFlowScene(
   }
   // Chạy mới hoàn toàn: ảnh cũ chuyển thành "lượt chạy trước đó", 4 khung bắt đầu trống
   // và chạy % theo Flow. Chỉ làm lại từng ảnh (rerun) mới giữ ảnh cũ tới khi có kết quả mới.
+  flowStopScenes.delete(scene.id)
   const previousImages = scene.flowImages ?? []
   const isSingleRerun = Boolean(input.rerun && input.imageIndex !== undefined)
   if (!isSingleRerun && previousImages.length > 0) {
@@ -1443,6 +1499,7 @@ export async function runFlowAll(projectId: string): Promise<{ done: number; fai
       fixHint: 'Vào mục Tài khoản để thêm tài khoản Flow và đăng nhập Google.'
     })
   }
+  flowStopProjects.delete(projectId)
   const session = await openAccountSession(accounts[0]!.id)
 
   let done = 0
@@ -1452,6 +1509,7 @@ export async function runFlowAll(projectId: string): Promise<{ done: number; fai
 
   const worker = async (): Promise<void> => {
     while (cursor < queue.length) {
+      if (flowStopProjects.has(projectId)) break
       const scene = queue[cursor]
       cursor += 1
       if (!scene) break
@@ -1466,7 +1524,11 @@ export async function runFlowAll(projectId: string): Promise<{ done: number; fai
   }
 
   const workerCount = Math.min(maxTabs, queue.length)
-  await Promise.all(Array.from({ length: workerCount }, () => worker()))
+  try {
+    await Promise.all(Array.from({ length: workerCount }, () => worker()))
+  } finally {
+    flowStopProjects.delete(projectId)
+  }
   logger.info('flow', 'Chạy tất cả Flow xong', { projectId, done, failed, maxTabs })
   return { done, failed, errors }
 }

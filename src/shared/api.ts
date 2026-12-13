@@ -100,6 +100,7 @@ export interface FoodToolApi {
   gemini: {
     run(projectId: string, skillId?: string | null): Promise<ApiResult<GeminiRunResult>>
     confirm(projectId: string): Promise<ApiResult<Project>>
+    stop(projectId: string, kind?: 'image' | 'video'): Promise<ApiResult<boolean>>
     onProgress(callback: (progress: GeminiProgress) => void): () => void
   },
   videoPrompt: {
@@ -115,6 +116,8 @@ export interface FoodToolApi {
     reset(sceneId: string): Promise<ApiResult<Scene | null>>
     switchAccount(projectId: string): Promise<ApiResult<boolean>>
     resume(projectId: string): Promise<ApiResult<FireflyRunAllResult>>
+    stopAll(projectId: string): Promise<ApiResult<boolean>>
+    stopScene(sceneId: string): Promise<ApiResult<boolean>>
     onProgress(callback: (progress: FireflyProgress) => void): () => void
   },
   flow: {
@@ -125,6 +128,8 @@ export interface FoodToolApi {
     close(): Promise<ApiResult<boolean>>
     reset(sceneId: string): Promise<ApiResult<boolean>>
     checkModels(): Promise<ApiResult<FlowModelCheckResult>>
+    stopAll(projectId: string): Promise<ApiResult<boolean>>
+    stopScene(sceneId: string): Promise<ApiResult<boolean>>
     onProgress(callback: (progress: FlowProgress) => void): () => void
   },
   excel: {

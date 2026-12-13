@@ -86,6 +86,7 @@ const api: FoodToolApi = {
   gemini: {
     run: (projectId, skillId) => invoke<ApiResult<GeminiRunResult>>(IPC.geminiRun, { projectId, skillId }),
     confirm: (projectId) => invoke<ApiResult<Project>>(IPC.geminiConfirm, projectId),
+    stop: (projectId, kind) => invoke<ApiResult<boolean>>(IPC.geminiStop, { projectId, kind: kind ?? 'image' }),
     onProgress: (callback: (progress: GeminiProgress) => void) => {
       const listener = (_event: unknown, progress: GeminiProgress): void => callback(progress)
       ipcRenderer.on(IPC.geminiEvent, listener)
@@ -109,6 +110,8 @@ const api: FoodToolApi = {
     reset: (sceneId) => invoke<ApiResult<Scene | null>>(IPC.fireflyReset, sceneId),
     switchAccount: (projectId) => invoke<ApiResult<boolean>>(IPC.fireflySwitchAccount, { projectId }),
     resume: (projectId) => invoke<ApiResult<FireflyRunAllResult>>(IPC.fireflyResume, { projectId }),
+    stopAll: (projectId) => invoke<ApiResult<boolean>>(IPC.fireflyStopAll, { projectId }),
+    stopScene: (sceneId) => invoke<ApiResult<boolean>>(IPC.fireflyStopScene, { sceneId }),
     onProgress: (callback: (progress: FireflyProgress) => void) => {
       const listener = (_event: unknown, progress: FireflyProgress): void => callback(progress)
       ipcRenderer.on(IPC.fireflyEvent, listener)
@@ -123,6 +126,8 @@ const api: FoodToolApi = {
     close: () => invoke<ApiResult<boolean>>(IPC.flowClose),
     reset: (sceneId) => invoke<ApiResult<boolean>>(IPC.flowReset, sceneId),
     checkModels: () => invoke<ApiResult<FlowModelCheckResult>>(IPC.flowCheckModels),
+    stopAll: (projectId) => invoke<ApiResult<boolean>>(IPC.flowStopAll, { projectId }),
+    stopScene: (sceneId) => invoke<ApiResult<boolean>>(IPC.flowStopScene, { sceneId }),
     onProgress: (callback: (progress: FlowProgress) => void) => {
       const listener = (_event: unknown, progress: FlowProgress): void => callback(progress)
       ipcRenderer.on(IPC.flowEvent, listener)

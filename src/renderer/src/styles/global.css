@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Giảm giật lag khi cuộn danh sách cảnh dài: trình duyệt bỏ qua các khung ngoài màn hình. */
+.scene-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 520px;
+}
+
 @layer base {
   :root {
     --c-app: 14 16 20;

@@ -71,7 +71,7 @@ import {
   saveScenePromptVideo
 } from '../services/scenes'
 import { markLaterStepsReview, setOrderLocked, updateProjectMeta } from '../services/projects'
-import { runGeminiStep, confirmGeminiStep, confirmPromptVideoStep } from '../services/gemini'
+import { runGeminiStep, confirmGeminiStep, confirmPromptVideoStep, stopGeminiStep } from '../services/gemini'
 import {
   runFlowScene,
   runFlowAll,
@@ -79,7 +79,9 @@ import {
   closeFlowChrome,
   resetFlowScene,
   chooseFlowImage,
-  checkFlowModels
+  checkFlowModels,
+  stopFlowAll,
+  stopFlowScene
 } from '../services/flow'
 import {
   runFireflyScene,
@@ -88,7 +90,9 @@ import {
   closeFireflyChrome,
   resetFireflyScene,
   switchFireflyAccount,
-  resumeFirefly
+  resumeFirefly,
+  stopFireflyAll,
+  stopFireflyScene
 } from '../services/firefly'
 import {
   checkIsolation,
@@ -386,6 +390,11 @@ export function registerIpc(): void {
     return confirmGeminiStep(projectId)
   })
 
+  handle<{ projectId: string; kind?: 'image' | 'video' }, boolean>(IPC.geminiStop, ({ projectId, kind }) => {
+    requireRoot()
+    return stopGeminiStep(projectId, kind ?? 'image')
+  })
+
   handle<{ projectId: string }, GeminiRunResult>(IPC.videoPromptRun, async ({ projectId }) => {
     requireRoot()
     return runGeminiStep(projectId, null, 'video')
@@ -426,6 +435,16 @@ export function registerIpc(): void {
     return resumeFirefly(projectId)
   })
 
+  handle<{ projectId: string }, boolean>(IPC.fireflyStopAll, ({ projectId }) => {
+    requireRoot()
+    return stopFireflyAll(projectId)
+  })
+
+  handle<{ sceneId: string }, boolean>(IPC.fireflyStopScene, ({ sceneId }) => {
+    requireRoot()
+    return stopFireflyScene(sceneId)
+  })
+
   handle<string, Scene | null>(IPC.fireflyReset, (sceneId) => {
     requireRoot()
     return resetFireflyScene(sceneId)
@@ -460,6 +479,16 @@ export function registerIpc(): void {
   handle<void, FlowModelCheckResult>(IPC.flowCheckModels, async () => {
     requireRoot()
     return checkFlowModels()
+  })
+
+  handle<{ projectId: string }, boolean>(IPC.flowStopAll, ({ projectId }) => {
+    requireRoot()
+    return stopFlowAll(projectId)
+  })
+
+  handle<{ sceneId: string }, boolean>(IPC.flowStopScene, ({ sceneId }) => {
+    requireRoot()
+    return stopFlowScene(sceneId)
   })
 
   handle<string, boolean>(IPC.flowReset, (sceneId) => {

@@ -248,13 +248,17 @@ async function waitForAnswer(
   page: BrowserPage,
   timeoutMs: number,
   expectedScenes = 0,
-  baselineKey = ''
+  baselineKey = '',
+  shouldStop?: () => boolean
 ): Promise<{ answer: GeminiAnswer; rows: GemRow[] }> {
   const deadline = Date.now() + timeoutMs
   let best: { answer: GeminiAnswer; rows: GemRow[] } | null = null
   let lastText = ''
   let stableCount = 0
   while (Date.now() < deadline) {
+    if (shouldStop?.()) {
+      throw new FoodToolError('UNKNOWN', { messageVi: 'Đã dừng theo yêu cầu của bạn.' })
+    }
     const answer = await readAnswer(page).catch(() => null)
     if (answer) {
       // Bỏ qua câu trả lời cũ còn nằm trong cuộc trò chuyện: chỉ nhận khi Gem
@@ -322,7 +326,9 @@ async function collectPromptCards(page: BrowserPage): Promise<PromptCard[]> {
       for (const pre of pres) {
         if (seenPre.some((el) => el === pre || el.contains(pre) || pre.contains(el))) continue
         seenPre.push(pre)
-        const text = clean(pre.innerText || pre.textContent || '')
+        const innerTextValue = pre.innerText || ''
+        const textContentValue = pre.textContent || ''
+        const text = clean(innerTextValue.length >= textContentValue.length ? innerTextValue : textContentValue)
         if (text.length < 20) continue
 
         let scene = null
@@ -583,6 +589,50 @@ function applyVideoRows(projectId: string, rows: GemRow[]): { updated: number; m
   return { updated, missing: Math.max(0, scenes.length - updated) }
 }
 
+/** Các lượt chạy Gem đang bị người dùng bấm dừng (khóa theo dự án + loại bước). */
+const gemStopRequests = new Set<string>()
+
+export function stopGeminiStep(projectId: string, kind: GeminiKind): boolean {
+  gemStopRequests.add(`${projectId}:${kind}`)
+  return true
+}
+
+function gemStopped(projectId: string, kind: GeminiKind): boolean {
+  return gemStopRequests.has(`${projectId}:${kind}`)
+}
+
+function assertGemNotStopped(projectId: string, kind: GeminiKind): void {
+  if (gemStopped(projectId, kind)) {
+    throw new FoodToolError('UNKNOWN', { messageVi: 'Đã dừng theo yêu cầu của bạn.' })
+  }
+}
+
+/** Đếm số ảnh đã đính kèm trong thanh nhập của Gem. */
+async function countComposerAttachments(page: BrowserPage): Promise<number> {
+  return evaluate<number>(page, `(() => {
+    const seen = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); const st = getComputedStyle(el); return r.width > 1 && r.height > 1 && st.visibility !== 'hidden' && st.display !== 'none' };
+    const editors = Array.from(document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"]')).filter(seen);
+    const editor = editors[editors.length - 1];
+    if (!editor) return 0;
+    let bar = editor;
+    for (let i = 0; i < 8 && bar; i += 1) bar = bar.parentElement;
+    if (!bar) return 0;
+    return Array.from(bar.querySelectorAll('img')).filter((img) => img.naturalWidth > 0).length;
+  })()`).catch(() => 0)
+}
+
+/** Chờ Gem nhận đủ số ảnh của đợt này mới gửi câu lệnh (Gem chỉ nhận tối đa 10 ảnh/lần). */
+async function waitForAttachments(page: BrowserPage, expected: number): Promise<number> {
+  const deadline = Date.now() + 60_000
+  let count = 0
+  while (Date.now() < deadline) {
+    count = await countComposerAttachments(page)
+    if (count >= expected) return count
+    await delay(500)
+  }
+  return count
+}
+
 function filesForVideoPrompt(scenes: Scene[], removeLogo: boolean): string[] {
   const files: string[] = []
   for (const scene of scenes) {
@@ -665,38 +715,104 @@ export async function runGeminiStep(
     }
     await navigate(page, gem.url)
     await waitForComposer(page)
+    gemStopRequests.delete(`${projectId}:${kind}`)
+    const shouldStop = (): boolean => gemStopped(projectId, kind)
+
+    // Gem chỉ nhận tối đa 10 ảnh đính kèm mỗi tin nhắn. Nhiều cảnh hơn thì chia đợt:
+    // mỗi đợt tải tối đa 10 ảnh, gửi lệnh, chờ trả lời, rồi cộng đúng số thứ tự cảnh toàn bộ.
+    const BATCH_SIZE = 10
+    const chunks: Array<{ files: string[]; offset: number }> = []
+    for (let i = 0; i < files.length; i += BATCH_SIZE) {
+      chunks.push({ files: files.slice(i, i + BATCH_SIZE), offset: i })
+    }
+    const allRows: GemRow[] = []
     // Ghi nhớ câu trả lời đang có sẵn để không đọc nhầm kết quả của lần chạy trước.
-    const baselineKey = await readAnswerKey(page).catch(() => '')
+    let baselineKey = await readAnswerKey(page).catch(() => '')
 
-    emit(projectId, 'dang_chay', `Đang tải ${files.length} ảnh lên Gem...`, 0, scenes.length, kind)
-    const uploaded = await uploadFiles(page, files)
-    await delay(2500)
-    emit(projectId, 'dang_chay', `Đã tải ${uploaded} ảnh. Đang gửi “${command}”...`, 0, scenes.length, kind)
+    for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex += 1) {
+      const chunk = chunks[chunkIndex]!
+      assertGemNotStopped(projectId, kind)
+      const chunkLabel = chunks.length > 1 ? ` (đợt ${chunkIndex + 1}/${chunks.length})` : ''
 
-    await fillComposer(page, command)
-    await sendComposer(page)
-    emit(projectId, 'dang_chay', 'Gem đang đọc ảnh và viết prompt...', 0, scenes.length, kind)
+      emit(
+        projectId,
+        'dang_chay',
+        `Đang tải ${chunk.files.length} ảnh lên Gem${chunkLabel}...`,
+        0,
+        scenes.length,
+        kind
+      )
+      const uploaded = await uploadFiles(page, chunk.files)
+      const attachedCount = await waitForAttachments(page, chunk.files.length)
+      if (attachedCount < chunk.files.length) {
+        throw new FoodToolError('UNKNOWN', {
+          messageVi: `Gem mới nhận ${attachedCount}/${chunk.files.length} ảnh của đợt ${chunkIndex + 1}`,
+          fixHint: 'Mở cửa sổ Chrome xem ô đính kèm của Gem còn thiếu ảnh nào, tải bổ sung rồi bấm chạy lại.'
+        })
+      }
+      assertGemNotStopped(projectId, kind)
+      emit(
+        projectId,
+        'dang_chay',
+        `Đã tải đủ ${uploaded} ảnh${chunkLabel}. Đang gửi câu lệnh...`,
+        0,
+        scenes.length,
+        kind
+      )
 
-    const { rows } = await waitForAnswer(page, 240_000, scenes.length, baselineKey)
+      const chunkCommand =
+        chunkIndex === 0
+          ? command
+          : `${command}\n\nLưu ý quan trọng: đây là loạt ảnh tiếp theo của cùng một bộ ảnh, bắt đầu từ Cảnh ${chunk.offset + 1}. Hãy viết tiếp prompt cho các cảnh trong loạt ảnh này và đánh số Cảnh bắt đầu từ Cảnh ${chunk.offset + 1}.`
+      await fillComposer(page, chunkCommand)
+      await sendComposer(page)
+      emit(projectId, 'dang_chay', `Gem đang viết prompt${chunkLabel}...`, 0, scenes.length, kind)
 
-    // Đọc nguyên văn prompt + ảnh đính kèm từ từng khung Gem trả về.
-    emit(projectId, 'dang_chay', 'Đang lấy prompt từng cảnh từ khung Gem...', 0, scenes.length, kind)
-    const copiedPrompts = await readPromptsFromCards(page, rows).catch(() => new Map<number, PromptCardResult>())
-    const mergedRows =
-      copiedPrompts.size > 0
-        ? rows.map((row) => {
-            const found = copiedPrompts.get(row.sceneNo)
-            if (!found) return row
-            const attachImages = found.attach ? parseImageRefs(found.attach) : []
-            return {
-              ...row,
-              prompt: found.prompt.length > 0 ? found.prompt : row.prompt,
-              // Dùng đúng bộ ảnh ghi cạnh cảnh, giữ thứ tự trái → phải và cả ảnh lặp.
-              images: found.attach ? attachImages : row.images
-            }
+      const { rows } = await waitForAnswer(page, 240_000, chunk.files.length, baselineKey, shouldStop)
+      baselineKey = await readAnswerKey(page).catch(() => baselineKey)
+
+      // Đọc nguyên văn prompt + ảnh đính kèm từ từng khung Gem trả về của đợt này.
+      emit(projectId, 'dang_chay', 'Đang lấy prompt từng cảnh từ khung Gem...', 0, scenes.length, kind)
+      const copiedPrompts = await readPromptsFromCards(page, rows).catch(() => new Map<number, PromptCardResult>())
+      const mergedRows =
+        copiedPrompts.size > 0
+          ? rows.map((row) => {
+              const found = copiedPrompts.get(row.sceneNo)
+              if (!found) return row
+              const attachImages = found.attach ? parseImageRefs(found.attach) : []
+              return {
+                ...row,
+                prompt: found.prompt.length > 0 ? found.prompt : row.prompt,
+                // Dùng đúng bộ ảnh ghi cạnh cảnh, giữ thứ tự trái → phải và cả ảnh lặp.
+                images: found.attach ? attachImages : row.images
+              }
+            })
+          : [...rows]
+      // Khung prompt Gem trả về nhưng parser bỏ sót: bổ sung để không mất cảnh nào.
+      for (const [sceneNo, found] of copiedPrompts) {
+        if (found.prompt && !mergedRows.some((row) => row.sceneNo === sceneNo)) {
+          mergedRows.push({
+            sceneNo,
+            name: null,
+            angle: null,
+            prompt: found.prompt,
+            images: found.attach ? parseImageRefs(found.attach) : [],
+            raw: found.prompt
           })
-        : rows
+        }
+      }
 
+      // Cộng số thứ tự theo đợt: Gem đánh số trong đợt (1..10) hoặc đã đánh số toàn bộ.
+      const toGlobal = (n: number): number => {
+        if (chunk.offset === 0) return n
+        return n > chunk.files.length ? n : n + chunk.offset
+      }
+      for (const row of mergedRows) {
+        allRows.push({ ...row, sceneNo: toGlobal(row.sceneNo), images: row.images.map(toGlobal) })
+      }
+    }
+
+    const mergedRows = allRows
     const applied = isVideo ? { ...applyVideoRows(projectId, mergedRows), missingScenes: [] as number[] } : applyRows(projectId, mergedRows)
     const { updated, missing, missingScenes } = applied
     if (updated === 0) {
@@ -712,7 +828,7 @@ export async function runGeminiStep(
         : `Đã đọc đủ ${updated}/${scenes.length} cảnh từ Gem. Kiểm tra rồi bấm xác nhận.`
     setState(projectId, 'cho_xac_nhan', summary)
     emit(projectId, 'cho_xac_nhan', summary, updated, scenes.length, kind)
-    logger.info('gemini', 'Đã đọc bảng Gem', { projectId, kind, updated, missing, rows: rows.length })
+    logger.info('gemini', 'Đã đọc bảng Gem', { projectId, kind, updated, missing, rows: mergedRows.length })
     return { project: getProjectById(projectId), scenes: projectScenes(projectId), message: summary }
   } catch (error) {
     const message = error instanceof FoodToolError ? error.appError.messageVi : `Không chạy được ${stepLabel}`
@@ -720,6 +836,7 @@ export async function runGeminiStep(
     emit(projectId, 'loi', message, 0, scenes.length, kind)
     throw error
   } finally {
+    gemStopRequests.delete(`${projectId}:${kind}`)
     if (page) closeTab(page)
   }
 }

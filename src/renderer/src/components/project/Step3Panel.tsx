@@ -10,8 +10,11 @@ import {
   RotateCcw,
   ScanLine,
   Settings2,
+  Square,
+  Trash2,
   XCircle
 } from 'lucide-react'
+import { ZoomableImage } from '@/components/ui/ImageViewer'
 import {
   Button,
   Chip,
@@ -66,6 +69,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
   const [busyScene, setBusyScene] = useState<string | null>(null)
   const [runningAll, setRunningAll] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<Scene | null>(null)
   const [showFlowSettings, setShowFlowSettings] = useState(false)
   const [checkingModels, setCheckingModels] = useState(false)
   const [modelCheckMessage, setModelCheckMessage] = useState<string | null>(null)
@@ -201,6 +205,38 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
     }
   }
 
+  const stopAll = async (): Promise<void> => {
+    try {
+      const result = await api.flow.stopAll(project.id)
+      if (!result.ok) throw new Error(result.error.messageVi)
+      toast({ kind: 'info', message: 'Đã dừng tất cả các cảnh đang chạy Flow.' })
+    } catch (error) {
+      toast({ kind: 'error', message: `Dừng Flow: ${errorText(error)}` })
+    }
+  }
+
+  const stopScene = async (sceneId: string): Promise<void> => {
+    try {
+      const result = await api.flow.stopScene(sceneId)
+      if (!result.ok) throw new Error(result.error.messageVi)
+      toast({ kind: 'info', message: 'Đã dừng cảnh này.' })
+    } catch (error) {
+      toast({ kind: 'error', message: `Dừng cảnh: ${errorText(error)}` })
+    }
+  }
+
+  const deleteScene = async (scene: Scene): Promise<void> => {
+    try {
+      const result = await api.scenes.remove(project.id, [scene.id])
+      if (!result.ok) throw new Error(result.error.messageVi)
+      toast({ kind: 'success', message: `Đã xoá cảnh ${scene.idx}.` })
+      setDeleteTarget(null)
+      refresh()
+    } catch (error) {
+      toast({ kind: 'error', message: `Xoá cảnh: ${errorText(error)}` })
+    }
+  }
+
   const closeChrome = async (): Promise<void> => {
     try {
       await api.flow.close()
@@ -260,6 +296,17 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
             >
               {runningAll ? 'Flow đang chạy...' : 'Chạy tất cả bằng Flow'}
             </Button>
+            {(runningAll || busyScene !== null) && (
+              <Button
+                variant="outlineDanger"
+                size="sm"
+                leftIcon={Square}
+                onClick={() => void stopAll()}
+                title="Dừng tất cả các cảnh đang chạy Flow."
+              >
+                Dừng tất cả
+              </Button>
+            )}
             <Button
               variant={canConfirm ? 'success' : 'secondary'}
               size="sm"
@@ -418,7 +465,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
             const refsLabel = refs.map((ref) => ref.label).join(' + ')
 
             return (
-              <div key={scene.id} className="px-4 py-3">
+              <div key={scene.id} className="scene-card relative px-4 py-3">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="shrink-0 rounded-md bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent">Cảnh {scene.idx}</span>
@@ -454,7 +501,12 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                           <div key={`${ref.label}-${i}`} className="flex min-h-0 w-full flex-1 flex-col items-center justify-center">
                             {i > 0 && <div className="shrink-0 py-0.5 text-[16px] font-light leading-none text-accent">+</div>}
                             <div className="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
-                              <img src={ref.src} alt={ref.label} className="max-h-full max-w-full rounded-md object-contain" loading="lazy" />
+                              <ZoomableImage
+                                src={ref.src}
+                                alt={ref.label}
+                                className="max-h-full max-w-full"
+                                imgClassName="max-h-full max-w-full rounded-md object-contain"
+                              />
                             </div>
                           </div>
                         ))}
@@ -482,7 +534,12 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                           <div key={index} className="w-[235px] shrink-0">
                             <div className={cn('group relative h-[418px] w-[235px] overflow-hidden rounded-lg border bg-text/[0.03]', imgChosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70')}>
                               {image?.url ? (
-                                <img src={image.url} alt={`Ảnh Flow ${index + 1} cảnh ${scene.idx}`} className="h-full w-full object-cover" loading="lazy" />
+                                <ZoomableImage
+                                  src={image.url}
+                                  alt={`Ảnh Flow ${index + 1} cảnh ${scene.idx}`}
+                                  className="h-full w-full"
+                                  imgClassName="h-full w-full object-cover"
+                                />
                               ) : (
                                 <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-text/[0.03] text-faint">
                                   {loading ? (
@@ -581,6 +638,29 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                     )}
                   </div>
                 </div>
+                <div className="absolute bottom-2 right-2 flex items-center gap-1.5">
+                  {liveBusy && (
+                    <button
+                      type="button"
+                      aria-label={`Dừng cảnh ${scene.idx}`}
+                      title="Dừng cảnh này"
+                      onClick={() => void stopScene(scene.id)}
+                      className="flex h-7 w-7 items-center justify-center rounded-md border border-border/70 bg-card/90 text-danger transition-colors hover:bg-danger/10"
+                    >
+                      <Square className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`Xoá cảnh ${scene.idx}`}
+                    title="Xoá cảnh này khỏi dự án"
+                    disabled={liveBusy}
+                    onClick={() => setDeleteTarget(scene)}
+                    className="flex h-7 w-7 items-center justify-center rounded-md border border-border/70 bg-card/90 text-danger transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             )
           })}
@@ -665,6 +745,20 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
         confirmLabel="Cập nhật model mới"
         cancelLabel="Giữ model cũ"
         onConfirm={applyNewModel}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null)
+        }}
+        title={deleteTarget ? `Xoá cảnh ${deleteTarget.idx}?` : ''}
+        body="Cảnh này sẽ bị xoá khỏi dự án. Bạn có thể chạy lại tách cảnh nếu cần."
+        confirmLabel="Xoá cảnh"
+        tone="danger"
+        onConfirm={() => {
+          if (deleteTarget) void deleteScene(deleteTarget)
+        }}
       />
     </div>
   )

@@ -7,9 +7,13 @@ import {
   RotateCcw,
   SkipForward,
   Sparkles,
+  Square,
+  Trash2,
   XCircle
 } from 'lucide-react'
 import { Button, Chip, EmptyState, FieldLabel, Input, ProgressBar, Textarea } from '@/components/ui/primitives'
+import { ConfirmDialog } from '@/components/ui/Dialog'
+import { ZoomableImage } from '@/components/ui/ImageViewer'
 import { api, errorText } from '@/lib/bridge'
 import { toast } from '@/stores/ui'
 import { cn } from '@/lib/cn'
@@ -29,6 +33,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
   const saveSettings = useSaveSettings()
   const [running, setRunning] = useState(project.gemState === 'dang_chay')
   const [confirming, setConfirming] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<Scene | null>(null)
   const [command, setCommand] = useState(GEMINI_IMAGE_COMMAND)
   const [progress, setProgress] = useState<GeminiProgress | null>(
     project.gemMessage
@@ -103,6 +108,28 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
     }
   }
 
+  const stopAll = async (): Promise<void> => {
+    try {
+      const result = await api.gemini.stop(project.id, 'image')
+      if (!result.ok) throw new Error(result.error.messageVi)
+      toast({ kind: 'info', message: 'Đã dừng quá trình đưa ảnh lên Gem.' })
+    } catch (error) {
+      toast({ kind: 'error', message: `Dừng Bước 2: ${errorText(error)}` })
+    }
+  }
+
+  const deleteScene = async (scene: Scene): Promise<void> => {
+    try {
+      const result = await api.scenes.remove(project.id, [scene.id])
+      if (!result.ok) throw new Error(result.error.messageVi)
+      toast({ kind: 'success', message: `Đã xoá cảnh ${scene.idx}.` })
+      setDeleteTarget(null)
+      onChanged()
+    } catch (error) {
+      toast({ kind: 'error', message: `Xoá cảnh: ${errorText(error)}` })
+    }
+  }
+
   const savePrompt = async (sceneId: string, prompt: string): Promise<void> => {
     try {
       const result = await api.scenes.saveGemPrompt(sceneId, prompt.trim() || null)
@@ -137,6 +164,17 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
           >
             {running ? 'Gemini đang làm...' : done > 0 ? 'Lấy lại prompt' : 'Chạy Bước 2 bằng Gemini'}
           </Button>
+          {running && (
+            <Button
+              variant="outlineDanger"
+              size="sm"
+              leftIcon={Square}
+              onClick={() => void stopAll()}
+              title="Dừng toàn bộ quá trình đưa ảnh lên Gem."
+            >
+              Dừng tất cả
+            </Button>
+          )}
           <Button
             variant={ready ? 'success' : 'secondary'}
             size="sm"
@@ -240,7 +278,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
             <div
               key={scene.id}
               className={cn(
-                'card overflow-hidden transition-colors',
+                'scene-card card relative overflow-hidden transition-colors',
                 hasPrompt ? 'border-success/25' : 'border-border'
               )}
             >
@@ -285,11 +323,11 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
                       return (
                         <figure key={`${imageNo}-${imageIndex}`} className="w-[82px]">
                           {source?.thumbUrl ? (
-                            <img
+                            <ZoomableImage
                               src={source.thumbUrl}
                               alt={`Ảnh ${imageNo}`}
-                              className="aspect-[9/16] w-full rounded-md border border-border/60 bg-text/[0.03] object-cover"
-                              loading="lazy"
+                              className="aspect-[9/16] w-full"
+                              imgClassName="aspect-[9/16] h-full w-full rounded-md border border-border/60 bg-text/[0.03] object-cover"
                             />
                           ) : (
                             <div className="flex aspect-[9/16] w-full items-center justify-center rounded-md border border-dashed border-border/70 text-faint">
@@ -340,10 +378,33 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
                   <div className="mt-1 text-[10px] text-faint">Sửa xong bấm ra ngoài để tự lưu.</div>
                 </div>
               </div>
+              <button
+                type="button"
+                aria-label={`Xoá cảnh ${scene.idx}`}
+                title="Xoá cảnh này khỏi dự án"
+                onClick={() => setDeleteTarget(scene)}
+                className="absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-md border border-border/70 bg-card/90 text-danger transition-colors hover:bg-danger/10"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
             </div>
           )
         })}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null)
+        }}
+        title={deleteTarget ? `Xoá cảnh ${deleteTarget.idx}?` : ''}
+        body="Cảnh này sẽ bị xoá khỏi dự án. Bạn có thể chạy lại tách cảnh nếu cần."
+        confirmLabel="Xoá cảnh"
+        tone="danger"
+        onConfirm={() => {
+          if (deleteTarget) void deleteScene(deleteTarget)
+        }}
+      />
     </div>
   )
 }
