@@ -246,6 +246,8 @@ export function registerIpc(): void {
       const resolved = path.resolve(target)
       const root = path.resolve(boot.dataRoot!)
       if (!isPathInside(root, resolved)) throw new Error('outside root')
+      // Thư mục riêng của bước có thể chưa được tạo (ví dụ _anhtamxoalogo trước lần chạy đầu): tạo sẵn rồi mới mở.
+      if (!fs.existsSync(resolved)) fs.mkdirSync(resolved, { recursive: true })
       await shell.openPath(resolved)
       return ok(true)
     } catch (error) {

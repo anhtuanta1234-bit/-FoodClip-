@@ -114,6 +114,15 @@ export function ProjectPage({ projectId, step }: { projectId: string; step: numb
   const current = Math.min(steps.length, Math.max(1, step))
   const meta = steps[current - 1]!
   const copy = STEP_COPY[meta.key] ?? STEP_COPY.scenes!
+  // Nút "Mở thư mục" mở đúng thư mục riêng của bước hiện tại, không mở thư mục dự án chung.
+  const stepSubfolder: Record<string, string> = {
+    scenes: '01_nguon',
+    promptImage: '_anhtamkethop',
+    generateImage: '_anhtam2K',
+    removeLogo: '_anhtamxoalogo'
+  }
+  const stepFolderName = stepSubfolder[meta.key]
+  const stepFolderPath = stepFolderName ? `${project.projectDir}/${stepFolderName}` : project.projectDir
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -162,8 +171,9 @@ export function ProjectPage({ projectId, step }: { projectId: string; step: numb
             <Button
               variant="secondary"
               leftIcon={FolderOpen}
+              title={stepFolderPath}
               onClick={() => {
-                void api.app.openPath(project.projectDir).then((result) => {
+                void api.app.openPath(stepFolderPath).then((result) => {
                   if (!result.ok) toast({ kind: 'error', message: result.error.messageVi })
                 })
               }}
