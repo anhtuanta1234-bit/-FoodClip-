@@ -7,20 +7,21 @@ import {
   Play,
   RefreshCw,
   RotateCcw,
+  ScanLine,
   Square,
   Trash2,
   UserRound,
   Wand2,
   XCircle
 } from 'lucide-react'
-import { Button, Chip, EmptyState, ProgressBar } from '@/components/ui/primitives'
+import { Button, Chip, EmptyState, FieldLabel, NumberInput, ProgressBar } from '@/components/ui/primitives'
 import { ConfirmDialog } from '@/components/ui/Dialog'
 import { ZoomableImage } from '@/components/ui/ImageViewer'
 import { api, errorText } from '@/lib/bridge'
 import { toast } from '@/stores/ui'
 import { cn } from '@/lib/cn'
-import { useSettings } from '@/hooks/useData'
-import type { FireflyProgress, Project, Scene } from '@shared/types'
+import { useSaveSettings, useSettings } from '@/hooks/useData'
+import type { AppSettings, FireflyProgress, Project, Scene } from '@shared/types'
 
 interface LogoPanelProps {
   project: Project
@@ -81,6 +82,12 @@ function stateTone(state: LogoSceneState): 'neutral' | 'accent' | 'success' | 'd
 
 export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps): JSX.Element {
   const settings = useSettings()
+  const saveSettings = useSaveSettings()
+  const saveLogo = (patch: Partial<AppSettings>): void => {
+    saveSettings.mutate(patch, {
+      onError: (error) => toast({ kind: 'error', message: `Bước 4: ${errorText(error)}` })
+    })
+  }
   const [progress, setProgress] = useState<Record<string, FireflyProgress>>({})
   const [screens, setScreens] = useState<Record<string, string>>({})
   const [busyScene, setBusyScene] = useState<string | null>(null)
@@ -392,8 +399,94 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
         </div>
         <div className="mt-2.5 text-[10.5px] leading-relaxed text-faint">
           Firefly tự chấm vùng logo <span className="font-medium text-muted">{region}</span> bằng cọ{' '}
-          <span className="font-medium text-muted">{logo?.fireflyBrush ?? EMPTY}px</span> đúng như thiết lập ở Bước 3. Mỗi
+          <span className="font-medium text-muted">{logo?.fireflyBrush ?? EMPTY}px</span> đúng như thiết lập ở Bước 4. Mỗi
           Gmail free được 3 lượt/ngày; ảnh đã xóa lưu vào <span className="font-medium text-muted">_anhtamxoalogo</span>.
+        </div>
+      </div>
+
+      <div className="card px-4 py-3.5">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 text-[12.5px] font-medium text-text">
+              <ScanLine className="h-3.5 w-3.5 text-faint" />
+              Thông số xóa logo
+            </div>
+            <div className="mt-1 text-[11px] leading-relaxed text-muted">
+              Chỉnh tại đây — Firefly sẽ áp dụng đúng cỡ cọ và vị trí vùng logo này cho mọi cảnh.
+            </div>
+          </div>
+        </div>
+        <div className="mt-3 grid gap-3 border-t border-border/60 pt-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <FieldLabel>Cỡ cọ xóa logo</FieldLabel>
+            <NumberInput
+              value={logo?.fireflyBrush ?? 16}
+              min={6}
+              max={80}
+              disabled={!logo}
+              onChange={(value) => saveLogo({ fireflyBrush: value })}
+              aria-label="Cỡ cọ xóa logo"
+            />
+          </div>
+          <div>
+            <FieldLabel>Lượt Firefly</FieldLabel>
+            <NumberInput
+              value={logo?.fireflyDailyLimit ?? 3}
+              min={1}
+              max={50}
+              disabled={!logo}
+              onChange={(value) => saveLogo({ fireflyDailyLimit: value })}
+              aria-label="Số lượt Firefly"
+            />
+          </div>
+          <div>
+            <FieldLabel>Toạ độ x</FieldLabel>
+            <NumberInput
+              value={logo?.fireflyLogoX ?? 80.1}
+              min={0}
+              max={100}
+              step={0.1}
+              suffix="%"
+              disabled={!logo}
+              onChange={(value) => saveLogo({ fireflyLogoX: value })}
+            />
+          </div>
+          <div>
+            <FieldLabel>Toạ độ y</FieldLabel>
+            <NumberInput
+              value={logo?.fireflyLogoY ?? 88.9}
+              min={0}
+              max={100}
+              step={0.1}
+              suffix="%"
+              disabled={!logo}
+              onChange={(value) => saveLogo({ fireflyLogoY: value })}
+            />
+          </div>
+          <div>
+            <FieldLabel>Chiều rộng vùng</FieldLabel>
+            <NumberInput
+              value={logo?.fireflyLogoW ?? 6.8}
+              min={0.5}
+              max={100}
+              step={0.1}
+              suffix="%"
+              disabled={!logo}
+              onChange={(value) => saveLogo({ fireflyLogoW: value })}
+            />
+          </div>
+          <div>
+            <FieldLabel>Chiều cao vùng</FieldLabel>
+            <NumberInput
+              value={logo?.fireflyLogoH ?? 3.8}
+              min={0.5}
+              max={100}
+              step={0.1}
+              suffix="%"
+              disabled={!logo}
+              onChange={(value) => saveLogo({ fireflyLogoH: value })}
+            />
+          </div>
         </div>
       </div>
 

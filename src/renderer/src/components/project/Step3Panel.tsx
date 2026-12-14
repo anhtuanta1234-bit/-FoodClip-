@@ -282,9 +282,8 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
 
   return (
     <div className="space-y-3">
-      {/* 2 khung đầu nằm ngang */}
-      <div className="grid gap-3 lg:grid-cols-2">
-        <div className={cn('card px-4 py-3.5 transition-opacity', allChosen && 'pointer-events-none opacity-55')}>
+      {/* Khung chạy Flow dàn hết chiều ngang */}
+      <div className={cn('card px-4 py-3.5 transition-opacity', allChosen && 'pointer-events-none opacity-55')}>
           <div className="flex flex-wrap items-center gap-2.5">
             <Button
               variant="primary"
@@ -340,95 +339,20 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
           <div className="mt-3">
             <ProgressBar value={Math.round((doneCount / Math.max(1, scenes.length)) * 100)} />
           </div>
-        </div>
 
-        <div className="card px-4 py-3.5">
-          <div className="flex items-start justify-between gap-4">
-            <div>
+          <div className="mt-3 flex items-center justify-between gap-4 border-t border-border/60 pt-3">
+            <div className="min-w-0">
               <div className="flex items-center gap-2 text-[12.5px] font-medium text-text">
-                <ScanLine className="h-3.5 w-3.5 text-faint" />
+                <ScanLine className="h-3.5 w-3.5 shrink-0 text-faint" />
                 Xóa logo trên ảnh
               </div>
               <div className="mt-1 text-[11px] leading-relaxed text-muted">
-                Bật để thêm bước xóa logo bằng Adobe Firefly sau bước này.
+                Bật để thêm bước xóa logo bằng Adobe Firefly sau bước này. Chỉnh thông số xóa logo ở Bước 4.
               </div>
             </div>
             <Switch checked={logo?.removeLogo ?? false} onCheckedChange={toggleLogo} disabled={!logo} label="Bật xóa logo" />
           </div>
-          <div className={cn('mt-3 grid gap-3 border-t border-border/60 pt-3 sm:grid-cols-2 lg:grid-cols-3', !logo?.removeLogo && 'opacity-50')}>
-            <div>
-              <FieldLabel>Cỡ cọ xóa logo</FieldLabel>
-              <NumberInput
-                value={settings.data?.fireflyBrush ?? 16}
-                min={6}
-                max={80}
-                disabled={!settings.data?.removeLogo}
-                onChange={(value) => saveSettings.mutate({ fireflyBrush: value })}
-                aria-label="Cỡ cọ xóa logo"
-              />
-            </div>
-            <div>
-              <FieldLabel>Lượt Firefly</FieldLabel>
-              <NumberInput
-                value={settings.data?.fireflyDailyLimit ?? 3}
-                min={1}
-                max={50}
-                disabled={!settings.data?.removeLogo}
-                onChange={(value) => saveSettings.mutate({ fireflyDailyLimit: value })}
-                aria-label="Số lượt Firefly"
-              />
-            </div>
-            <div>
-              <FieldLabel>Toạ độ x</FieldLabel>
-              <NumberInput
-                value={logo?.fireflyLogoX ?? 80.1}
-                min={0}
-                max={100}
-                step={0.1}
-                suffix="%"
-                disabled={!logo?.removeLogo}
-                onChange={(value) => saveLogo({ fireflyLogoX: value })}
-              />
-            </div>
-            <div>
-              <FieldLabel>Toạ độ y</FieldLabel>
-              <NumberInput
-                value={logo?.fireflyLogoY ?? 88.9}
-                min={0}
-                max={100}
-                step={0.1}
-                suffix="%"
-                disabled={!logo?.removeLogo}
-                onChange={(value) => saveLogo({ fireflyLogoY: value })}
-              />
-            </div>
-            <div>
-              <FieldLabel>Chiều rộng vùng</FieldLabel>
-              <NumberInput
-                value={logo?.fireflyLogoW ?? 6.8}
-                min={0.5}
-                max={100}
-                step={0.1}
-                suffix="%"
-                disabled={!logo?.removeLogo}
-                onChange={(value) => saveLogo({ fireflyLogoW: value })}
-              />
-            </div>
-            <div>
-              <FieldLabel>Chiều cao vùng</FieldLabel>
-              <NumberInput
-                value={logo?.fireflyLogoH ?? 3.8}
-                min={0.5}
-                max={100}
-                step={0.1}
-                suffix="%"
-                disabled={!logo?.removeLogo}
-                onChange={(value) => saveLogo({ fireflyLogoH: value })}
-              />
-            </div>
-          </div>
         </div>
-      </div>
 
       {/* Khung các cảnh */}
       <div className="card overflow-hidden">
