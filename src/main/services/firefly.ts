@@ -272,7 +272,7 @@ async function waitForEditor(page: BrowserPage): Promise<void> {
     logger.warn('firefly', 'Chờ khung sửa ảnh quá lâu', { dump })
     throw error
   }
-  await delay(700)
+  await delay(400)
 }
 
 interface EditorBox {
@@ -478,7 +478,7 @@ async function applyCrop916(page: BrowserPage): Promise<void> {
     })()`
   ).catch(() => false)
   if (!toolClicked) return
-  await delay(1100)
+  await delay(700)
 
   // sp-picker "Thêm" chứa các tỉ lệ phụ (9:16 nằm trong menu của picker, không lộ ra DOM thường).
   // Đặt thẳng value='9:16' lên picker rồi phát sự kiện change là cách Adobe nhận tỉ lệ.
@@ -495,7 +495,7 @@ async function applyCrop916(page: BrowserPage): Promise<void> {
       return picker.value === '9:16';
     })()`
   ).catch(() => false)
-  await delay(600)
+  await delay(400)
   if (!ratioSet) return
 
   // Bấm Cắt để áp dụng (sp-button ở thanh dưới, tránh nhầm nút công cụ "Cắt và mở rộng").
@@ -512,7 +512,7 @@ async function applyCrop916(page: BrowserPage): Promise<void> {
       return false;
     })()`
   ).catch(() => false)
-  await delay(900)
+  await delay(600)
 
   // Nếu Firefly hỏi xác nhận cắt thì xác nhận luôn.
   await evaluate<boolean>(
@@ -526,7 +526,7 @@ async function applyCrop916(page: BrowserPage): Promise<void> {
     })()`
   ).catch(() => false)
   void applied
-  await delay(900)
+  await delay(600)
   await dismissFireflyDialogs(page)
 
   // Đóng panel cắt nếu còn mở (bấm lại nút công cụ) để panel Chấm sửa không bị che.
@@ -541,7 +541,7 @@ async function applyCrop916(page: BrowserPage): Promise<void> {
       return false;
     })()`
   ).catch(() => false)
-  await delay(400)
+  await delay(250)
 }
 
 /** Mở công cụ "Chấm sửa và xóa" và kiểm chứng panel cọ đã hiện; thử lại tối đa 6 lần. */
@@ -573,7 +573,7 @@ async function openRemoveTool(page: BrowserPage): Promise<void> {
         return clickText(['Chấm sửa và xóa']);
       })()`
     ).catch(() => false)
-    await delay(1200)
+    await delay(800)
     const opened = await evaluate<boolean>(
       page,
       `(() => {
@@ -601,7 +601,7 @@ async function setBrushSize(page: BrowserPage, px: number): Promise<void> {
       return clickText(['Cài đặt cọ vẽ']);
     })()`
   ).catch(() => false)
-  await delay(600)
+  await delay(400)
 
   const applyOnce = async (): Promise<void> => {
     await evaluate<boolean>(
@@ -633,7 +633,7 @@ async function setBrushSize(page: BrowserPage, px: number): Promise<void> {
         return true;
       })()`
     ).catch(() => false)
-    await delay(400)
+    await delay(250)
   }
 
   const readActual = async (): Promise<string> =>
@@ -670,7 +670,7 @@ async function setBrushSize(page: BrowserPage, px: number): Promise<void> {
       return false;
     })()`
   ).catch(() => false)
-  await delay(250)
+  await delay(150)
 }
 
 /** Bấm nút tạo sinh để Firefly xoá vùng đã chấm (nút hiện trong gen-remove-actions sau khi chấm). */
@@ -1050,7 +1050,7 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
       }
       if (!frame.data) return
       const now = Date.now()
-      if (now - lastSent < 100) return
+      if (now - lastSent < 50) return
       lastSent = now
       emitProgress({
         projectId,
@@ -1065,7 +1065,7 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
       })
     })
     await target.cdp
-      .send('Page.startScreencast', { format: 'jpeg', quality: 50, maxWidth: 1152, maxHeight: 720, everyNthFrame: 2 }, target.sessionId)
+      .send('Page.startScreencast', { format: 'jpeg', quality: 78, maxWidth: 1600, maxHeight: 1000, everyNthFrame: 1 }, target.sessionId)
       .catch(() => undefined)
     screencastStop.current = () => {
       off()
@@ -1093,7 +1093,7 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
       })
     }
     await navigate(page, editorUrl)
-    await delay(1800)
+    await delay(1200)
     await dismissFireflyDialogs(page)
 
     // Đồng bộ số lượt còn lại hiển thị trên Firefly với bộ đếm trong tool (đọc lại vài lần vì chữ đếm lượt tải chậm).
@@ -1115,7 +1115,7 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
     }
 
     emitSceneProgress('dang_chay', `Đang vào Chỉnh sửa hình ảnh cảnh ${scene.idx}...`, 12)
-    await delay(700)
+    await delay(400)
     await dismissFireflyDialogs(page)
 
     assertFireflyNotStopped(projectId, sceneId)
@@ -1431,13 +1431,25 @@ export async function switchFireflyAccount(projectId: string): Promise<boolean> 
   return true
 }
 
-/** Sau khi đổi Gmail xong: đặt lại lượt free và chạy tiếp đúng các cảnh còn thiếu. */
-export async function resumeFirefly(projectId: string): Promise<FireflyRunAllResult> {
+/** Sau khi đổi Gmail xong: đặt lại lượt free; có sceneId thì chạy tiếp đúng cảnh đó, không thì chạy các cảnh còn thiếu. */
+export async function resumeFirefly(projectId: string, sceneId?: string): Promise<FireflyRunAllResult> {
   freeUsed = 0
   freeDay = new Date().toDateString()
   if (switchTab) {
     closeTab(switchTab)
     switchTab = null
+  }
+  if (sceneId) {
+    try {
+      await runScene(projectId, sceneId)
+      return { done: 1, failed: 0, errors: [] }
+    } catch (error) {
+      return {
+        done: 0,
+        failed: 1,
+        errors: [error instanceof FoodToolError ? error.appError.messageVi : 'Không xoá được logo cảnh này']
+      }
+    }
   }
   return runFireflyAll(projectId)
 }

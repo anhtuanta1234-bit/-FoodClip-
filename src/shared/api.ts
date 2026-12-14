@@ -116,7 +116,7 @@ export interface FoodToolApi {
     reset(sceneId: string): Promise<ApiResult<Scene | null>>
     choose(sceneId: string): Promise<ApiResult<Scene | null>>
     switchAccount(projectId: string): Promise<ApiResult<boolean>>
-    resume(projectId: string): Promise<ApiResult<FireflyRunAllResult>>
+    resume(input: { projectId: string; sceneId?: string }): Promise<ApiResult<FireflyRunAllResult>>
     stopAll(projectId: string): Promise<ApiResult<boolean>>
     stopScene(sceneId: string): Promise<ApiResult<boolean>>
     onProgress(callback: (progress: FireflyProgress) => void): () => void

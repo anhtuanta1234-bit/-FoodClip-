@@ -433,9 +433,9 @@ export function registerIpc(): void {
     return switchFireflyAccount(projectId)
   })
 
-  handle<{ projectId: string }, FireflyRunAllResult>(IPC.fireflyResume, async ({ projectId }) => {
+  handle<{ projectId: string; sceneId?: string }, FireflyRunAllResult>(IPC.fireflyResume, async ({ projectId, sceneId }) => {
     requireRoot()
-    return resumeFirefly(projectId)
+    return resumeFirefly(projectId, sceneId)
   })
 
   handle<{ projectId: string }, boolean>(IPC.fireflyStopAll, ({ projectId }) => {

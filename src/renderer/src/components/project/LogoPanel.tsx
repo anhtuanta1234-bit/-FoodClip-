@@ -149,8 +149,6 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
     return { used, limit, dayLabel }
   }, [progress, logo?.fireflyDailyLimit])
 
-  const needSwitch = switchingAccount || Object.values(progress).some((item) => item.needSwitchAccount)
-
   const runScene = async (sceneId: string, rerun = false): Promise<void> => {
     setBusyScene(sceneId)
     if (rerun) setRerunningScene(sceneId)
@@ -261,25 +259,29 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
     }
   }
 
-  const resume = async (): Promise<void> => {
+  // Đã đổi Gmail xong: mở tab Firefly mới và chạy tiếp đúng cảnh vừa hết lượt này.
+  const resume = async (sceneId: string): Promise<void> => {
+    const sceneIdx = scenes.find((scene) => scene.id === sceneId)?.idx ?? null
     setResuming(true)
     try {
-      const result = await api.firefly.resume(project.id)
+      const result = await api.firefly.resume({ projectId: project.id, sceneId })
       if (!result.ok) throw new Error(result.error.messageVi)
       const { done, failed, errors } = result.data
-      setSwitchingAccount(false)
-      toast({
-        kind: failed > 0 ? 'warning' : 'success',
-        message: failed > 0 ? `Bước 4: Đã xử lý tiếp ${done} cảnh, ${failed} cảnh lỗi.` : `Đã xử lý tiếp: xoá logo ${done} cảnh.`,
-        detail: errors[0],
-        action:
-          failed > 0
-            ? { label: 'Xem cảnh lỗi', onClick: () => navigate({ name: 'project', projectId: project.id, step: 4 }) }
-            : undefined
-      })
+      setSwitchingAccount(failed > 0)
+      if (failed > 0) {
+        toastStepError({
+          step: 4,
+          sceneIdx,
+          projectId: project.id,
+          error: new Error(errors[0] || 'Chạy tiếp vẫn chưa xoá được logo cảnh này.')
+        })
+      } else {
+        toast({ kind: 'success', message: `Đã xoá logo cảnh ${sceneIdx ?? ''}. Kiểm tra ảnh bên phải rồi bấm Chọn.` })
+      }
+      void done
       onChanged()
     } catch (error) {
-      toastStepError({ step: 4, projectId: project.id, error: new Error(`Tiếp tục xóa logo: ${errorText(error)}`) })
+      toastStepError({ step: 4, sceneIdx, projectId: project.id, error: new Error(`Tiếp tục xóa logo: ${errorText(error)}`) })
     } finally {
       setResuming(false)
     }
@@ -406,30 +408,6 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
             <Chip tone="neutral">
               Free {quota.used}/{quota.limit} · ngày {quota.dayLabel}
             </Chip>
-            {needSwitch && !runningAll ? (
-              <Button
-                variant="primary"
-                size="sm"
-                leftIcon={resuming ? Loader2 : RefreshCw}
-                loading={resuming}
-                disabled={busyScene !== null}
-                onClick={() => void resume()}
-                title="Sau khi đổi Gmail xong, bấm để chạy tiếp đúng cảnh còn thiếu."
-              >
-                Tiếp tục
-              </Button>
-            ) : (
-              <Button
-                variant="secondary"
-                size="sm"
-                leftIcon={UserRound}
-                disabled={runningAll || busyScene !== null}
-                onClick={() => void switchAccount()}
-                title="Mở Chrome Firefly để đổi sang Gmail khác còn lượt free."
-              >
-                Đổi Gmail
-              </Button>
-            )}
             <Chip tone={doneCount === scenes.length ? 'success' : 'accent'}>
               {doneCount}/{scenes.length} cảnh đã xoá logo
             </Chip>
@@ -730,7 +708,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                         leftIcon={resuming ? Loader2 : RefreshCw}
                         loading={resuming}
                         disabled={resuming}
-                        onClick={() => void resume()}
+                        onClick={() => void resume(scene.id)}
                         title="Đã đổi sang Gmail mới: mở tab Firefly mới và chạy tiếp đúng cảnh này."
                         className="mt-1.5 w-full"
                       >

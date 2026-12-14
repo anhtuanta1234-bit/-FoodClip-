@@ -110,7 +110,7 @@ const api: FoodToolApi = {
     reset: (sceneId) => invoke<ApiResult<Scene | null>>(IPC.fireflyReset, sceneId),
     choose: (sceneId) => invoke<ApiResult<Scene | null>>(IPC.fireflyPick, sceneId),
     switchAccount: (projectId) => invoke<ApiResult<boolean>>(IPC.fireflySwitchAccount, { projectId }),
-    resume: (projectId) => invoke<ApiResult<FireflyRunAllResult>>(IPC.fireflyResume, { projectId }),
+    resume: (input) => invoke<ApiResult<FireflyRunAllResult>>(IPC.fireflyResume, input),
     stopAll: (projectId) => invoke<ApiResult<boolean>>(IPC.fireflyStopAll, { projectId }),
     stopScene: (sceneId) => invoke<ApiResult<boolean>>(IPC.fireflyStopScene, { sceneId }),
     onProgress: (callback: (progress: FireflyProgress) => void) => {
