@@ -598,16 +598,6 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                     </Button>
                   )}
                   <Button
-                    variant="outlineDanger"
-                    size="xs"
-                    leftIcon={Trash2}
-                    disabled={busy}
-                    onClick={() => setDeleteTarget(scene)}
-                    title="Xoá cảnh này khỏi dự án"
-                  >
-                    Xóa
-                  </Button>
-                  <Button
                     variant={scene.logoStatus === 'xong' ? 'secondary' : 'primary'}
                     size="xs"
                     leftIcon={busy ? Loader2 : Play}
@@ -617,6 +607,16 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                     title="Xoá logo riêng cho cảnh này trong một tab Firefly riêng."
                   >
                     {scene.logoStatus === 'xong' ? 'Xoá lại cảnh này' : 'Xoá logo cảnh này'}
+                  </Button>
+                  <Button
+                    variant="outlineDanger"
+                    size="xs"
+                    leftIcon={Trash2}
+                    disabled={busy}
+                    onClick={() => setDeleteTarget(scene)}
+                    title="Xoá cảnh này khỏi dự án"
+                  >
+                    Xóa
                   </Button>
                 </div>
               </div>
