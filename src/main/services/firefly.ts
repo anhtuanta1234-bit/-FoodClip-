@@ -351,7 +351,10 @@ export function logoRegionLabel(settings: {
  * Quét vùng logo cố định bằng chuột thật trên khung ảnh Firefly.
  * Vùng logo được khai báo ngay trong Bước 3 nên mọi ảnh dùng cùng một vị trí.
  */
-async function paintLogoRegion(page: BrowserPage, box: EditorBox): Promise<void> {
+async function paintLogoRegion(
+  page: BrowserPage,
+  box: EditorBox
+): Promise<{ left: number; top: number; right: number; bottom: number }> {
   const settings = getAllSettings()
   const region = logoRegion(settings)
   const left = box.x + region.x * box.width
@@ -468,6 +471,7 @@ async function paintLogoRegion(page: BrowserPage, box: EditorBox): Promise<void>
     ).catch(() => false)
     await delay(800)
   }
+  return { left, top, right, bottom }
 }
 
 /** Cắt ảnh theo tỉ lệ 9:16: Cắt và mở rộng → Thêm → 9:16 → Cắt. */
@@ -744,37 +748,70 @@ async function listResultImages(page: BrowserPage, baseline: number): Promise<Re
   )
 }
 
-/** Dấu vân tay ảnh trên các canvas đang hiển thị để phát hiện ảnh đã thay đổi sau tạo sinh. */
-async function canvasFingerprint(page: BrowserPage): Promise<number> {
-  return evaluate<number>(
-    page,
-    `(() => {
-      ${HELPERS}
-      let sum = 0;
-      const canvases = deepAll((el) => el.tagName === 'CANVAS' && seen(el) && el.width > 150 && el.height > 150);
-      for (const c of canvases) {
-        try {
-          const ctx = c.getContext('2d');
-          if (!ctx) continue;
-          const d = ctx.getImageData(0, 0, c.width, c.height).data;
-          for (let i = 0; i < d.length; i += 401) sum = (sum + d[i] + d[i + 1] + d[i + 2]) % 1000000007;
-          sum = (sum + c.width * 31 + c.height) % 1000000007;
-        } catch { /* canvas bị khóa không đọc được thì bỏ qua */ }
+/** Đọc kích thước ảnh từ header PNG/JPEG/WebP để kiểm chứng ảnh tải về đúng định dạng dọc 9:16. */
+function readImageSize(file: string): { width: number; height: number } | null {
+  try {
+    const buf = fs.readFileSync(file)
+    if (buf.length > 24 && buf.toString('ascii', 1, 4) === 'PNG') {
+      return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) }
+    }
+    if (buf.length > 4 && buf[0] === 0xff && buf[1] === 0xd8) {
+      let i = 2
+      while (i + 9 < buf.length) {
+        if (buf[i] !== 0xff) break
+        const marker = buf[i + 1]!
+        const len = buf.readUInt16BE(i + 2)
+        if ((marker >= 0xc0 && marker <= 0xcf) || marker === 0xc2) {
+          return { width: buf.readUInt16BE(i + 7), height: buf.readUInt16BE(i + 5) }
+        }
+        i += 2 + len
       }
-      return sum;
-    })()`
-  ).catch(() => -1)
+    }
+    if (buf.length > 30 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') {
+      const kind = buf.toString('ascii', 12, 16)
+      if (kind === 'VP8X') return { width: 1 + buf.readUIntLE(24, 3), height: 1 + buf.readUIntLE(27, 3) }
+      if (kind === 'VP8 ' && buf.length > 30) {
+        return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff }
+      }
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+interface RegionWatch {
+  clip: { x: number; y: number; width: number; height: number }
+  print: number
+}
+
+/** Chụp vùng logo trên màn hình và băm nội dung để phát hiện ảnh đã thay đổi sau tạo sinh. */
+async function regionPrint(
+  page: BrowserPage,
+  clip: { x: number; y: number; width: number; height: number }
+): Promise<number> {
+  const shot = await page.cdp
+    .send<{ data?: string }>('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 1 } }, page.sessionId, 20_000)
+    .catch(() => null)
+  const data = shot?.data
+  if (!data) return -1
+  let sum = data.length % 1000000007
+  for (let i = 0; i < data.length; i += 997) sum = (sum + data.charCodeAt(i) * 31) % 1000000007
+  return sum
 }
 
 async function waitForResult(
   page: BrowserPage,
   baseline: number,
   shouldStop?: () => boolean,
-  baselinePrint?: number
+  watch?: RegionWatch
 ): Promise<ResultImage> {
   const deadline = Date.now() + 300_000
   let lastPrint = -1
   let stableCount = 0
+  let quotaPolls = 0
+  let unchangedPolls = 0
+  let pollCount = 0
   while (Date.now() < deadline) {
     if (shouldStop?.()) {
       throw new FoodToolError('UNKNOWN', { messageVi: 'Đã dừng theo yêu cầu của bạn.' })
@@ -786,23 +823,31 @@ async function waitForResult(
       return latest[latest.length - 1] ?? images[images.length - 1]!
     }
     // Firefly báo hoàn tất quá trình tạo sinh / hết lượt free (đọc chữ xuyên shadow DOM).
-    const probe = await evaluate<{ done: boolean; quota: boolean }>(
+    const probe = await evaluate<{ done: boolean; quota: boolean; busy: boolean; paywall: boolean }>(
       page,
       `(() => {
         ${HELPERS}
         const t = pageText();
+        const nt = norm(t);
+        // Hết lượt free thì Firefly hiện khung về tiền/nâng cấp (dialog), không hiện chữ "hết lượt" rõ ràng.
+        const paywall = (() => {
+          const dialogs = deepAll((el) => {
+            if (!seen(el)) return false;
+            const r = el.getBoundingClientRect();
+            if (r.width < 220 || r.height < 110) return false;
+            const kind = el.tagName + ' ' + (el.className || '') + ' ' + (el.id || '');
+            return el.getAttribute('role') === 'dialog' || /dialog|modal|paywall|upsell/i.test(kind);
+          });
+          return dialogs.some((el) => /(het|nang cap|mua them|tin dung|credit|goi tien|goi cuoc|upgrade|mua ngay|thanh toan|pricing)/.test(norm((el.innerText || '') + ' ' + (el.getAttribute('aria-label') || ''))));
+        })() || /(hết lượt tạo|hết tín dụng|đã dùng hết.*lượt|nâng cấp để tiếp tục|mua thêm lượt|out of credits|no credits)/i.test(t);
         return {
           done: /(quá trình tạo sinh.*hoàn thành|tạo sinh.*hoàn tất|hoàn thành quá trình tạo sinh|generation complete|generative.*complete)/i.test(t),
-          quota: /(hết lượt|không còn lượt|đã hết.*lượt tạo|còn\\s*0\\s*lượt)/i.test(t)
+          quota: /(hết lượt|không còn lượt|đã hết.*lượt tạo|còn\\s*0\\s*lượt)/i.test(t),
+          busy: /(đang tạo|đang xử lý|vui lòng chờ|đang sinh|generating|processing)/i.test(t),
+          paywall
         };
       })()`
-    ).catch(() => ({ done: false, quota: false }))
-    if (probe.quota) {
-      throw new FoodToolError('FIREFLY_QUOTA', {
-        messageVi: 'Gmail hiện tại đã hết lượt Firefly free hôm nay. Hãy bấm "Đổi Gmail" rồi bấm "Tiếp tục".',
-        fixHint: 'Bấm "Đổi Gmail", đăng nhập Gmail mới rồi bấm "Tiếp tục" để chạy tiếp đúng cảnh này.'
-      })
-    }
+    ).catch(() => ({ done: false, quota: false, busy: false, paywall: false }))
     if (probe.done) {
       await delay(2000)
       const latest = await listResultImages(page, 0).catch(() => [] as ResultImage[])
@@ -810,10 +855,25 @@ async function waitForResult(
       // Kết quả có thể chỉ nằm trên canvas (không phải <img>); tải xuống vẫn lấy được ảnh mới.
       return { src: '', width: 0, height: 0 }
     }
-    // Dự phòng: ảnh trên canvas đã đổi so với trước tạo sinh và đứng yên trở lại.
-    if (baselinePrint !== undefined && baselinePrint >= 0) {
-      const printNow = await canvasFingerprint(page).catch(() => -1)
-      if (printNow >= 0 && printNow !== baselinePrint) {
+    // Hết lượt free: Firefly hiện chữ hết lượt mà không có tiến trình tạo sinh nào chạy.
+    // Đếm vài vòng chờ liên tiếp rồi báo hết lượt để người dùng đổi Gmail, không báo xong giả.
+    if ((probe.quota || probe.paywall) && !probe.busy && !probe.done) {
+      quotaPolls += probe.paywall ? 2 : 1
+      if (quotaPolls >= 4) {
+        throw new FoodToolError('FIREFLY_QUOTA', {
+          messageVi: 'Gmail hiện tại đã hết lượt Firefly free hôm nay (0 lượt còn lại). Hãy bấm "Đổi Gmail" rồi bấm "Tiếp tục".',
+          fixHint: 'Bấm "Đổi Gmail", đăng nhập Gmail mới rồi bấm "Tiếp tục" để chạy tiếp đúng cảnh này.'
+        })
+      }
+    } else {
+      quotaPolls = 0
+    }
+    // Dự phòng: vùng logo trên màn hình đã đổi so với trước tạo sinh và đứng yên trở lại.
+    pollCount += 1
+    if (watch && watch.print >= 0) {
+      const printNow = await regionPrint(page, watch.clip).catch(() => -1)
+      if (printNow >= 0 && printNow !== watch.print) {
+        unchangedPolls = 0
         if (printNow === lastPrint) {
           stableCount += 1
           if (stableCount >= 2) {
@@ -824,6 +884,18 @@ async function waitForResult(
           stableCount = 0
           lastPrint = printNow
         }
+      } else {
+        unchangedPolls += 1
+      }
+    }
+    // Ảnh vùng logo đứng yên lâu mà số lượt free đã về 0: Firefly không tạo nữa vì hết lượt.
+    if (watch && unchangedPolls >= 8 && pollCount % 4 === 0 && !probe.busy) {
+      const rem = await readFreeRemaining(page).catch(() => null)
+      if (rem === 0) {
+        throw new FoodToolError('FIREFLY_QUOTA', {
+          messageVi: 'Gmail hiện tại đã hết lượt Firefly free hôm nay (0 lượt còn lại). Hãy bấm "Đổi Gmail" rồi bấm "Tiếp tục".',
+          fixHint: 'Bấm "Đổi Gmail", đăng nhập Gmail mới rồi bấm "Tiếp tục" để chạy tiếp đúng cảnh này.'
+        })
       }
     }
     await delay(2500)
@@ -840,7 +912,7 @@ async function waitForResult(
       return JSON.stringify({ hits });
     })()`
   ).catch(() => 'no-dump')
-  logger.warn('firefly', 'Chờ ảnh kết quả quá lâu', { dump, baselinePrint })
+  logger.warn('firefly', 'Chờ ảnh kết quả quá lâu', { dump, baselinePrint: watch?.print })
   throw pageError('Firefly chưa trả ảnh đã xoá logo')
 }
 
@@ -936,11 +1008,15 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
     let lastSent = 0
     const off = target.cdp.on('Page.screencastFrame', (params, incomingSession) => {
       if (incomingSession && incomingSession !== target.sessionId) return
-      const now = Date.now()
-      if (now - lastSent < 500) return
-      lastSent = now
       const frame = params as { data?: string; sessionId?: number }
+      // Phải ack mọi frame ngay, kể cả frame bị bỏ qua khi throttle, nếu không Chrome ngừng gửi hình (đứng im).
+      if (typeof frame.sessionId === 'number') {
+        void target.cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId }, target.sessionId).catch(() => undefined)
+      }
       if (!frame.data) return
+      const now = Date.now()
+      if (now - lastSent < 120) return
+      lastSent = now
       emitProgress({
         projectId,
         sceneId,
@@ -952,12 +1028,9 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
         freeUsed: quotaState(getAllSettings().fireflyDailyLimit || 3).used,
         freeLimit: quotaState(getAllSettings().fireflyDailyLimit || 3).limit
       })
-      if (typeof frame.sessionId === 'number') {
-        void target.cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId }, target.sessionId).catch(() => undefined)
-      }
     })
     await target.cdp
-      .send('Page.startScreencast', { format: 'jpeg', quality: 68, maxWidth: 1152, maxHeight: 720, everyNthFrame: 3 }, target.sessionId)
+      .send('Page.startScreencast', { format: 'jpeg', quality: 62, maxWidth: 1280, maxHeight: 800, everyNthFrame: 1 }, target.sessionId)
       .catch(() => undefined)
     screencastStop.current = () => {
       off()
@@ -988,8 +1061,12 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
     await delay(3000)
     await dismissFireflyDialogs(page)
 
-    // Đồng bộ số lượt còn lại hiển thị trên Firefly với bộ đếm trong tool.
-    const remaining = await readFreeRemaining(page)
+    // Đồng bộ số lượt còn lại hiển thị trên Firefly với bộ đếm trong tool (đọc lại vài lần vì chữ đếm lượt tải chậm).
+    let remaining = await readFreeRemaining(page)
+    for (let attempt = 0; attempt < 10 && remaining === null; attempt += 1) {
+      await delay(2000)
+      remaining = await readFreeRemaining(page)
+    }
     if (remaining !== null) {
       const limit = settings.fireflyDailyLimit || 3
       freeUsed = Math.max(0, Math.min(limit, limit - remaining))
@@ -1023,13 +1100,33 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
     emitSceneProgress('dang_chay', `Đang chấm vùng logo cảnh ${scene.idx}...`, 52)
     const box = await editorBox(page)
     const baseline = (await listResultImages(page, 0).catch(() => [])).length
-    await paintLogoRegion(page, box)
+    const logoPx = await paintLogoRegion(page, box)
 
     assertFireflyNotStopped(projectId, sceneId)
+    // Chạm lượt free trước khi tạo sinh: đủ 3 ảnh/ngày thì ảnh thứ 4 sẽ hết lượt trên Firefly.
+    const remainingNow = await readFreeRemaining(page).catch(() => null)
+    if (remainingNow === 0) {
+      throw new FoodToolError('FIREFLY_QUOTA', {
+        messageVi: 'Gmail hiện tại đã hết lượt Firefly free hôm nay (0 lượt còn lại). Hãy bấm "Đổi Gmail" rồi bấm "Tiếp tục".',
+        fixHint: 'Bấm "Đổi Gmail", đăng nhập Gmail mới rồi bấm "Tiếp tục" để chạy tiếp đúng cảnh này.'
+      })
+    }
     emitSceneProgress('dang_chay', `Firefly đang xoá logo cảnh ${scene.idx}...`, 68)
-    const printBefore = await canvasFingerprint(page).catch(() => -1)
+    const watch =
+      logoPx.right > logoPx.left && logoPx.bottom > logoPx.top
+        ? {
+            clip: {
+              x: Math.max(0, logoPx.left - 30),
+              y: Math.max(0, logoPx.top - 30),
+              width: logoPx.right - logoPx.left + 60,
+              height: logoPx.bottom - logoPx.top + 60
+            },
+            print: -1
+          }
+        : undefined
+    if (watch) watch.print = await regionPrint(page, watch.clip).catch(() => -1)
     await clickEraseGenerate(page)
-    const result = await waitForResult(page, baseline, () => fireflyStopped(projectId, sceneId), printBefore)
+    const result = await waitForResult(page, baseline, () => fireflyStopped(projectId, sceneId), watch)
 
     emitSceneProgress('dang_chay', `Đang tải ảnh đã xoá logo cảnh ${scene.idx} về...`, 84)
     const targetDir = path.join(project.projectDir, '_anhtamxoalogo')
@@ -1071,14 +1168,22 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
       if (!image) throw pageError('Không tải được ảnh kết quả từ Firefly')
       saved = saveDataUrl(image.dataUrl, path.join(targetDir, `canh_${scene.idx}.png`))
     } else {
-      // Kết quả chỉ nằm trên canvas: xuất thẳng canvas lớn nhất ra PNG.
+      // Kết quả chỉ nằm trên canvas: chỉ xuất canvas ảnh đúng khung lớp cọ (tránh canvas trang trí ngang).
       const dataUrl = await evaluate<string>(
         page,
         `(() => {
           ${HELPERS}
-          const canvases = deepAll((el) => el.tagName === 'CANVAS' && el.width > 400 && el.height > 400);
-          canvases.sort((a, b) => b.width * b.height - a.width * a.height);
-          const c = canvases[0];
+          const layer = deepOne((el) => el.id === 'brush-interaction-layer' && seen(el));
+          const lr = layer ? layer.getBoundingClientRect() : null;
+          const canvases = deepAll((el) => el.tagName === 'CANVAS' && seen(el) && el.height > el.width && !(el.className || '').includes('mask'));
+          const scored = canvases.map((c) => {
+            const r = c.getBoundingClientRect();
+            let score = 0;
+            if (lr) score = Math.abs(r.x - lr.x) + Math.abs(r.y - lr.y) + Math.abs(r.width - lr.width) + Math.abs(r.height - lr.height);
+            return { c, score, area: c.width * c.height };
+          });
+          scored.sort((a, b) => (lr ? a.score - b.score || b.area - a.area : b.area - a.area));
+          const c = scored[0]?.c;
           if (!c) return '';
           try { return c.toDataURL('image/png'); } catch { return ''; }
         })()`,
@@ -1088,7 +1193,21 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
       saved = saveDataUrl(dataUrl, path.join(targetDir, `canh_${scene.idx}.png`))
     }
 
+    // Kiểm chứng ảnh tải về đúng ảnh dọc 9:16; nếu là ảnh ngang/trang trí thì coi như chưa tạo sinh được (hay hết lượt).
+    const dims = readImageSize(saved)
+    const fileSize = fs.existsSync(saved) ? fs.statSync(saved).size : 0
+    if (!dims || fileSize < 10_000 || dims.height <= dims.width || dims.height / Math.max(1, dims.width) < 1.4 || dims.height / Math.max(1, dims.width) > 2.2) {
+      throw pageError('Ảnh tải về không đúng định dạng ảnh dọc 9:16 đã xoá logo (Firefly có thể đã hết lượt tạo hôm nay)')
+    }
+
     bumpFreeUsed()
+    // Đồng bộ lại số lượt còn lại Firefly hiển thị để bộ đếm trong tool khớp thực tế.
+    const remainingAfter = await readFreeRemaining(page).catch(() => null)
+    if (remainingAfter !== null) {
+      const lim = settings.fireflyDailyLimit || 3
+      freeUsed = Math.max(0, Math.min(lim, lim - remainingAfter))
+      freeDay = new Date().toDateString()
+    }
     const updatedSettings = getAllSettings()
     const afterQuota = quotaState(updatedSettings.fireflyDailyLimit || 3)
     const updated = saveSceneLogo(sceneId, 'xong', saved, `Đã xoá logo vùng ${logoRegionLabel(updatedSettings)}. Lượt free đã dùng ${afterQuota.used}/${afterQuota.limit}.`)

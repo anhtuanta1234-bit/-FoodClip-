@@ -556,7 +556,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                 scene.logoStatus === 'xong' ? 'border-success/25' : 'border-border'
               )}
             >
-              <div className="flex items-start justify-between gap-2 border-b border-border/70 px-3 py-2">
+              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border/70 px-3 py-2">
                 <div className="flex min-w-0 flex-1 items-start gap-2">
                   <span className="shrink-0 rounded-md bg-accent/15 px-1.5 py-0.5 text-[10.5px] font-medium text-accent">
                     Cảnh {scene.idx}
@@ -570,19 +570,52 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                     <span className="min-w-0 flex-1 break-words text-[11px] leading-snug text-muted">{item.message}</span>
                   )}
                 </div>
-                {showRetry && (
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  {showRetry && (
+                    <Button
+                      variant="primary"
+                      size="xs"
+                      leftIcon={RotateCcw}
+                      disabled={busy}
+                      onClick={() => void runScene(scene.id, true)}
+                      title="Làm lại riêng cảnh này trên Firefly."
+                    >
+                      Làm lại cảnh này
+                    </Button>
+                  )}
+                  {busy && (
+                    <Button
+                      variant="outlineDanger"
+                      size="xs"
+                      leftIcon={Square}
+                      onClick={() => void stopScene(scene.id)}
+                      title="Dừng cảnh này"
+                    >
+                      Dừng
+                    </Button>
+                  )}
                   <Button
-                    variant="primary"
+                    variant="outlineDanger"
                     size="xs"
-                    leftIcon={RotateCcw}
+                    leftIcon={Trash2}
                     disabled={busy}
-                    onClick={() => void runScene(scene.id, true)}
-                    title="Làm lại riêng cảnh này trên Firefly."
-                    className="shrink-0"
+                    onClick={() => setDeleteTarget(scene)}
+                    title="Xoá cảnh này khỏi dự án"
                   >
-                    Làm lại cảnh này
+                    Xóa
                   </Button>
-                )}
+                  <Button
+                    variant={scene.logoStatus === 'xong' ? 'secondary' : 'primary'}
+                    size="xs"
+                    leftIcon={busy ? Loader2 : Play}
+                    loading={busy}
+                    disabled={busy}
+                    onClick={() => void runScene(scene.id)}
+                    title="Xoá logo riêng cho cảnh này trong một tab Firefly riêng."
+                  >
+                    {scene.logoStatus === 'xong' ? 'Xoá lại cảnh này' : 'Xoá logo cảnh này'}
+                  </Button>
+                </div>
               </div>
 
               <div className="grid items-start gap-3 px-3 py-3 lg:grid-cols-[220px_minmax(0,1fr)_220px]">
@@ -703,43 +736,9 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 border-t border-border/70 px-3 py-2">
+              <div className="border-t border-border/70 px-3 py-2">
                 <div className="min-w-0 truncate text-[10.5px] text-faint">
                   {scene.logoStatus === 'loi' && scene.logoNote ? scene.logoNote : `Vùng logo: ${region} · cọ ${logo?.fireflyBrush ?? EMPTY}px`}
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {busy && (
-                    <button
-                      type="button"
-                      aria-label={`Dừng cảnh ${scene.idx}`}
-                      title="Dừng cảnh này"
-                      onClick={() => void stopScene(scene.id)}
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-border/70 bg-card/90 text-danger transition-colors hover:bg-danger/10"
-                    >
-                      <Square className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    aria-label={`Xoá cảnh ${scene.idx}`}
-                    title="Xoá cảnh này khỏi dự án"
-                    disabled={busy}
-                    onClick={() => setDeleteTarget(scene)}
-                    className="flex h-7 w-7 items-center justify-center rounded-md border border-border/70 bg-card/90 text-danger transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-45"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                  <Button
-                    variant={scene.logoStatus === 'xong' ? 'secondary' : 'primary'}
-                    size="xs"
-                    leftIcon={busy ? Loader2 : Play}
-                    loading={busy}
-                    disabled={busy}
-                    onClick={() => void runScene(scene.id)}
-                    title="Xoá logo riêng cho cảnh này trong một tab Firefly riêng."
-                  >
-                    {scene.logoStatus === 'xong' ? 'Xoá lại cảnh này' : 'Xoá logo cảnh này'}
-                  </Button>
                 </div>
               </div>
             </div>
