@@ -412,19 +412,14 @@ async function paintLogoRegion(
   await mouse('mouseMoved', left, top, 0)
   await delay(200)
 
-  // Chấm thẳng cọ vào vùng logo: từng điểm bấm-thả phủ kín vùng, không rê qua lại.
-  const stampStep = Math.max(2, screenBrush * 0.6)
-  for (let y = top + stampStep / 2; y < bottom; y += stampStep) {
-    for (let x = left + stampStep / 2; x < right; x += stampStep) {
-      await mouse('mouseMoved', x, y, 0)
-      await mouse('mousePressed', x, y, 1)
-      await delay(10)
-      await mouse('mouseReleased', x, y, 0)
-    }
-  }
-  // Chấm thêm một điểm ở tâm vùng logo cho chắc chắn.
-  await mouse('mousePressed', (left + right) / 2, (top + bottom) / 2, 1)
-  await mouse('mouseReleased', (left + right) / 2, (top + bottom) / 2, 0)
+  // Chấm đúng 1 chấm cọ vào tâm tọa độ logo đã cài trong tool, không rê cọ qua lại.
+  void screenBrush
+  const centerX = (left + right) / 2
+  const centerY = (top + bottom) / 2
+  await mouse('mouseMoved', centerX, centerY, 0)
+  await mouse('mousePressed', centerX, centerY, 1)
+  await delay(60)
+  await mouse('mouseReleased', centerX, centerY, 0)
   await delay(400)
 
   // Kiểm chứng Firefly đã nhận nét chấm trên mask canvas; nếu chưa, bắn PointerEvent
@@ -459,13 +454,10 @@ async function paintLogoRegion(
         };
         const L = ${JSON.stringify(Math.round(left))}, T = ${JSON.stringify(Math.round(top))}, R = ${JSON.stringify(Math.round(right))}, B = ${JSON.stringify(Math.round(bottom))};
         const st = Math.max(2, ${JSON.stringify(Math.round(step))});
-        fire('pointerover', L, T, 0);
-        for (let y = T + st / 2; y < B; y += st) {
-          for (let x = L + st / 2; x < R; x += st) {
-            fire('pointerdown', x, y, 1);
-            fire('pointerup', x, y, 0);
-          }
-        }
+        const cx = (L + R) / 2, cy = (T + B) / 2;
+        fire('pointerover', cx, cy, 0);
+        fire('pointerdown', cx, cy, 1);
+        fire('pointerup', cx, cy, 0);
         return true;
       })()`
     ).catch(() => false)
@@ -1134,29 +1126,43 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
     await setDownloadDir(page, targetDir)
     const beforeDownloads = new Set(listFilesSafe(targetDir))
     // Nút "Tải xuống" trên thanh đầu Firefly (tránh nút mũi tên mở menu tùy chọn tải xuống).
-    await evaluate<boolean>(
-      page,
-      `(() => {
-        ${HELPERS}
-        const btns = deepAll((el) => isButtonLike(el) && seen(el) && el.id !== 'download-options-trigger');
-        const btn = btns.find((el) => /tải xuống/i.test(((el.innerText || '') + ' ' + (el.getAttribute('aria-label') || '')).replace(/\\s+/g, ' ')));
-        if (btn) { btn.click(); return true; }
-        return false;
-      })()`
-    ).catch(() => false)
-    await delay(1200)
-    // Nếu có menu định dạng sau khi bấm tải xuống, chọn PNG/JPG.
-    await evaluate<boolean>(
-      page,
-      `(() => {
-        ${HELPERS}
-        const nodes = deepAll((el) => isButtonLike(el) && seen(el));
-        const option = nodes.find((el) => /^(png|jpg|jpeg)$/i.test((el.innerText || '').trim()) || /\\.png$/i.test((el.innerText || '').trim()));
-        if (option) { option.click(); return true; }
-        return false;
-      })()`
-    ).catch(() => false)
-    const downloaded = await waitForNewFile(targetDir, beforeDownloads, 60_000)
+    const clickDownload = async (): Promise<boolean> => {
+      const p = page
+      if (!p) return false
+      const clicked = await evaluate<boolean>(
+        p,
+        `(() => {
+          ${HELPERS}
+          const btns = deepAll((el) => isButtonLike(el) && seen(el) && el.id !== 'download-options-trigger');
+          const btn = btns.find((el) => /tải xuống/i.test(((el.innerText || '') + ' ' + (el.getAttribute('aria-label') || '')).replace(/\\s+/g, ' ')));
+          if (btn) { btn.click(); return true; }
+          return false;
+        })()`
+      ).catch(() => false)
+      await delay(1200)
+      // Nếu có menu định dạng sau khi bấm tải xuống, chọn PNG/JPG.
+      await evaluate<boolean>(
+        p,
+        `(() => {
+          ${HELPERS}
+          const nodes = deepAll((el) => isButtonLike(el) && seen(el));
+          const option = nodes.find((el) => /^(png|jpg|jpeg)$/i.test((el.innerText || '').trim()) || /\\.png$/i.test((el.innerText || '').trim()));
+          if (option) { option.click(); return true; }
+          return false;
+        })()`
+      ).catch(() => false)
+      return clicked
+    }
+    await clickDownload()
+    let downloaded = await waitForNewFile(targetDir, beforeDownloads, 45_000)
+    if (!downloaded) {
+      logger.warn('firefly', 'Chưa thấy file tải xuống, thử bấm Tải xuống lần hai', {
+        files: listFilesSafe(targetDir).map((f) => path.basename(f)),
+        resultSrc: result.src ? result.src.slice(0, 60) : ''
+      })
+      await clickDownload()
+      downloaded = await waitForNewFile(targetDir, beforeDownloads, 45_000)
+    }
 
     let saved: string
     if (downloaded && fs.existsSync(downloaded)) {
@@ -1185,10 +1191,28 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
           scored.sort((a, b) => (lr ? a.score - b.score || b.area - a.area : b.area - a.area));
           const c = scored[0]?.c;
           if (!c) return '';
-          try { return c.toDataURL('image/png'); } catch { return ''; }
+          try { return c.toDataURL('image/png'); } catch (e) { return 'ERR:' + String(e && e.message || e); }
         })()`,
         60_000
       ).catch(() => '')
+      if (dataUrl.startsWith('ERR:')) logger.warn('firefly', 'Xuất canvas kết quả lỗi', { error: dataUrl.slice(0, 200) })
+      if (!dataUrl || dataUrl.startsWith('ERR:')) {
+        const dump = await evaluate<string>(
+          page,
+          `(() => {
+            ${HELPERS}
+            const canvases = deepAll((el) => el.tagName === 'CANVAS').map((c) => {
+              const r = c.getBoundingClientRect();
+              return (c.className || 'none') + ' ' + c.width + 'x' + c.height + '@' + Math.round(r.x) + ',' + Math.round(r.y) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + ' vis=' + seen(c);
+            });
+            const menus = deepAll((el) => seen(el) && (el.tagName === 'SP-MENU-ITEM' || el.getAttribute('role') === 'menuitem'))
+              .map((el) => (el.innerText || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 40));
+            const texts = [...new Set(deepAll((el) => el.children.length === 0 && seen(el)).map((el) => (el.textContent || '').replace(/\\s+/g, ' ').trim()).filter(Boolean))].slice(0, 25);
+            return JSON.stringify({ canvases, menus: [...new Set(menus)].slice(0, 15), texts });
+          })()`
+        ).catch(() => 'no-dump')
+        logger.warn('firefly', 'Không lấy được ảnh kết quả, trạng thái trang', { dump })
+      }
       if (!dataUrl) throw pageError('Không tải được ảnh kết quả từ Firefly')
       saved = saveDataUrl(dataUrl, path.join(targetDir, `canh_${scene.idx}.png`))
     }
