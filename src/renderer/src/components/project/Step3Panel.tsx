@@ -506,18 +506,18 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                   </div>
                 </div>
 
-                <div className="grid items-start gap-3 md:grid-cols-[219px_minmax(0,1fr)]">
-                  {/* Bên trái: ảnh gốc đã kết hợp */}
-                  <div className="w-[219px] rounded-xl border border-border/70 bg-text/[0.03] p-2">
-                    <div className="mb-1 h-4 truncate text-[10.5px] font-medium text-accent" title={refsLabel || `Cảnh ${scene.idx}`}>
+                <div className="grid items-stretch gap-3 md:grid-cols-[219px_minmax(0,1fr)]">
+                  {/* Bên trái: ảnh gốc đã kết hợp (dàn đầy chiều cao của hàng) */}
+                  <div className="flex h-full w-[219px] flex-col rounded-xl border border-border/70 bg-text/[0.03] p-2">
+                    <div className="mb-1 truncate text-[10.5px] font-medium text-accent" title={refsLabel || `Cảnh ${scene.idx}`}>
                       {refsLabel || `Cảnh ${scene.idx}`}
                     </div>
                     {refs.length === 0 ? (
-                      <div className="flex h-[360px] w-[203px] items-center justify-center rounded-lg border border-dashed border-border/70 text-faint">
+                      <div className="flex min-h-[300px] w-full flex-1 items-center justify-center rounded-lg border border-dashed border-border/70 text-faint">
                         <ImageIcon className="h-5 w-5" />
                       </div>
                     ) : (
-                      <div className="flex h-[360px] w-[203px] flex-col items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-text/[0.03] p-1">
+                      <div className="flex min-h-[300px] w-full flex-1 flex-col items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-text/[0.03] p-1">
                         {refs.slice(0, 4).map((ref, i) => (
                           <div key={`${ref.label}-${i}`} className="flex min-h-0 w-full flex-1 flex-col items-center justify-center">
                             {i > 0 && <div className="shrink-0 py-0.5 text-[16px] font-light leading-none text-accent">+</div>}
@@ -535,8 +535,8 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                     )}
                   </div>
 
-                  {/* Bên phải: ảnh Flow trả về (4 khung 9:16 như Flow) */}
-                  <div className="min-w-0">
+                  {/* Bên phải: ảnh Flow trả về (4 khung dàn đầy chiều ngang lẫn chiều dọc) */}
+                  <div className="flex h-full min-w-0 flex-col">
                     <div className="mb-1 text-[10px] font-medium uppercase tracking-[0.08em] text-faint">Ảnh Flow trả về</div>
                     {isError && !isBusy && (
                       <div className="mb-2 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/[0.07] px-3 py-2 text-[11px] text-danger">
@@ -545,7 +545,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                       </div>
                     )}
 
-                    <div className="flex gap-2 overflow-x-auto pb-1">
+                    <div className="flex flex-1 gap-2 overflow-x-auto pb-1">
                       {Array.from({ length: 4 }, (_, index) => {
                         const dbImage = scene.flowImages[index] ?? null
                         const progImage = p?.images?.[index] ?? null
@@ -555,8 +555,8 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                         const loading = !image?.url && isBusy
                         const imgPercent = isBusy ? (progImage?.percent ?? null) : (image?.percent ?? null)
                         return (
-                          <div key={index} className="w-[203px] shrink-0">
-                            <div className={cn('group relative h-[360px] w-[203px] overflow-hidden rounded-lg border bg-text/[0.03]', imgChosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70')}>
+                          <div key={index} className="flex min-w-[170px] flex-1 basis-0 flex-col">
+                            <div className={cn('group relative min-h-[300px] w-full flex-1 overflow-hidden rounded-lg border bg-text/[0.03]', imgChosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70')}>
                               {image?.url ? (
                                 <ZoomableImage
                                   src={image.url}

@@ -67,7 +67,10 @@ export function ImageLightbox({
   )
 }
 
-/** Ảnh kèm nút kính lúp (+) ở góc phải trên để mở xem lớn. */
+/**
+ * Ảnh xem lớn: rê chuột vào ảnh thì con trỏ đổi thành kính lúp (zoom-in),
+ * bấm vào ảnh để mở xem lớn. Không có nút kính lúp cố định ở góc ảnh.
+ */
 export function ZoomableImage({
   src,
   alt,
@@ -86,7 +89,16 @@ export function ZoomableImage({
   }, [src])
   return (
     <>
-      <div className={cn('group/zoom relative flex items-center justify-center overflow-hidden', className)}>
+      <div
+        className={cn('relative flex items-center justify-center overflow-hidden', !broken && 'cursor-zoom-in', className)}
+        title={broken ? undefined : 'Bấm để xem ảnh lớn (Ctrl + lăn chuột để phóng to/thu nhỏ)'}
+        onClick={(event) => {
+          if (broken) return
+          event.stopPropagation()
+          event.preventDefault()
+          setOpen(true)
+        }}
+      >
         {broken ? (
           <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-text/[0.03] text-faint">
             <ImageOff className="h-5 w-5" />
@@ -101,21 +113,6 @@ export function ZoomableImage({
             draggable={false}
             onError={() => setBroken(true)}
           />
-        )}
-        {!broken && (
-          <button
-            type="button"
-            aria-label="Xem ảnh lớn"
-            title="Xem ảnh lớn (Ctrl + lăn chuột để phóng to)"
-            onClick={(event) => {
-              event.stopPropagation()
-              event.preventDefault()
-              setOpen(true)
-            }}
-            className="absolute right-1.5 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-black/65 text-white opacity-0 transition-all hover:bg-accent focus:opacity-100 group-hover/zoom:opacity-100"
-          >
-            <ZoomIn className="h-3.5 w-3.5" />
-          </button>
         )}
       </div>
       <ImageLightbox src={open ? src : null} alt={alt} open={open} onClose={() => setOpen(false)} />
