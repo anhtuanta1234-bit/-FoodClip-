@@ -16,7 +16,6 @@ import {
   saveDataUrl,
   setDownloadDir,
   listFilesSafe,
-  waitForNewFile,
   delay,
   type BrowserPage
 } from './browserPage'
@@ -806,6 +805,54 @@ async function hasQuotaWall(page: BrowserPage): Promise<boolean> {
   ).catch(() => false)
 }
 
+/**
+ * Chờ một file tải xuống mới hoặc file trùng tên bị ghi đè (Firefly hay tải trùng tên
+ * Firefly_multi-edit.png/.webp) nên so theo thời gian sửa, không chỉ theo tên.
+ */
+async function waitForChangedFile(
+  dir: string,
+  before: Map<string, number>,
+  timeoutMs: number
+): Promise<string | null> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const downloading = (() => {
+      try {
+        return fs.readdirSync(dir).some((name) => name.endsWith('.crdownload'))
+      } catch {
+        return false
+      }
+    })()
+    const fresh = listFilesSafe(dir).filter((file) => {
+      try {
+        const st = fs.statSync(file)
+        const prev = before.get(file)
+        return st.size > 0 && (!prev || st.mtimeMs > prev + 500)
+      } catch {
+        return false
+      }
+    })
+    if (fresh.length > 0 && !downloading) {
+      fresh.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)
+      return fresh[0] ?? null
+    }
+    await delay(600)
+  }
+  return null
+}
+
+function snapshotFiles(dir: string): Map<string, number> {
+  const map = new Map<string, number>()
+  for (const file of listFilesSafe(dir)) {
+    try {
+      map.set(file, fs.statSync(file).mtimeMs)
+    } catch {
+      // bỏ qua file vừa bị xóa
+    }
+  }
+  return map
+}
+
 interface RegionWatch {
   clip: { x: number; y: number; width: number; height: number }
   print: number
@@ -1065,7 +1112,7 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
       })
     })
     await target.cdp
-      .send('Page.startScreencast', { format: 'jpeg', quality: 78, maxWidth: 1600, maxHeight: 1000, everyNthFrame: 1 }, target.sessionId)
+      .send('Page.startScreencast', { format: 'jpeg', quality: 72, maxWidth: 1440, maxHeight: 900, everyNthFrame: 1 }, target.sessionId)
       .catch(() => undefined)
     screencastStop.current = () => {
       off()
@@ -1084,7 +1131,6 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
       page = await openTab(session, editorUrl)
       fireflyTabs.set(sceneId, page)
     }
-    await startScreencast(page)
     const state = await pageState(page)
     if (state.loginPage) {
       throw new FoodToolError('UNKNOWN', {
@@ -1095,6 +1141,8 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
     await navigate(page, editorUrl)
     await delay(1200)
     await dismissFireflyDialogs(page)
+    // Bắt đầu chiếu sau điều hướng để phiên screencast bám đúng trang Firefly, không bị hụt hình khi chuyển trang.
+    await startScreencast(page)
 
     // Đồng bộ số lượt còn lại hiển thị trên Firefly với bộ đếm trong tool (đọc lại vài lần vì chữ đếm lượt tải chậm).
     let remaining = await readFreeRemaining(page)
@@ -1123,14 +1171,21 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
     await uploadFireflyImage(page, source)
     await waitForEditor(page)
     await dismissFireflyDialogs(page)
+    // Firefly chuyển trang khi nhận ảnh tải lên làm đứt phiên chiếu; khởi động lại chiếu cho khớp màn hình thật.
+    screencastStop.current?.()
+    await startScreencast(page)
 
     emitSceneProgress('dang_chay', `Đang cắt ảnh cảnh ${scene.idx} theo tỉ lệ 9:16...`, 32)
     await applyCrop916(page)
     await waitForEditor(page).catch(() => undefined)
+    screencastStop.current?.()
+    await startScreencast(page)
 
     emitSceneProgress('dang_chay', `Đang chọn công cụ chấm xoá và cỡ cọ ${settings.fireflyBrush}px...`, 40)
     await openRemoveTool(page)
     await setBrushSize(page, settings.fireflyBrush)
+    screencastStop.current?.()
+    await startScreencast(page)
 
     emitSceneProgress('dang_chay', `Đang chấm vùng logo cảnh ${scene.idx}...`, 52)
     const box = await editorBox(page)
@@ -1168,7 +1223,7 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
     const targetDir = path.join(project.projectDir, '_anhtamxoalogo')
     fs.mkdirSync(targetDir, { recursive: true })
     await setDownloadDir(page, targetDir)
-    const beforeDownloads = new Set(listFilesSafe(targetDir))
+    const beforeDownloads = snapshotFiles(targetDir)
     // Nút "Tải xuống" trên thanh đầu Firefly (tránh nút mũi tên mở menu tùy chọn tải xuống).
     const clickDownload = async (): Promise<boolean> => {
       const p = page
@@ -1198,14 +1253,21 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
       return clicked
     }
     await clickDownload()
-    let downloaded = await waitForNewFile(targetDir, beforeDownloads, 45_000)
+    // Firefly tạo file ở máy chủ rồi mới tải về, có thể mất hơn một phút; chờ đủ lâu và không bấm lại khi đang tải dở.
+    let downloaded = await waitForChangedFile(targetDir, beforeDownloads, 90_000)
     if (!downloaded) {
-      logger.warn('firefly', 'Chưa thấy file tải xuống, thử bấm Tải xuống lần hai', {
-        files: listFilesSafe(targetDir).map((f) => path.basename(f)),
-        resultSrc: result.src ? result.src.slice(0, 60) : ''
-      })
-      await clickDownload()
-      downloaded = await waitForNewFile(targetDir, beforeDownloads, 45_000)
+      const stillDownloading = fs.readdirSync(targetDir).some((name) => name.endsWith('.crdownload'))
+      if (stillDownloading) {
+        logger.info('firefly', 'File đang tải dở, chờ thêm mà không bấm Tải xuống lại', {})
+        downloaded = await waitForChangedFile(targetDir, beforeDownloads, 90_000)
+      } else {
+        logger.warn('firefly', 'Chưa thấy file tải xuống, thử bấm Tải xuống lần hai', {
+          files: listFilesSafe(targetDir).map((f) => path.basename(f)),
+          resultSrc: result.src ? result.src.slice(0, 60) : ''
+        })
+        await clickDownload()
+        downloaded = await waitForChangedFile(targetDir, beforeDownloads, 90_000)
+      }
     }
 
     let saved: string

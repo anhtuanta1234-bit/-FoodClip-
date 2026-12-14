@@ -251,6 +251,8 @@ async function launchSession(
     '--no-first-run',
     '--no-default-browser-check',
     '--disable-blink-features=AutomationControlled',
+    // Cửa sổ chạy ngầm bị thu nhỏ: tắt occlusion culling để Chrome vẫn vẽ màn hình full tốc độ cho khung chiếu trực tiếp.
+    '--disable-features=CalculateNativeWinOcclusion',
     '--lang=vi',
     `--window-size=${chromeWindowSize()}`,
     // Chạy ngầm: thu nhỏ sau khi mở (xem positionSessionWindow).
