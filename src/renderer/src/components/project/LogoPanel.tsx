@@ -18,7 +18,7 @@ import { Button, Chip, EmptyState, FieldLabel, NumberInput, ProgressBar } from '
 import { ConfirmDialog } from '@/components/ui/Dialog'
 import { ZoomableImage } from '@/components/ui/ImageViewer'
 import { api, errorText } from '@/lib/bridge'
-import { toast } from '@/stores/ui'
+import { navigate, toast, toastStepError } from '@/stores/ui'
 import { cn } from '@/lib/cn'
 import { useSaveSettings, useSettings } from '@/hooks/useData'
 import type { AppSettings, FireflyProgress, Project, Scene } from '@shared/types'
@@ -85,7 +85,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
   const saveSettings = useSaveSettings()
   const saveLogo = (patch: Partial<AppSettings>): void => {
     saveSettings.mutate(patch, {
-      onError: (error) => toast({ kind: 'error', message: `Bước 4: ${errorText(error)}` })
+      onError: (error) => toastStepError({ step: 4, projectId: project.id, error })
     })
   }
   const [progress, setProgress] = useState<Record<string, FireflyProgress>>({})
@@ -139,7 +139,13 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
       toast({ kind: 'success', message: `Đã xoá logo cảnh ${result.data.idx}. Kiểm tra ảnh bên phải rồi bấm Chọn.` })
       onChanged()
     } catch (error) {
-      toast({ kind: 'error', message: `Bước xóa logo: ${errorText(error)}`, detail: 'Xem chi tiết lỗi ngay dưới khung chiếu Firefly của cảnh.' })
+      toastStepError({
+        step: 4,
+        sceneIdx: scenes.find((scene) => scene.id === sceneId)?.idx ?? null,
+        projectId: project.id,
+        error,
+        detail: 'Chi tiết lỗi nằm ngay dưới khung chiếu Firefly của cảnh.'
+      })
       onChanged()
     } finally {
       setBusyScene(null)
@@ -155,12 +161,16 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
       const { done, failed, errors } = result.data
       toast({
         kind: failed > 0 ? 'warning' : 'success',
-        message: `Đã xoá logo ${done} cảnh${failed > 0 ? `, ${failed} cảnh lỗi` : ''}.`,
-        detail: errors[0]
+        message: failed > 0 ? `Bước 4: Đã xoá logo ${done} cảnh, ${failed} cảnh lỗi.` : `Đã xoá logo ${done} cảnh.`,
+        detail: errors[0],
+        action:
+          failed > 0
+            ? { label: 'Xem cảnh lỗi', onClick: () => navigate({ name: 'project', projectId: project.id, step: 4 }) }
+            : undefined
       })
       onChanged()
     } catch (error) {
-      toast({ kind: 'error', message: `Bước xóa logo: ${errorText(error)}` })
+      toastStepError({ step: 4, projectId: project.id, error })
     } finally {
       setRunningAll(false)
     }
@@ -178,7 +188,12 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
       onChanged()
       await runScene(sceneId, true)
     } catch (error) {
-      toast({ kind: 'error', message: `Bước xóa logo: ${errorText(error)}` })
+      toastStepError({
+        step: 4,
+        sceneIdx: scenes.find((scene) => scene.id === sceneId)?.idx ?? null,
+        projectId: project.id,
+        error
+      })
     }
   }
 
@@ -204,7 +219,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
         message: 'Đã mở Chrome Firefly. Hãy đăng nhập Gmail mới rồi quay lại bấm "Tiếp tục".'
       })
     } catch (error) {
-      toast({ kind: 'error', message: `Đổi Gmail: ${errorText(error)}` })
+      toastStepError({ step: 4, projectId: project.id, error: new Error(`Đổi Gmail: ${errorText(error)}`) })
     }
   }
 
@@ -217,12 +232,16 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
       setSwitchingAccount(false)
       toast({
         kind: failed > 0 ? 'warning' : 'success',
-        message: `Đã xử lý tiếp: xoá logo ${done} cảnh${failed > 0 ? `, ${failed} cảnh lỗi` : ''}.`,
-        detail: errors[0]
+        message: failed > 0 ? `Bước 4: Đã xử lý tiếp ${done} cảnh, ${failed} cảnh lỗi.` : `Đã xử lý tiếp: xoá logo ${done} cảnh.`,
+        detail: errors[0],
+        action:
+          failed > 0
+            ? { label: 'Xem cảnh lỗi', onClick: () => navigate({ name: 'project', projectId: project.id, step: 4 }) }
+            : undefined
       })
       onChanged()
     } catch (error) {
-      toast({ kind: 'error', message: `Tiếp tục xóa logo: ${errorText(error)}` })
+      toastStepError({ step: 4, projectId: project.id, error: new Error(`Tiếp tục xóa logo: ${errorText(error)}`) })
     } finally {
       setResuming(false)
     }
@@ -234,7 +253,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
       if (!result.ok) throw new Error(result.error.messageVi)
       toast({ kind: 'info', message: 'Đã dừng tất cả các cảnh đang xóa logo.' })
     } catch (error) {
-      toast({ kind: 'error', message: `Dừng xóa logo: ${errorText(error)}` })
+      toastStepError({ step: 4, projectId: project.id, error: new Error(`Dừng xóa logo: ${errorText(error)}`) })
     }
   }
 
@@ -244,7 +263,12 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
       if (!result.ok) throw new Error(result.error.messageVi)
       toast({ kind: 'info', message: 'Đã dừng cảnh này.' })
     } catch (error) {
-      toast({ kind: 'error', message: `Dừng cảnh: ${errorText(error)}` })
+      toastStepError({
+        step: 4,
+        sceneIdx: scenes.find((scene) => scene.id === sceneId)?.idx ?? null,
+        projectId: project.id,
+        error: new Error(`Dừng cảnh: ${errorText(error)}`)
+      })
     }
   }
 
@@ -256,7 +280,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
       setDeleteTarget(null)
       onChanged()
     } catch (error) {
-      toast({ kind: 'error', message: `Xoá cảnh: ${errorText(error)}` })
+      toastStepError({ step: 4, sceneIdx: scene.idx, projectId: project.id, error: new Error(`Xoá cảnh: ${errorText(error)}`) })
     }
   }
 
@@ -265,7 +289,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
       await api.firefly.close()
       toast({ kind: 'info', message: 'Đã tắt hẳn Chrome Firefly để nhẹ máy.' })
     } catch (error) {
-      toast({ kind: 'error', message: `Đóng Chrome: ${errorText(error)}` })
+      toastStepError({ step: 4, projectId: project.id, error: new Error(`Đóng Chrome: ${errorText(error)}`) })
     }
   }
 
@@ -278,7 +302,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
       onChanged()
       onNext()
     } catch (error) {
-      toast({ kind: 'error', message: `Bước xóa logo: ${errorText(error)}` })
+      toastStepError({ step: 4, projectId: project.id, error })
     } finally {
       setConfirming(false)
     }

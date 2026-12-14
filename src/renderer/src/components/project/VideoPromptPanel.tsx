@@ -15,7 +15,7 @@ import { Button, Chip, EmptyState, FieldLabel, Input, ProgressBar, Textarea } fr
 import { ConfirmDialog } from '@/components/ui/Dialog'
 import { ZoomableImage } from '@/components/ui/ImageViewer'
 import { api, errorText } from '@/lib/bridge'
-import { toast } from '@/stores/ui'
+import { toast, toastStepError } from '@/stores/ui'
 import { cn } from '@/lib/cn'
 import { useSaveSettings, useSettings } from '@/hooks/useData'
 import { GEMINI_VIDEO_COMMAND } from '@shared/constants'
@@ -77,13 +77,14 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
     try {
       await saveSettings.mutateAsync({ geminiVideoCommand: value })
     } catch (error) {
-      toast({ kind: 'error', message: `Bước Prompt video: ${errorText(error)}` })
+      toastStepError({ step: stepNo, projectId: project.id, error })
     }
   }
 
   const done = scenes.filter((scene) => (scene.promptVideo ?? '').trim().length > 0).length
   const ready = done > 0
   const sceneByNumber = useMemo(() => new Map(scenes.map((scene) => [scene.idx, scene])), [scenes])
+  const stepNo = settings.data?.removeLogo ? 5 : 4
 
   const run = async (): Promise<void> => {
     setRunning(true)
@@ -94,7 +95,7 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
       toast({ kind: 'success', message: result.data.message })
       onChanged()
     } catch (error) {
-      toast({ kind: 'error', message: `Bước Prompt video: ${errorText(error)}` })
+      toastStepError({ step: stepNo, projectId: project.id, error })
     } finally {
       setRunning(false)
     }
@@ -109,7 +110,7 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
       onChanged()
       onNext()
     } catch (error) {
-      toast({ kind: 'error', message: `Bước Prompt video: ${errorText(error)}` })
+      toastStepError({ step: stepNo, projectId: project.id, error })
     } finally {
       setConfirming(false)
     }
@@ -121,7 +122,7 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
       if (!result.ok) throw new Error(result.error.messageVi)
       toast({ kind: 'info', message: 'Đã dừng quá trình gửi prompt video lên Gem.' })
     } catch (error) {
-      toast({ kind: 'error', message: `Dừng prompt video: ${errorText(error)}` })
+      toastStepError({ step: stepNo, projectId: project.id, error: new Error(`Dừng prompt video: ${errorText(error)}`) })
     }
   }
 
@@ -133,7 +134,7 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
       setDeleteTarget(null)
       onChanged()
     } catch (error) {
-      toast({ kind: 'error', message: `Xoá cảnh: ${errorText(error)}` })
+      toastStepError({ step: stepNo, sceneIdx: scene.idx, projectId: project.id, error: new Error(`Xoá cảnh: ${errorText(error)}`) })
     }
   }
 
@@ -143,7 +144,12 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
       if (!result.ok) throw new Error(result.error.messageVi)
       onChanged()
     } catch (error) {
-      toast({ kind: 'error', message: `Bước Prompt video: ${errorText(error)}` })
+      toastStepError({
+        step: stepNo,
+        sceneIdx: scenes.find((scene) => scene.id === sceneId)?.idx ?? null,
+        projectId: project.id,
+        error
+      })
     }
   }
 

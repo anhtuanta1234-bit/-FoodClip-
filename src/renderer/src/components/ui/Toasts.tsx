@@ -16,7 +16,7 @@ function ToastCard({ item }: { item: ToastItem }): JSX.Element {
   return (
     <div
       className={cn(
-        'toast-item pointer-events-auto flex w-[380px] items-start gap-3 rounded-xl border bg-raised/95 px-4 py-3 shadow-float backdrop-blur',
+        'toast-item pointer-events-auto flex w-[380px] items-start gap-3 rounded-xl border bg-card px-4 py-3 shadow-float',
         tone.border
       )}
       role="status"

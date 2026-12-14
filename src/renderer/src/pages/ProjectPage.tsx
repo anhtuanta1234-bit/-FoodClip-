@@ -955,6 +955,7 @@ function Step1Panel({
                         alt={`Ảnh ${index + 1}`}
                         className="aspect-[9/16] w-full bg-black/40 object-cover"
                         loading="lazy"
+                        decoding="async"
                       />
                     ) : (
                       <div className="flex aspect-[9/16] w-full items-center justify-center bg-black/30 text-faint">

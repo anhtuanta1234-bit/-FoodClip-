@@ -15,7 +15,7 @@ import { Button, Chip, EmptyState, FieldLabel, Input, ProgressBar, Textarea } fr
 import { ConfirmDialog } from '@/components/ui/Dialog'
 import { ZoomableImage } from '@/components/ui/ImageViewer'
 import { api, errorText } from '@/lib/bridge'
-import { toast } from '@/stores/ui'
+import { toast, toastStepError } from '@/stores/ui'
 import { cn } from '@/lib/cn'
 import { useSaveSettings, useSettings } from '@/hooks/useData'
 import type { GeminiProgress, Project, Scene } from '@shared/types'
@@ -69,7 +69,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
     try {
       await saveSettings.mutateAsync({ geminiImageCommand: value })
     } catch (error) {
-      toast({ kind: 'error', message: `Bước 2: ${errorText(error)}` })
+      toastStepError({ step: 2, projectId: project.id, error })
     }
   }
 
@@ -87,7 +87,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
       toast({ kind: 'success', message: result.data.message })
       onChanged()
     } catch (error) {
-      toast({ kind: 'error', message: `Bước 2: ${errorText(error)}` })
+      toastStepError({ step: 2, projectId: project.id, error, detail: 'Xem tiến độ và lỗi ngay ở khung tiến độ phía trên.' })
     } finally {
       setRunning(false)
     }
@@ -102,7 +102,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
       onChanged()
       onNext()
     } catch (error) {
-      toast({ kind: 'error', message: `Bước 2: ${errorText(error)}` })
+      toastStepError({ step: 2, projectId: project.id, error })
     } finally {
       setConfirming(false)
     }
@@ -114,7 +114,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
       if (!result.ok) throw new Error(result.error.messageVi)
       toast({ kind: 'info', message: 'Đã dừng quá trình đưa ảnh lên Gem.' })
     } catch (error) {
-      toast({ kind: 'error', message: `Dừng Bước 2: ${errorText(error)}` })
+      toastStepError({ step: 2, projectId: project.id, error: new Error(`Dừng Bước 2: ${errorText(error)}`) })
     }
   }
 
@@ -126,7 +126,7 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
       setDeleteTarget(null)
       onChanged()
     } catch (error) {
-      toast({ kind: 'error', message: `Xoá cảnh: ${errorText(error)}` })
+      toastStepError({ step: 2, sceneIdx: scene.idx, projectId: project.id, error: new Error(`Xoá cảnh: ${errorText(error)}`) })
     }
   }
 
@@ -136,7 +136,12 @@ export function Step2Panel({ project, scenes, onChanged, onNext }: Step2PanelPro
       if (!result.ok) throw new Error(result.error.messageVi)
       onChanged()
     } catch (error) {
-      toast({ kind: 'error', message: `Bước 2: ${errorText(error)}` })
+      toastStepError({
+        step: 2,
+        sceneIdx: scenes.find((scene) => scene.id === sceneId)?.idx ?? null,
+        projectId: project.id,
+        error
+      })
     }
   }
 

@@ -546,7 +546,7 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
     const off = target.cdp.on('Page.screencastFrame', (params, incomingSession) => {
       if (incomingSession && incomingSession !== target.sessionId) return
       const now = Date.now()
-      if (now - lastSent < 300) return
+      if (now - lastSent < 500) return
       lastSent = now
       const frame = params as { data?: string; sessionId?: number }
       if (!frame.data) return
@@ -566,7 +566,7 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
       }
     })
     await target.cdp
-      .send('Page.startScreencast', { format: 'jpeg', quality: 72, maxWidth: 1280, maxHeight: 800, everyNthFrame: 2 }, target.sessionId)
+      .send('Page.startScreencast', { format: 'jpeg', quality: 68, maxWidth: 1152, maxHeight: 720, everyNthFrame: 3 }, target.sessionId)
       .catch(() => undefined)
     screencastStop.current = () => {
       off()

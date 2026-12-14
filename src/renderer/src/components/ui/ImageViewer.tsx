@@ -110,6 +110,7 @@ export function ZoomableImage({
             alt={alt}
             className={imgClassName}
             loading="lazy"
+            decoding="async"
             draggable={false}
             onError={() => setBroken(true)}
           />

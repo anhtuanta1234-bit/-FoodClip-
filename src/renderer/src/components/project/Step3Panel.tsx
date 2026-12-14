@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   Check,
   CheckCircle2,
+  ChevronUp,
   Image as ImageIcon,
   Loader2,
   Monitor,
@@ -26,7 +27,7 @@ import {
   Switch
 } from '@/components/ui/primitives'
 import { api, errorText } from '@/lib/bridge'
-import { toast } from '@/stores/ui'
+import { navigate, toast, toastStepError } from '@/stores/ui'
 import { cn } from '@/lib/cn'
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
 import { FLOW_MODELS } from '@shared/constants'
@@ -70,6 +71,15 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
   const [runningAll, setRunningAll] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Scene | null>(null)
+  const [expandedPrevScenes, setExpandedPrevScenes] = useState<Set<string>>(new Set())
+  const togglePrevRun = (sceneId: string): void => {
+    setExpandedPrevScenes((current) => {
+      const next = new Set(current)
+      if (next.has(sceneId)) next.delete(sceneId)
+      else next.add(sceneId)
+      return next
+    })
+  }
   const [showFlowSettings, setShowFlowSettings] = useState(false)
   const [checkingModels, setCheckingModels] = useState(false)
   const [modelCheckMessage, setModelCheckMessage] = useState<string | null>(null)
@@ -111,7 +121,13 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
       if (!result.ok) throw new Error(result.error.messageVi)
       toast({ kind: 'success', message: `Đã tạo ảnh cho cảnh này.` })
     } catch (error) {
-      toast({ kind: 'error', message: `Bước 3: ${errorText(error)}`, detail: 'Xem chi tiết lỗi ngay dưới cảnh vừa chạy.' })
+      toastStepError({
+        step: 3,
+        sceneIdx: scenes.find((scene) => scene.id === sceneId)?.idx ?? null,
+        projectId: project.id,
+        error,
+        detail: 'Chi tiết lỗi nằm ngay trên các khung ảnh của cảnh này.'
+      })
     } finally {
       setBusyScene(null)
       refresh()
@@ -126,7 +142,12 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
       toast({ kind: 'success', message: 'Đã làm lại ảnh.' })
       refresh()
     } catch (error) {
-      toast({ kind: 'error', message: `Bước 3: ${errorText(error)}` })
+      toastStepError({
+        step: 3,
+        sceneIdx: scenes.find((scene) => scene.id === sceneId)?.idx ?? null,
+        projectId: project.id,
+        error
+      })
     } finally {
       setBusyScene(null)
     }
@@ -147,7 +168,12 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
         await confirm()
       }
     } catch (error) {
-      toast({ kind: 'error', message: `Bước 3: ${errorText(error)}` })
+      toastStepError({
+        step: 3,
+        sceneIdx: scenes.find((scene) => scene.id === sceneId)?.idx ?? null,
+        projectId: project.id,
+        error
+      })
     }
   }
 
@@ -172,7 +198,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
         )
       }
     } catch (error) {
-      toast({ kind: 'error', message: `Kiểm tra model Flow: ${errorText(error)}` })
+      toastStepError({ step: 3, projectId: project.id, error: new Error(`Kiểm tra model Flow: ${errorText(error)}`) })
     } finally {
       setCheckingModels(false)
     }
@@ -194,11 +220,18 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
       const { done, failed, errors } = result.data
       toast({
         kind: failed > 0 ? 'warning' : 'success',
-        message: `Đã tạo ảnh ${done} cảnh${failed > 0 ? `, ${failed} cảnh lỗi` : ''}.`,
-        detail: failed > 0 ? errors.slice(0, 3).join(' · ') : undefined
+        message: failed > 0 ? `Bước 3: Đã tạo ảnh ${done} cảnh, ${failed} cảnh lỗi.` : `Đã tạo ảnh ${done} cảnh.`,
+        detail: failed > 0 ? errors.slice(0, 3).join(' · ') : undefined,
+        action:
+          failed > 0
+            ? {
+                label: 'Xem cảnh lỗi',
+                onClick: () => navigate({ name: 'project', projectId: project.id, step: 3 })
+              }
+            : undefined
       })
     } catch (error) {
-      toast({ kind: 'error', message: `Bước 3: ${errorText(error)}` })
+      toastStepError({ step: 3, projectId: project.id, error })
     } finally {
       setRunningAll(false)
       refresh()
@@ -211,7 +244,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
       if (!result.ok) throw new Error(result.error.messageVi)
       toast({ kind: 'info', message: 'Đã dừng tất cả các cảnh đang chạy Flow.' })
     } catch (error) {
-      toast({ kind: 'error', message: `Dừng Flow: ${errorText(error)}` })
+      toastStepError({ step: 3, projectId: project.id, error: new Error(`Dừng Flow: ${errorText(error)}`) })
     }
   }
 
@@ -221,7 +254,12 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
       if (!result.ok) throw new Error(result.error.messageVi)
       toast({ kind: 'info', message: 'Đã dừng cảnh này.' })
     } catch (error) {
-      toast({ kind: 'error', message: `Dừng cảnh: ${errorText(error)}` })
+      toastStepError({
+        step: 3,
+        sceneIdx: scenes.find((scene) => scene.id === sceneId)?.idx ?? null,
+        projectId: project.id,
+        error: new Error(`Dừng cảnh: ${errorText(error)}`)
+      })
     }
   }
 
@@ -233,7 +271,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
       setDeleteTarget(null)
       refresh()
     } catch (error) {
-      toast({ kind: 'error', message: `Xoá cảnh: ${errorText(error)}` })
+      toastStepError({ step: 3, sceneIdx: scene.idx, projectId: project.id, error: new Error(`Xoá cảnh: ${errorText(error)}`) })
     }
   }
 
@@ -242,7 +280,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
       await api.flow.close()
       toast({ kind: 'info', message: 'Đã tắt hẳn Chrome Flow để nhả máy.' })
     } catch (error) {
-      toast({ kind: 'error', message: `Bước 3: ${errorText(error)}` })
+      toastStepError({ step: 3, projectId: project.id, error })
     }
   }
 
@@ -255,7 +293,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
       refresh()
       onNext()
     } catch (error) {
-      toast({ kind: 'error', message: `Bước 3: ${errorText(error)}` })
+      toastStepError({ step: 3, projectId: project.id, error })
     } finally {
       setConfirming(false)
     }
@@ -264,7 +302,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
   const logo = settings.data
   const saveLogo = (patch: Partial<AppSettings>): void => {
     saveSettings.mutate(patch, {
-      onError: (error) => toast({ kind: 'error', message: `Bước 3: ${errorText(error)}` })
+      onError: (error) => toastStepError({ step: 3, projectId: project.id, error })
     })
   }
   const toggleLogo = (value: boolean): void => {
@@ -560,23 +598,38 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
 
                     {(scene.flowPrevImages?.length ?? 0) > 0 && (
                       <div className="mt-2 rounded-lg border border-border/60 bg-text/[0.02] px-3 py-2">
-                        <div className="mb-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-faint">
-                          Lượt chạy trước ({scene.flowPrevImages.length} ảnh)
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {scene.flowPrevImages.map((prev, prevIndex) =>
-                            prev.url ? (
-                              <img
-                                key={prevIndex}
-                                src={prev.url}
-                                alt={`Ảnh lượt trước ${prevIndex + 1} cảnh ${scene.idx}`}
-                                title={`Lượt trước - Ảnh ${prevIndex + 1}`}
-                                className="aspect-[9/16] h-20 rounded-md border border-border/60 object-cover"
-                                loading="lazy"
-                              />
-                            ) : null
-                          )}
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => togglePrevRun(scene.id)}
+                          aria-expanded={expandedPrevScenes.has(scene.id)}
+                          title={expandedPrevScenes.has(scene.id) ? 'Thu gọn lượt chạy trước' : 'Hiện ảnh lượt chạy trước'}
+                          className="flex w-full items-center gap-1.5 text-left text-[10px] font-medium uppercase tracking-[0.08em] text-faint transition-colors hover:text-text"
+                        >
+                          <span className="flex-1">Lượt chạy trước ({scene.flowPrevImages.length} ảnh)</span>
+                          <span
+                            className={cn(
+                              'flex h-5 w-5 items-center justify-center rounded-md border border-border/60 transition-transform duration-200',
+                              expandedPrevScenes.has(scene.id) ? 'rotate-180' : ''
+                            )}
+                          >
+                            <ChevronUp className="h-3.5 w-3.5" />
+                          </span>
+                        </button>
+                        {expandedPrevScenes.has(scene.id) && (
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {scene.flowPrevImages.map((prev, prevIndex) =>
+                              prev.url ? (
+                                <ZoomableImage
+                                  key={prevIndex}
+                                  src={prev.url}
+                                  alt={`Ảnh lượt trước ${prevIndex + 1} cảnh ${scene.idx}`}
+                                  className="aspect-[9/16] h-24"
+                                  imgClassName="h-full w-full rounded-md border border-border/60 object-cover"
+                                />
+                              ) : null
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
 

@@ -620,10 +620,40 @@ export function saveSceneFlow(
   return row ? { ...toScene(row), productImageUrl: mediaUrlFor(row.product_image_path) } : null
 }
 
-/** Lưu ảnh của lượt chạy trước đó để xem lại khi bắt đầu lượt chạy mới hoàn toàn. */
+/**
+ * Lưu ảnh của lượt chạy trước đó để xem lại khi bắt đầu lượt chạy mới hoàn toàn.
+ * Bản sao file được giữ riêng trong thư mục lượt-trước-<thời điểm> để lượt mới
+ * (vẫn ghi đè flow_1..4 trong _anhtam2K) không làm mất ảnh lượt trước.
+ */
 export function archiveSceneFlowRun(sceneId: string, previousImages: FlowImage[]): void {
   if (!previousImages || previousImages.length === 0) return
-  getDb().run('UPDATE scenes SET flow_images_prev = ? WHERE id = ?', JSON.stringify(previousImages), sceneId)
+  const row = getDb().get<SceneRow>('SELECT * FROM scenes WHERE id = ?', sceneId)
+  if (!row) return
+  let archived = previousImages
+  try {
+    const proj = getDb().get<{ rel_dir: string | null }>('SELECT rel_dir FROM projects WHERE id = ?', row.project_id)
+    if (proj?.rel_dir) {
+      const scene = toScene(row)
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+      const dir = path.join(
+        projectDirFromRel(proj.rel_dir),
+        '_anhtam2K',
+        `canh_${String(scene.idx).padStart(2, '0')}`,
+        `luot-truoc-${stamp}`
+      )
+      archived = previousImages.map((image, index) => {
+        if (!image.path || !fs.existsSync(image.path)) return image
+        fs.mkdirSync(dir, { recursive: true })
+        const ext = path.extname(image.path).toLowerCase() || '.png'
+        const target = path.join(dir, `flow_${index + 1}${ext}`)
+        if (path.resolve(image.path) !== path.resolve(target)) fs.copyFileSync(image.path, target)
+        return { ...image, path: target, url: mediaUrlFor(target) }
+      })
+    }
+  } catch {
+    // Không sao chép được thì vẫn giữ đường dẫn ảnh cũ để xem lại.
+  }
+  getDb().run('UPDATE scenes SET flow_images_prev = ? WHERE id = ?', JSON.stringify(archived), sceneId)
 }
 
 /** Chọn một ảnh Flow làm ảnh chính thức của cảnh. */

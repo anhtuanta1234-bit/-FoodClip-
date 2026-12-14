@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { api } from '@/lib/bridge'
+import { api, errorText } from '@/lib/bridge'
 
 export type Route =
   | { name: 'onboarding' }
@@ -202,4 +202,38 @@ export function toast(input: ToastInput): number {
 
 export function navigate(route: Route): void {
   useUi.getState().navigate(route)
+}
+
+/**
+ * Định dạng lỗi chuẩn toàn tool:
+ * có cảnh thì "Bước <số>, Cảnh <số>: <lỗi>", không có cảnh thì "Bước <số>: <lỗi>".
+ */
+export function formatStepError(step: number, sceneIdx: number | null | undefined, message: string): string {
+  const clean = message
+    .replace(/^Bước\s+\d+\s*,\s*Cảnh\s+\d+\s*:\s*/i, '')
+    .replace(/^Bước\s+\d+\s*:\s*/i, '')
+    .trim()
+  return sceneIdx ? `Bước ${step}, Cảnh ${sceneIdx}: ${clean}` : `Bước ${step}: ${clean}`
+}
+
+/** Báo lỗi theo định dạng chuẩn, kèm nút "Xem" nhảy tới đúng bước (và dự án) đó. */
+export function toastStepError(input: {
+  step: number
+  sceneIdx?: number | null
+  projectId?: string
+  error: unknown
+  detail?: string
+}): void {
+  const message = formatStepError(input.step, input.sceneIdx ?? null, errorText(input.error))
+  toast({
+    kind: 'error',
+    message,
+    detail: input.detail,
+    action: input.projectId
+      ? {
+          label: 'Xem',
+          onClick: () => navigate({ name: 'project', projectId: input.projectId!, step: input.step })
+        }
+      : undefined
+  })
 }
