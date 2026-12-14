@@ -633,9 +633,9 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                     />
                     Firefly chiếu trực tiếp
                   </div>
-                  <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-border/70 bg-text/[0.03]">
+                  <div className="relative mx-auto aspect-video w-full max-w-[696px] overflow-hidden rounded-lg border border-border/70 bg-text/[0.03]">
                     {screen ? (
-                      <img src={screen} alt={`Màn hình Firefly cảnh ${scene.idx}`} className="h-full w-full object-contain" />
+                      <img src={screen} alt={`Màn hình Firefly cảnh ${scene.idx}`} className="h-full w-full object-contain" draggable={false} />
                     ) : (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-faint">
                         {busy ? (
@@ -654,7 +654,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                   </div>
                   <div
                     className={cn(
-                      'mt-2 flex items-center gap-2 rounded-lg border px-3 py-2 text-[11px]',
+                      'mx-auto mt-1.5 flex w-full max-w-[696px] items-center gap-2 rounded-lg border px-3 py-2 text-[11px]',
                       scene.logoStatus === 'loi' || item?.status === 'loi'
                         ? 'border-danger/30 bg-danger/[0.07] text-danger'
                         : 'border-border/70 bg-text/[0.02] text-muted'
