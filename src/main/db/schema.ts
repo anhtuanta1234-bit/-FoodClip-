@@ -22,7 +22,8 @@ export const COLUMN_MIGRATIONS: Array<{ table: string; column: string; ddl: stri
   { table: 'projects', column: 'video_message', ddl: 'ALTER TABLE projects ADD COLUMN video_message TEXT' },
   { table: 'scenes', column: 'logo_status', ddl: "ALTER TABLE scenes ADD COLUMN logo_status TEXT NOT NULL DEFAULT 'chua'" },
   { table: 'scenes', column: 'logo_image_path', ddl: 'ALTER TABLE scenes ADD COLUMN logo_image_path TEXT' },
-  { table: 'scenes', column: 'logo_note', ddl: 'ALTER TABLE scenes ADD COLUMN logo_note TEXT' }
+  { table: 'scenes', column: 'logo_note', ddl: 'ALTER TABLE scenes ADD COLUMN logo_note TEXT' },
+  { table: 'scenes', column: 'logo_chosen', ddl: "ALTER TABLE scenes ADD COLUMN logo_chosen INTEGER NOT NULL DEFAULT 0" }
 ]
 
 export const SCHEMA_SQL = `
@@ -77,7 +78,8 @@ CREATE TABLE IF NOT EXISTS scenes (
   flow_note TEXT,
   logo_status TEXT NOT NULL DEFAULT 'chua',
   logo_image_path TEXT,
-  logo_note TEXT
+  logo_note TEXT,
+  logo_chosen INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_scenes_project ON scenes(project_id, idx);
 

@@ -73,6 +73,7 @@ interface SceneRow {
   logo_status: string | null
   logo_image_path: string | null
   logo_note: string | null
+  logo_chosen: number | null
 }
 
 function parseStepStatus(raw: string): StepStatus[] {
@@ -224,7 +225,8 @@ function toScene(row: SceneRow): Scene {
     logoStatus,
     logoImagePath: row.logo_image_path,
     logoImageUrl: mediaUrlFor(row.logo_image_path),
-    logoNote: row.logo_note
+    logoNote: row.logo_note,
+    logoChosen: row.logo_chosen === 1
   }
 }
 

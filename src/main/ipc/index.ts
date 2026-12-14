@@ -89,6 +89,7 @@ import {
   confirmFireflyStep,
   closeFireflyChrome,
   resetFireflyScene,
+  chooseFireflyScene,
   switchFireflyAccount,
   resumeFirefly,
   stopFireflyAll,
@@ -448,6 +449,11 @@ export function registerIpc(): void {
   handle<string, Scene | null>(IPC.fireflyReset, (sceneId) => {
     requireRoot()
     return resetFireflyScene(sceneId)
+  })
+
+  handle<string, Scene | null>(IPC.fireflyPick, (sceneId) => {
+    requireRoot()
+    return chooseFireflyScene(sceneId)
   })
 
   handle<FlowRunInput, FlowImage[]>(IPC.flowRun, async (input) => {

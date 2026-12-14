@@ -48,6 +48,7 @@ interface SceneRow {
   logo_status: string | null
   logo_image_path: string | null
   logo_note: string | null
+  logo_chosen: number | null
 }
 
 function parseImageList(raw: string | null): number[] {
@@ -114,7 +115,8 @@ function toScene(row: SceneRow): Scene {
     logoStatus,
     logoImagePath: row.logo_image_path,
     logoImageUrl: mediaUrlFor(row.logo_image_path),
-    logoNote: row.logo_note
+    logoNote: row.logo_note,
+    logoChosen: row.logo_chosen === 1
   }
 }
 
@@ -693,10 +695,12 @@ export function saveScenePromptVideo(sceneId: string, prompt: string | null): Sc
   return row ? { ...toScene(row), productImageUrl: mediaUrlFor(row.product_image_path) } : null
 }
 
-/** Lưu kết quả xoá logo của một cảnh. */
+/** Lưu kết quả xoá logo của một cảnh. Ảnh mới luôn ở trạng thái chưa được người dùng bấm Chọn. */
 export function saveSceneLogo(sceneId: string, status: FlowStatus, imagePath: string | null, note: string | null): Scene | null {
   getDb().run(
-    'UPDATE scenes SET logo_status = ?, logo_image_path = ?, logo_note = ? WHERE id = ?',
+    status === 'xong'
+      ? 'UPDATE scenes SET logo_status = ?, logo_image_path = ?, logo_note = ?, logo_chosen = 0 WHERE id = ?'
+      : 'UPDATE scenes SET logo_status = ?, logo_image_path = ?, logo_note = ? WHERE id = ?',
     status,
     imagePath,
     note,
@@ -706,9 +710,16 @@ export function saveSceneLogo(sceneId: string, status: FlowStatus, imagePath: st
   return row ? { ...toScene(row), productImageUrl: mediaUrlFor(row.product_image_path) } : null
 }
 
+/** Người dùng đã xem ảnh xoá logo và bấm "Chọn" (Bước 4, bước 6). */
+export function chooseSceneLogo(sceneId: string): Scene | null {
+  getDb().run('UPDATE scenes SET logo_chosen = 1 WHERE id = ?', sceneId)
+  const row = getDb().get<SceneRow>('SELECT * FROM scenes WHERE id = ?', sceneId)
+  return row ? { ...toScene(row), productImageUrl: mediaUrlFor(row.product_image_path) } : null
+}
+
 export function resetSceneLogo(sceneId: string): Scene | null {
   getDb().run(
-    "UPDATE scenes SET logo_status = 'chua', logo_image_path = NULL, logo_note = NULL WHERE id = ?",
+    "UPDATE scenes SET logo_status = 'chua', logo_image_path = NULL, logo_note = NULL, logo_chosen = 0 WHERE id = ?",
     sceneId
   )
   const row = getDb().get<SceneRow>('SELECT * FROM scenes WHERE id = ?', sceneId)

@@ -112,7 +112,11 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
   }, [project.id])
 
   const doneCount = scenes.filter((scene) => scene.logoStatus === 'xong' && scene.logoImagePath).length
-  const canConfirm = doneCount === scenes.length && scenes.length > 0 && !runningAll && !busyScene
+  const chosenCount = scenes.filter(
+    (scene) => scene.logoStatus === 'xong' && scene.logoImagePath && (scene.logoChosen || chosenScenes.has(scene.id))
+  ).length
+  const canConfirm =
+    scenes.length > 0 && chosenCount === scenes.length && !runningAll && !busyScene
   const logo = settings.data
   const region = logo
     ? `x ${logo.fireflyLogoX}% · y ${logo.fireflyLogoY}% · rộng ${logo.fireflyLogoW}% · cao ${logo.fireflyLogoH}%`
@@ -198,11 +202,28 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
   }
 
   const chooseScene = async (sceneId: string): Promise<void> => {
+    try {
+      const result = await api.firefly.choose(sceneId)
+      if (!result.ok) throw new Error(result.error.messageVi)
+    } catch (error) {
+      toastStepError({
+        step: 4,
+        sceneIdx: scenes.find((scene) => scene.id === sceneId)?.idx ?? null,
+        projectId: project.id,
+        error
+      })
+      return
+    }
     setChosenScenes((current) => new Set(current).add(sceneId))
-    const nextScenes = scenes.map((scene) => scene)
+    onChanged()
     const everyChosen =
-      nextScenes.length > 0 &&
-      nextScenes.every((scene) => (scene.id === sceneId ? true : chosenScenes.has(scene.id)) && scene.logoImagePath)
+      scenes.length > 0 &&
+      scenes.every(
+        (scene) =>
+          scene.logoStatus === 'xong' &&
+          scene.logoImagePath &&
+          (scene.id === sceneId || scene.logoChosen || chosenScenes.has(scene.id))
+      )
     toast({ kind: 'success', message: 'Đã chọn ảnh đã xóa logo cho cảnh này.' })
     if (everyChosen) {
       await confirm()
@@ -350,7 +371,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
             disabled={!canConfirm}
             loading={confirming}
             onClick={() => void confirm()}
-            disabledHint="Cần xoá logo đủ tất cả cảnh trước khi xác nhận."
+            disabledHint="Cần xoá logo và bấm Chọn đủ tất cả cảnh trước khi xác nhận."
             title="Kiểm tra ảnh từng cảnh rồi xác nhận sang bước Prompt video."
           >
             Xác nhận và sang Prompt video
@@ -526,7 +547,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
           const result = scene.logoImageUrl
           const screen = screens[scene.id] ?? item?.screenUrl ?? null
           const percent = item?.percent ?? null
-          const chosen = chosenScenes.has(scene.id)
+          const chosen = Boolean(scene.logoChosen || chosenScenes.has(scene.id))
           return (
             <div
               key={scene.id}

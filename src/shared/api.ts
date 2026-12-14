@@ -114,6 +114,7 @@ export interface FoodToolApi {
     confirm(projectId: string): Promise<ApiResult<Project>>
     close(): Promise<ApiResult<boolean>>
     reset(sceneId: string): Promise<ApiResult<Scene | null>>
+    choose(sceneId: string): Promise<ApiResult<Scene | null>>
     switchAccount(projectId: string): Promise<ApiResult<boolean>>
     resume(projectId: string): Promise<ApiResult<FireflyRunAllResult>>
     stopAll(projectId: string): Promise<ApiResult<boolean>>

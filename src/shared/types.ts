@@ -91,6 +91,8 @@ export interface Scene {
   logoImagePath: string | null
   logoImageUrl: string | null
   logoNote: string | null
+  /** Người dùng đã xem ảnh xóa logo và bấm "Chọn" (Bước 4, bước 6). */
+  logoChosen?: boolean
 }
 
 export interface GeminiRunResult {

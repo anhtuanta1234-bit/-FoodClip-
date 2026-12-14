@@ -5,14 +5,13 @@ import { FoodToolError } from '@shared/errors'
 import { IPC } from '@shared/ipc'
 import { getAllSettings } from './settings'
 import { getProjectById, completeStep } from './projects'
-import { projectScenes, chosenSceneImage, saveSceneLogo, resetSceneLogo } from './scenes'
+import { projectScenes, chosenSceneImage, saveSceneLogo, resetSceneLogo, chooseSceneLogo } from './scenes'
 import {
   openTab,
   closeTab,
   navigate,
   evaluate,
   waitFor,
-  uploadFiles,
   fetchImage,
   saveDataUrl,
   setDownloadDir,
@@ -139,21 +138,27 @@ async function pageState(page: BrowserPage): Promise<PageState> {
   return evaluate<PageState>(
     page,
     `(() => {
-      const body = document.body ? document.body.innerText : ''
+      ${HELPERS}
+      const body = pageText()
       const href = location.href
       const loginPage = /adobe\\.com\\/(login|signin|\\u0111\\u0103ng-nh\\u1eadp)/i.test(href) ||
-        (!document.querySelector('input[type="file"]') && /(\\u0111\\u0103ng nh\\u1eadp|sign in|log in|login)/i.test(body.slice(0, 1500)))
+        (!fileInput() && /(\\u0111\\u0103ng nh\\u1eadp|sign in|log in|login)/i.test(body.slice(0, 1500)))
       return {
         href,
         body: body.slice(0, 3000),
         loginPage,
-        hasFileInput: Boolean(document.querySelector('input[type="file"]')),
-        hasCanvas: Boolean(document.querySelector('canvas'))
+        hasFileInput: Boolean(fileInput()),
+        hasCanvas: Boolean(deepOne((el) => el.tagName === 'CANVAS' && seen(el)))
       }
     })()`
   )
 }
 
+/**
+ * Helper chạy trong trang Firefly. Toàn bộ giao diện Firefly nằm trong shadow DOM
+ * (document.body.innerText trống, querySelector không tới được) nên phải pierce
+ * mọi shadow root. DOM có 2 cây trùng nhau nên luôn chọn bản đang hiển thị (seen).
+ */
 const HELPERS = `
 const norm = (s) => (s || '')
   .normalize('NFD')
@@ -167,20 +172,50 @@ const seen = (el) => {
   const style = getComputedStyle(el);
   return rect.width > 1 && rect.height > 1 && style.visibility !== 'hidden' && style.display !== 'none';
 };
+const deepAll = (pred) => {
+  const out = [];
+  const walk = (root, depth) => {
+    if (!root || depth > 34) return;
+    for (const el of root.querySelectorAll('*')) {
+      if (pred(el)) out.push(el);
+      if (el.shadowRoot) walk(el.shadowRoot, depth + 1);
+    }
+  };
+  walk(document, 0);
+  return out;
+};
+const deepOne = (pred) => { const a = deepAll(pred); return a[a.length - 1] || null; };
+// DOM Firefly có 2 cây trùng nhau: luôn ưu tiên bản đang hiển thị thay vì bản cuối trong DOM.
+const byId = (id) => {
+  const a = deepAll((el) => el.id === id);
+  const vis = a.filter(seen);
+  return vis[vis.length - 1] || a[a.length - 1] || null;
+};
 const labelOf = (el) => norm(
   (el.innerText || '') + ' ' +
   (el.getAttribute('aria-label') || '') + ' ' +
   (el.getAttribute('title') || '') + ' ' +
   (el.getAttribute('data-testid') || '')
 );
+const pageText = () => deepAll((el) => el.children.length === 0)
+  .map((el) => (el.textContent || ''))
+  .join(' ')
+  .replace(/\\s+/g, ' ')
+  .slice(0, 8000);
+const fileInput = () => deepOne((el) => el.tagName === 'INPUT' && el.type === 'file');
+const isButtonLike = (el) => ['BUTTON', 'SP-BUTTON', 'SP-ACTION-BUTTON', 'SP-ACTION-MENU', 'SP-MENU-ITEM', 'A'].includes(el.tagName) || el.getAttribute('role') === 'button';
 const clickText = (patterns) => {
-  const nodes = Array.from(document.querySelectorAll('button,[role="button"],a,label,[role="tab"],li'));
+  const nodes = deepAll((el) => isButtonLike(el) && seen(el));
   for (const el of nodes) {
-    if (!seen(el)) continue;
     const text = labelOf(el);
     if (patterns.some((p) => text.includes(norm(p)))) { el.click(); return true; }
   }
   return false;
+};
+const dismissDialogs = () => {
+  // Hộp thoại "Không đủ dung lượng lưu trữ" của Firefly: bấm "Tiếp tục" để làm tiếp.
+  if (!/dung lượng lưu trữ|khong du dung luong/i.test(norm(pageText()))) return false;
+  return clickText(['Tiếp tục']);
 };
 `
 
@@ -190,49 +225,53 @@ async function clickText(page: BrowserPage, patterns: string[]): Promise<boolean
   )
 }
 
-/** Vào màn hình "Chỉnh sửa hình ảnh": bấm Hình ảnh ở thanh trái rồi chọn Chỉnh sửa hình ảnh. */
-async function openImageEditor(page: BrowserPage): Promise<void> {
-  const state = await pageState(page)
-  if (/chỉnh sửa ảnh/i.test(state.body) && /tải lên/i.test(state.body)) return
-  await clickText(page, ['Hình ảnh', 'Hinh anh'])
-  await delay(1200)
-  await clickText(page, ['Chỉnh sửa hình ảnh', 'Chinh sua hinh anh', 'Edit image'])
-  await delay(2500)
-}
-
-async function ensureFileInput(page: BrowserPage): Promise<void> {
-  const state = await pageState(page)
-  if (state.hasFileInput) return
-  await clickText(page, ['tải ảnh lên', 'tai anh len', 'upload', 'tải lên', 'tai len', 'chọn ảnh', 'chon anh'])
-  await delay(1500)
-  const after = await pageState(page)
-  if (!after.hasFileInput) {
-    throw pageError('Chưa thấy ô nhận ảnh của Firefly')
-  }
-}
-
 /** Đọc số lượt Firefly free còn lại hôm nay trên trang ("Hôm nay còn 0 lượt tạo"). */
 async function readFreeRemaining(page: BrowserPage): Promise<number | null> {
   return evaluate<number | null>(
     page,
     `(() => {
-      const text = document.body ? document.body.innerText : '';
+      ${HELPERS}
+      const text = pageText();
       const m = text.match(/còn\\s*(\\d+)\\s*lượt/i) || text.match(/(\\d+)\\s*lượt tạo/i);
       return m ? Number(m[1]) : null;
     })()`
   ).catch(() => null)
 }
 
+/** Đóng hộp thoại dung lượng lưu trữ của Firefly nếu đang hiện. */
+async function dismissFireflyDialogs(page: BrowserPage): Promise<boolean> {
+  return evaluate<boolean>(page, `(() => { ${HELPERS}; return dismissDialogs(); })()`).catch(() => false)
+}
+
 async function waitForEditor(page: BrowserPage): Promise<void> {
-  await waitFor<boolean>(
-    page,
-    `(() => {
-      const canvas = document.querySelector('canvas');
-      const images = Array.from(document.querySelectorAll('img')).filter((img) => img.naturalWidth > 200);
-      return Boolean(canvas) || images.length > 0;
-    })()`,
-    { timeoutMs: 60_000, description: 'khung sửa ảnh của Firefly' }
-  )
+  try {
+    await waitFor<boolean>(
+      page,
+      `(() => {
+        ${HELPERS}
+        const canvas = deepOne((el) => el.tagName === 'CANVAS' && seen(el) && el.width > 300 && el.height > 300);
+        const removeBtn = byId('remove-button');
+        return Boolean((canvas && removeBtn && seen(removeBtn)) || (removeBtn && seen(removeBtn)));
+      })()`,
+      { timeoutMs: 90_000, description: 'khung sửa ảnh của Firefly' }
+    )
+  } catch (error) {
+    const dump = await evaluate<string>(
+      page,
+      `(() => {
+        ${HELPERS}
+        const canvases = deepAll((el) => el.tagName === 'CANVAS').map((c) => {
+          const r = c.getBoundingClientRect();
+          return (c.className || 'none') + ' ' + c.width + 'x' + c.height + '@' + Math.round(r.width) + 'x' + Math.round(r.height) + ' vis=' + seen(c);
+        });
+        const removes = deepAll((el) => el.id === 'remove-button').map((el) => 'vis=' + seen(el));
+        const texts = [...new Set(deepAll((el) => el.children.length === 0 && seen(el)).map((el) => (el.textContent || '').replace(/\\s+/g, ' ').trim()).filter(Boolean))].slice(0, 25);
+        return JSON.stringify({ href: location.href, canvases, removes, texts });
+      })()`
+    ).catch(() => 'no-dump')
+    logger.warn('firefly', 'Chờ khung sửa ảnh quá lâu', { dump })
+    throw error
+  }
   await delay(2000)
 }
 
@@ -241,20 +280,33 @@ interface EditorBox {
   y: number
   width: number
   height: number
+  /** Kích thước ảnh thật (px) để đổi cỡ cọ màn hình theo tỉ lệ zoom. */
+  cw?: number
+  ch?: number
 }
 
 async function editorBox(page: BrowserPage): Promise<EditorBox> {
   const box = await evaluate<EditorBox | null>(
     page,
     `(() => {
-      const candidates = [];
-      for (const canvas of document.querySelectorAll('canvas')) {
-        const rect = canvas.getBoundingClientRect();
-        if (rect.width > 120 && rect.height > 120) candidates.push({ x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+      ${HELPERS}
+      // Khung ảnh đúng là lớp cọ #brush-interaction-layer / canvas.mask-canvas (ảnh dọc 9:16).
+      // Trang còn có canvas ngang trang trí lớn hơn nên không được chọn theo diện tích thuần.
+      const layer = deepOne((el) => el.id === 'brush-interaction-layer' && seen(el));
+      const mask = deepOne((el) => el.tagName === 'CANVAS' && (el.className || '').includes('mask') && seen(el));
+      if (layer || mask) {
+        const host = layer || mask;
+        const rect = host.getBoundingClientRect();
+        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, cw: mask ? mask.width : 0, ch: mask ? mask.height : 0 };
       }
-      for (const img of document.querySelectorAll('img')) {
+      const candidates = [];
+      for (const canvas of deepAll((el) => el.tagName === 'CANVAS' && seen(el))) {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width > 120 && rect.height > 120 && rect.height >= rect.width) candidates.push({ x: rect.x, y: rect.y, width: rect.width, height: rect.height, cw: canvas.width, ch: canvas.height });
+      }
+      for (const img of deepAll((el) => el.tagName === 'IMG' && seen(el))) {
         const rect = img.getBoundingClientRect();
-        if (rect.width > 200 && rect.height > 200 && img.naturalWidth > 300) candidates.push({ x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+        if (rect.width > 150 && rect.height > 150 && img.naturalWidth > 300 && rect.height >= rect.width) candidates.push({ x: rect.x, y: rect.y, width: rect.width, height: rect.height, cw: img.naturalWidth, ch: img.naturalHeight });
       }
       candidates.sort((a, b) => b.width * b.height - a.width * a.height);
       return candidates[0] || null;
@@ -307,9 +359,11 @@ async function paintLogoRegion(page: BrowserPage, box: EditorBox): Promise<void>
   const right = left + region.w * box.width
   const bottom = top + region.h * box.height
   const brush = Math.max(6, Math.min(80, settings.fireflyBrush))
-  const step = Math.max(6, brush * 0.55)
-  const rows = Math.max(1, Math.ceil((bottom - top) / step))
-  const cols = Math.max(1, Math.ceil((right - left) / step))
+  // Cỡ cọ Firefly tính theo piksel ảnh thật; trên màn hình phải co theo tỉ lệ zoom hiện tại.
+  const scale = box.cw && box.cw > 0 ? box.width / box.cw : 1
+  const screenBrush = Math.max(1.5, brush * scale)
+  const step = Math.max(2, screenBrush * 0.55)
+  void step
 
   const mouse = async (
     type: 'mousePressed' | 'mouseMoved' | 'mouseReleased',
@@ -324,120 +378,351 @@ async function paintLogoRegion(page: BrowserPage, box: EditorBox): Promise<void>
     )
   }
 
-  // Quét từng hàng bằng nét cọ liền như tay người dùng, đúng vùng logo đã khai báo.
-  for (let row = 0; row < rows; row += 1) {
-    const y = Math.min(bottom, top + row * step + step / 2)
-    await mouse('mousePressed', left, y, 1)
-    const moves = Math.max(2, cols)
-    for (let col = 1; col <= moves; col += 1) {
-      const x = Math.min(right, left + (col / moves) * Math.max(1, right - left))
-      await mouse('mouseMoved', x, y, 1)
+  // Chẩn đoán lớp thật nằm dưới tâm vùng logo để chắc chắn tọa độ chấm đúng canvas cọ.
+  const hitInfo = await evaluate<string>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const cx = ${JSON.stringify(Math.round((left + right) / 2))}, cy = ${JSON.stringify(Math.round((top + bottom) / 2))};
+      const chain = [];
+      let root = document;
+      for (let i = 0; i < 16; i++) {
+        const el = root.elementFromPoint ? root.elementFromPoint(cx, cy) : null;
+        if (!el) break;
+        chain.push(el.tagName.toLowerCase() + '#' + (el.id || '') + '.' + String(el.className || '').slice(0, 30) + ' pe=' + getComputedStyle(el).pointerEvents);
+        if (el.shadowRoot) root = el.shadowRoot; else break;
+      }
+      const layer = deepOne((el) => el.id === 'brush-interaction-layer');
+      const lr = layer ? layer.getBoundingClientRect() : null;
+      const mask = deepOne((el) => el.tagName === 'CANVAS' && (el.className || '').includes('mask'));
+      const mr = mask ? mask.getBoundingClientRect() : null;
+      return JSON.stringify({
+        chain,
+        layer: lr ? Math.round(lr.x) + ',' + Math.round(lr.y) + ' ' + Math.round(lr.width) + 'x' + Math.round(lr.height) + ' pe=' + getComputedStyle(layer).pointerEvents : 'missing',
+        mask: mr ? Math.round(mr.x) + ',' + Math.round(mr.y) + ' ' + Math.round(mr.width) + 'x' + Math.round(mr.height) + ' backing=' + mask.width + 'x' + mask.height : 'missing'
+      });
+    })()`
+  ).catch(() => 'no-hit-info')
+  logger.info('firefly', 'Điểm chạm vùng logo', { hitInfo, box: { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height), cw: box.cw } })
+
+  // Hover vào vùng chấm trước để Firefly khởi tạo con trỏ cọ.
+  await mouse('mouseMoved', left, top, 0)
+  await delay(400)
+
+  // Chấm thẳng cọ vào vùng logo: từng điểm bấm-thả phủ kín vùng, không rê qua lại.
+  const stampStep = Math.max(2, screenBrush * 0.6)
+  for (let y = top + stampStep / 2; y < bottom; y += stampStep) {
+    for (let x = left + stampStep / 2; x < right; x += stampStep) {
+      await mouse('mouseMoved', x, y, 0)
+      await mouse('mousePressed', x, y, 1)
+      await delay(30)
+      await mouse('mouseReleased', x, y, 0)
     }
-    await mouse('mouseReleased', right, y, 0)
   }
   // Chấm thêm một điểm ở tâm vùng logo cho chắc chắn.
   await mouse('mousePressed', (left + right) / 2, (top + bottom) / 2, 1)
   await mouse('mouseReleased', (left + right) / 2, (top + bottom) / 2, 0)
   await delay(800)
+
+  // Kiểm chứng Firefly đã nhận nét chấm trên mask canvas; nếu chưa, bắn PointerEvent
+  // trực tiếp vào lớp tương tác cọ (#brush-interaction-layer trong shadow DOM).
+  const painted = await evaluate<number>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const c = deepOne((el) => el.tagName === 'CANVAS' && (el.className || '').includes('mask'));
+      if (!c) return -2;
+      try {
+        const ctx = c.getContext('2d');
+        if (!ctx) return -3;
+        const d = ctx.getImageData(0, 0, c.width, c.height).data;
+        let n = 0;
+        for (let i = 3; i < d.length; i += 4) if (d[i] > 10) n += 1;
+        return n;
+      } catch { return -3; }
+    })()`
+  ).catch(() => -1)
+  logger.info('firefly', 'Kết quả chấm vùng logo (số pixel mask)', { painted, step })
+  if (painted <= 0) {
+    await evaluate<boolean>(
+      page,
+      `(() => {
+        ${HELPERS}
+        const layer = deepOne((el) => el.id === 'brush-interaction-layer');
+        if (!layer) return false;
+        const fire = (type, x, y, buttons) => {
+          const opts = { bubbles: true, composed: true, cancelable: true, clientX: x, clientY: y, screenX: x, screenY: y, button: 0, buttons, pointerId: 7, pointerType: 'mouse', isPrimary: true, width: 1, height: 1, pressure: buttons ? 0.5 : 0 };
+          layer.dispatchEvent(new PointerEvent(type, opts));
+        };
+        const L = ${JSON.stringify(Math.round(left))}, T = ${JSON.stringify(Math.round(top))}, R = ${JSON.stringify(Math.round(right))}, B = ${JSON.stringify(Math.round(bottom))};
+        const st = Math.max(2, ${JSON.stringify(Math.round(step))});
+        fire('pointerover', L, T, 0);
+        for (let y = T + st / 2; y < B; y += st) {
+          for (let x = L + st / 2; x < R; x += st) {
+            fire('pointerdown', x, y, 1);
+            fire('pointerup', x, y, 0);
+          }
+        }
+        return true;
+      })()`
+    ).catch(() => false)
+    await delay(800)
+  }
 }
 
 /** Cắt ảnh theo tỉ lệ 9:16: Cắt và mở rộng → Thêm → 9:16 → Cắt. */
 async function applyCrop916(page: BrowserPage): Promise<void> {
-  const toolClicked = await clickText(page, ['Cắt và mở rộng', 'Cat va mo rong', 'Crop and expand', 'crop'])
+  const toolClicked = await evaluate<boolean>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const btn = byId('expand-button');
+      if (btn && seen(btn)) { btn.click(); return true; }
+      return clickText(['Cắt và mở rộng']);
+    })()`
+  ).catch(() => false)
   if (!toolClicked) return
-  await delay(1000)
+  await delay(1800)
 
-  // Bấm nút "Thêm" ở thanh dưới cùng để mở danh sách tỉ lệ.
-  await evaluate<boolean>(page, `(() => {
-    ${HELPERS}
-    const buttons = Array.from(document.querySelectorAll('button,[role="button"]')).filter(seen);
-    const bottom = buttons.filter((el) => {
-      const r = el.getBoundingClientRect();
-      return r.top > window.innerHeight * 0.55 && (el.innerText || '').trim().startsWith('Thêm');
-    });
-    const add = bottom[bottom.length - 1];
-    if (add) { add.click(); return true; }
-    return false;
-  })()`).catch(() => false)
-  await delay(1000)
+  // sp-picker "Thêm" chứa các tỉ lệ phụ (9:16 nằm trong menu của picker, không lộ ra DOM thường).
+  // Đặt thẳng value='9:16' lên picker rồi phát sự kiện change là cách Adobe nhận tỉ lệ.
+  const ratioSet = await evaluate<boolean>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const pickers = deepAll((el) => el.tagName === 'SP-PICKER' && (el.getAttribute('aria-label') || '') === 'Thêm' && seen(el));
+      const picker = pickers[pickers.length - 1];
+      if (!picker) return false;
+      if (picker.open) picker.click();
+      picker.value = '9:16';
+      picker.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+      return picker.value === '9:16';
+    })()`
+  ).catch(() => false)
+  await delay(900)
+  if (!ratioSet) return
 
-  const ratioPicked = await evaluate<boolean>(page, `(() => {
-    ${HELPERS}
-    const nodes = Array.from(document.querySelectorAll('button,[role="menuitem"],[role="option"],[role="button"],label,div')).filter(seen);
-    const option = nodes.find((el) => (el.innerText || '').trim() === '9:16');
-    if (option) { option.click(); return true; }
-    return clickText(['9:16']);
-  })()`).catch(() => false)
-  await delay(800)
-  if (!ratioPicked) return
-
-  // Bấm Cắt để áp dụng (nút ở thanh dưới cùng, tránh nhầm nút công cụ cùng tên).
-  const applied = await evaluate<boolean>(page, `(() => {
-    ${HELPERS}
-    const buttons = Array.from(document.querySelectorAll('button,[role="button"]')).filter(seen);
-    const bottom = buttons.filter((el) => {
-      const r = el.getBoundingClientRect();
-      return r.top > window.innerHeight * 0.55 && (el.innerText || '').trim() === 'Cắt';
-    });
-    const apply = bottom[bottom.length - 1];
-    if (apply) { apply.click(); return true; }
-    return false;
-  })()`).catch(() => false)
-  if (!applied) await clickText(page, ['Áp dụng', 'Hoàn tất', 'Xong', 'Done'])
+  // Bấm Cắt để áp dụng (sp-button ở thanh dưới, tránh nhầm nút công cụ "Cắt và mở rộng").
+  const applied = await evaluate<boolean>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const byExact = deepAll((el) => isButtonLike(el) && seen(el) && (el.innerText || '').trim() === 'Cắt');
+      const bottom = byExact.filter((el) => el.getBoundingClientRect().top > window.innerHeight * 0.5);
+      const btn = bottom[bottom.length - 1] || byExact[byExact.length - 1];
+      if (btn) { btn.click(); return true; }
+      const gen = byId('generative-expand-generate-button');
+      if (gen && seen(gen)) { gen.click(); return true; }
+      return false;
+    })()`
+  ).catch(() => false)
   await delay(1500)
+
+  // Nếu Firefly hỏi xác nhận cắt thì xác nhận luôn.
+  await evaluate<boolean>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const ok = deepAll((el) => isButtonLike(el) && seen(el) && (el.innerText || '').trim() === 'Xác nhận cắt');
+      const btn = ok[ok.length - 1];
+      if (btn) { btn.click(); return true; }
+      return false;
+    })()`
+  ).catch(() => false)
+  void applied
+  await delay(1800)
+  await dismissFireflyDialogs(page)
+
+  // Đóng panel cắt nếu còn mở (bấm lại nút công cụ) để panel Chấm sửa không bị che.
+  await evaluate<boolean>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const pickers = deepAll((el) => el.tagName === 'SP-PICKER' && (el.getAttribute('aria-label') || '') === 'Thêm' && seen(el));
+      if (pickers.length === 0) return false;
+      const btn = byId('expand-button');
+      if (btn && seen(btn)) { btn.click(); return true; }
+      return false;
+    })()`
+  ).catch(() => false)
+  await delay(800)
+}
+
+/** Mở công cụ "Chấm sửa và xóa" và kiểm chứng panel cọ đã hiện; thử lại tối đa 6 lần. */
+async function openRemoveTool(page: BrowserPage): Promise<void> {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    await evaluate<boolean>(
+      page,
+      `(() => {
+        ${HELPERS}
+        const btn = byId('remove-button');
+        if (btn && seen(btn)) { btn.click(); return true; }
+        return clickText(['Chấm sửa và xóa']);
+      })()`
+    ).catch(() => false)
+    await delay(2000)
+    const opened = await evaluate<boolean>(
+      page,
+      `(() => {
+        ${HELPERS}
+        const trig = byId('gen-remove-brush-settings-trigger');
+        return Boolean(trig && seen(trig));
+      })()`
+    ).catch(() => false)
+    if (opened) return
+    await dismissFireflyDialogs(page)
+  }
+  throw pageError('Không mở được công cụ Chấm sửa và xóa trên Firefly')
 }
 
 /** Đặt cỡ cọ trên Firefly đúng theo thông số trong tool (vd tool để 20px thì Firefly chọn 20px). */
 async function setBrushSize(page: BrowserPage, px: number): Promise<void> {
-  // Mở bảng cỡ cọ bằng nút đang hiển thị số px hiện tại.
-  await evaluate<boolean>(page, `(() => {
-    ${HELPERS}
-    const buttons = Array.from(document.querySelectorAll('button,[role="button"]')).filter(seen);
-    const sizeBtn = buttons.find((el) => /brush|cọ|kich thuoc co/.test(labelOf(el))) ||
-      buttons.find((el) => /^\\d+(\\s*px)?$/i.test((el.innerText || '').trim()));
-    if (sizeBtn) { sizeBtn.click(); return true; }
-    return false;
-  })()`).catch(() => false)
-  await delay(700)
+  const target = Math.max(5, Math.min(128, Math.round(px)))
+  // Mở popover cài đặt cọ bằng nút trigger đang hiển thị số px hiện tại.
+  await evaluate<boolean>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const trig = byId('gen-remove-brush-settings-trigger');
+      if (trig && seen(trig)) { trig.click(); return true; }
+      return clickText(['Cài đặt cọ vẽ']);
+    })()`
+  ).catch(() => false)
+  await delay(900)
 
-  await evaluate<boolean>(page, `(() => {
-    ${HELPERS}
-    const target = ${px};
-    const ranges = Array.from(document.querySelectorAll('input[type="range"]')).filter(seen);
-    if (ranges.length === 0) return false;
-    // Thanh trượt đầu tiên trong bảng cỡ cọ là "Kích thước cọ".
-    const range = ranges[0];
-    const max = Number(range.max) || 256;
-    const value = Math.max(Number(range.min) || 1, Math.min(max, target));
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-    if (setter) setter.call(range, String(value));
-    else range.value = String(value);
-    range.dispatchEvent(new Event('input', { bubbles: true }));
-    range.dispatchEvent(new Event('change', { bubbles: true }));
-    return true;
-  })()`).catch(() => false)
-  await delay(500)
+  const applyOnce = async (): Promise<void> => {
+    await evaluate<boolean>(
+      page,
+      `(() => {
+        ${HELPERS}
+        const target = ${target};
+        // Đường chuẩn: firefly-slider[label="Kích thước cọ"] -> sp-slider -> input[type=range] (đều trong shadow DOM).
+        let range = null;
+        const sliders = deepAll((el) => el.tagName.toLowerCase() === 'firefly-slider' && el.getAttribute('label') === 'Kích thước cọ');
+        for (const s of sliders) {
+          const host = s.shadowRoot ? s.shadowRoot.querySelector('sp-slider') : null;
+          const input = host && host.shadowRoot ? host.shadowRoot.querySelector('input[type="range"]') : null;
+          if (input) range = input;
+        }
+        if (!range) {
+          const ranges = deepAll((el) => el.tagName === 'INPUT' && el.type === 'range');
+          range = ranges[0] || null;
+        }
+        if (!range) return false;
+        const max = Number(range.max) || 128;
+        const min = Number(range.min) || 5;
+        const value = Math.max(min, Math.min(max, target));
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        if (setter) setter.call(range, String(value));
+        else range.value = String(value);
+        range.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        range.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+        return true;
+      })()`
+    ).catch(() => false)
+    await delay(600)
+  }
+
+  const readActual = async (): Promise<string> =>
+    evaluate<string>(
+      page,
+      `(() => {
+        ${HELPERS}
+        const trig = byId('gen-remove-brush-settings-trigger');
+        if (!trig) return '';
+        const aria = trig.getAttribute('aria-label') || '';
+        const m = aria.match(/(\\d+)\\s*px/);
+        if (m) return m[1];
+        const val = deepOne((el) => (el.className || '').toString().includes('brush-size-value'));
+        return val ? (val.textContent || '').trim() : '';
+      })()`
+    ).catch(() => '')
+
+  await applyOnce()
+  let actual = await readActual()
+  if (actual && Number(actual) !== target) {
+    await applyOnce()
+    actual = await readActual()
+  }
+  if (actual && Number(actual) !== target) {
+    throw pageError(`Không đặt được cỡ cọ ${target}px trên Firefly (đang là ${actual}px)`)
+  }
+  // Đóng popover cọ bằng cách bấm lại trigger.
+  await evaluate<boolean>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const trig = byId('gen-remove-brush-settings-trigger');
+      if (trig && seen(trig)) { trig.click(); return true; }
+      return false;
+    })()`
+  ).catch(() => false)
+  await delay(400)
 }
 
-/** Bấm nút Xóa để Firefly tạo sinh xoá vùng đã đánh dấu. */
+/** Bấm nút tạo sinh để Firefly xoá vùng đã chấm (nút hiện trong gen-remove-actions sau khi chấm). */
 async function clickEraseGenerate(page: BrowserPage): Promise<void> {
-  const clicked = await evaluate<boolean>(page, `(() => {
-    ${HELPERS}
-    const buttons = Array.from(document.querySelectorAll('button,[role="button"]')).filter(seen);
-    const bottom = buttons.filter((el) => {
-      const r = el.getBoundingClientRect();
-      const t = (el.innerText || '').trim();
-      return r.top > window.innerHeight * 0.55 && t === 'Xóa';
-    });
-    const erase = bottom[bottom.length - 1];
-    if (erase) { erase.click(); return true; }
-    return false;
-  })()`).catch(() => false)
-  if (!clicked) {
-    const fallback = await clickText(page, ['Xóa', 'sinh ảnh', 'tạo', 'generate'])
-    if (!fallback) throw pageError('Không bấm được nút Xóa trên Firefly')
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const clicked = await evaluate<boolean>(
+      page,
+      `(() => {
+        ${HELPERS}
+        const skipIds = ['remove-button', 'remove_background-button', 'remove-background-button', 'upscale-button', 'expand-button'];
+        const match = (el) => {
+          if (!isButtonLike(el) || !seen(el) || skipIds.includes(el.id)) return false;
+          if (el.disabled || el.hasAttribute('disabled')) return false;
+          const t = ((el.innerText || '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('data-testid') || '') + ' ' + (el.id || '')).replace(/\\s+/g, ' ').trim();
+          return /xóa tạo sinh|tạo sinh|sinh ảnh|generate|gen-remove.*(run|apply|submit|action)|erase/i.test(t) || t === 'Xóa';
+        };
+        // Ưu tiên nút trong cụm hành động gen-remove (chỉ xuất hiện khi đã có vùng chọn).
+        const host = deepOne((el) => el.tagName.toLowerCase() === 'firefly-image-editor-gen-remove-actions');
+        if (host && host.shadowRoot) {
+          const inside = Array.from(host.shadowRoot.querySelectorAll('*')).filter(match);
+          // Nút có thể lồng thêm một lớp shadow nữa.
+          if (inside.length === 0) {
+            const walk = (root, d, acc) => { if (!root || d > 6) return; for (const el of root.querySelectorAll('*')) { if (match(el)) acc.push(el); if (el.shadowRoot) walk(el.shadowRoot, d + 1, acc); } };
+            walk(host.shadowRoot, 0, inside);
+          }
+          const btn = inside[inside.length - 1];
+          if (btn) { btn.click(); return true; }
+          // Cụm actions chỉ xuất hiện khi đã có vùng chọn: nút bấm được nhìn thấy trong đó
+          // chính là nút tạo sinh dù nhãn chữ khác dự đoán.
+          const anyBtn = Array.from(host.shadowRoot.querySelectorAll('*')).filter((el) => isButtonLike(el) && seen(el) && !el.disabled && !el.hasAttribute('disabled'));
+          const last = anyBtn[anyBtn.length - 1];
+          if (last) { last.click(); return true; }
+        }
+        const all = deepAll(match).filter((el) => el.getBoundingClientRect().top > window.innerHeight * 0.5);
+        const btn = all[all.length - 1];
+        if (btn) { btn.click(); return true; }
+        return false;
+      })()`
+    ).catch(() => false)
+    if (clicked) {
+      await delay(1500)
+      return
+    }
+    await delay(800)
   }
-  await delay(1500)
+  const dump = await evaluate<string>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const less = deepOne((el) => el.getAttribute('data-testid') === 'gen-remove-select-less-button');
+      const host = deepOne((el) => el.tagName.toLowerCase() === 'firefly-image-editor-gen-remove-actions');
+      const hostInfo = host ? (() => {
+        const r = host.getBoundingClientRect();
+        const nodes = [];
+        const walk = (root, d) => { if (!root || d > 8) return; for (const el of root.querySelectorAll('*')) { const t = ((el.innerText || '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('data-testid') || '')).replace(/\\s+/g, ' ').trim(); if (t) nodes.push(el.tagName.toLowerCase() + '#' + (el.id || '') + ' "' + t.slice(0, 60) + '"'); if (el.shadowRoot) walk(el.shadowRoot, d + 1); } };
+        walk(host.shadowRoot || host, 0);
+        return Math.round(r.width) + 'x' + Math.round(r.height) + ' :: ' + [...new Set(nodes)].slice(0, 15).join(' | ');
+      })() : 'no-host';
+      const bottomBtns = deepAll((el) => isButtonLike(el) && seen(el) && el.getBoundingClientRect().top > window.innerHeight * 0.6)
+        .map((el) => el.tagName.toLowerCase() + '#' + (el.id || '') + ' "' + ((el.innerText || '') + ' ' + (el.getAttribute('aria-label') || '')).replace(/\\s+/g, ' ').trim().slice(0, 40) + '" dis=' + (el.disabled || el.hasAttribute('disabled')));
+      return JSON.stringify({ lessDisabled: less ? Boolean(less.disabled || less.hasAttribute('disabled')) : 'missing', hostInfo, bottomBtns: [...new Set(bottomBtns)].slice(0, 20) });
+    })()`
+  ).catch(() => 'no-dump')
+  logger.warn('firefly', 'Không thấy nút tạo sinh sau khi chấm', { dump })
+  throw pageError('Không thấy nút tạo sinh xóa logo trên Firefly sau khi chấm vùng')
 }
 
 interface ResultImage {
@@ -450,24 +735,46 @@ async function listResultImages(page: BrowserPage, baseline: number): Promise<Re
   return evaluate<ResultImage[]>(
     page,
     `(() => {
-      const images = Array.from(document.querySelectorAll('img'))
-        .filter((img) => img.naturalWidth >= 300 && img.naturalHeight >= 300)
-        .filter((img) => {
-          const src = img.currentSrc || img.src || '';
-          return src.startsWith('blob:') || src.startsWith('data:') || src.startsWith('http');
-        })
-        .map((img) => ({ src: img.currentSrc || img.src, width: img.naturalWidth, height: img.naturalHeight }));
+      ${HELPERS}
+      const images = deepAll((el) => el.tagName === 'IMG' && el.naturalWidth >= 300 && el.naturalHeight >= 300)
+        .map((img) => ({ src: img.currentSrc || img.src || '', width: img.naturalWidth, height: img.naturalHeight }))
+        .filter((img) => img.src.startsWith('blob:') || img.src.startsWith('data:') || img.src.startsWith('http'));
       return images.slice(${baseline});
     })()`
   )
 }
 
+/** Dấu vân tay ảnh trên các canvas đang hiển thị để phát hiện ảnh đã thay đổi sau tạo sinh. */
+async function canvasFingerprint(page: BrowserPage): Promise<number> {
+  return evaluate<number>(
+    page,
+    `(() => {
+      ${HELPERS}
+      let sum = 0;
+      const canvases = deepAll((el) => el.tagName === 'CANVAS' && seen(el) && el.width > 150 && el.height > 150);
+      for (const c of canvases) {
+        try {
+          const ctx = c.getContext('2d');
+          if (!ctx) continue;
+          const d = ctx.getImageData(0, 0, c.width, c.height).data;
+          for (let i = 0; i < d.length; i += 401) sum = (sum + d[i] + d[i + 1] + d[i + 2]) % 1000000007;
+          sum = (sum + c.width * 31 + c.height) % 1000000007;
+        } catch { /* canvas bị khóa không đọc được thì bỏ qua */ }
+      }
+      return sum;
+    })()`
+  ).catch(() => -1)
+}
+
 async function waitForResult(
   page: BrowserPage,
   baseline: number,
-  shouldStop?: () => boolean
+  shouldStop?: () => boolean,
+  baselinePrint?: number
 ): Promise<ResultImage> {
   const deadline = Date.now() + 300_000
+  let lastPrint = -1
+  let stableCount = 0
   while (Date.now() < deadline) {
     if (shouldStop?.()) {
       throw new FoodToolError('UNKNOWN', { messageVi: 'Đã dừng theo yêu cầu của bạn.' })
@@ -478,19 +785,103 @@ async function waitForResult(
       const latest = await listResultImages(page, baseline).catch(() => images)
       return latest[latest.length - 1] ?? images[images.length - 1]!
     }
-    // Firefly báo hoàn tất quá trình tạo sinh xoá logo.
-    const doneText = await evaluate<boolean>(
+    // Firefly báo hoàn tất quá trình tạo sinh / hết lượt free (đọc chữ xuyên shadow DOM).
+    const probe = await evaluate<{ done: boolean; quota: boolean }>(
       page,
-      `(() => /(quá trình.*hoàn tất|tạo sinh.*hoàn tất|hoàn tất quá trình|generation complete|complete)/i.test(document.body ? document.body.innerText : ''))()`
-    ).catch(() => false)
-    if (doneText) {
+      `(() => {
+        ${HELPERS}
+        const t = pageText();
+        return {
+          done: /(quá trình tạo sinh.*hoàn thành|tạo sinh.*hoàn tất|hoàn thành quá trình tạo sinh|generation complete|generative.*complete)/i.test(t),
+          quota: /(hết lượt|không còn lượt|đã hết.*lượt tạo|còn\\s*0\\s*lượt)/i.test(t)
+        };
+      })()`
+    ).catch(() => ({ done: false, quota: false }))
+    if (probe.quota) {
+      throw new FoodToolError('FIREFLY_QUOTA', {
+        messageVi: 'Gmail hiện tại đã hết lượt Firefly free hôm nay. Hãy bấm "Đổi Gmail" rồi bấm "Tiếp tục".',
+        fixHint: 'Bấm "Đổi Gmail", đăng nhập Gmail mới rồi bấm "Tiếp tục" để chạy tiếp đúng cảnh này.'
+      })
+    }
+    if (probe.done) {
       await delay(2000)
       const latest = await listResultImages(page, 0).catch(() => [] as ResultImage[])
       if (latest.length > 0) return latest[latest.length - 1]!
+      // Kết quả có thể chỉ nằm trên canvas (không phải <img>); tải xuống vẫn lấy được ảnh mới.
+      return { src: '', width: 0, height: 0 }
+    }
+    // Dự phòng: ảnh trên canvas đã đổi so với trước tạo sinh và đứng yên trở lại.
+    if (baselinePrint !== undefined && baselinePrint >= 0) {
+      const printNow = await canvasFingerprint(page).catch(() => -1)
+      if (printNow >= 0 && printNow !== baselinePrint) {
+        if (printNow === lastPrint) {
+          stableCount += 1
+          if (stableCount >= 2) {
+            const latest = await listResultImages(page, 0).catch(() => [] as ResultImage[])
+            return latest[latest.length - 1] ?? { src: '', width: 0, height: 0 }
+          }
+        } else {
+          stableCount = 0
+          lastPrint = printNow
+        }
+      }
     }
     await delay(2500)
   }
+  const dump = await evaluate<string>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const t = pageText();
+      const hits = [];
+      const re = /tạo sinh|lượt|hoàn thành|đang tạo|thất bại|lỗi/gi;
+      let m;
+      while ((m = re.exec(t)) && hits.length < 12) hits.push(t.slice(Math.max(0, m.index - 30), m.index + 60));
+      return JSON.stringify({ hits });
+    })()`
+  ).catch(() => 'no-dump')
+  logger.warn('firefly', 'Chờ ảnh kết quả quá lâu', { dump, baselinePrint })
   throw pageError('Firefly chưa trả ảnh đã xoá logo')
+}
+
+/**
+ * Đẩy ảnh lên ô tải của Firefly. Ô input[type=file] nằm sâu trong shadow DOM nên
+ * DOM.querySelectorAll của CDP không tới được; lấy objectId qua Runtime.evaluate
+ * rồi DOM.describeNode -> DOM.setFileInputFiles bằng backendNodeId.
+ */
+async function uploadFireflyImage(page: BrowserPage, file: string): Promise<void> {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const found = await page.cdp
+      .send<{ result?: { objectId?: string } }>(
+        'Runtime.evaluate',
+        {
+          expression: `(() => {
+            ${HELPERS}
+            const list = deepAll((el) => el.tagName === 'INPUT' && el.type === 'file');
+            return list.find((el) => /png/i.test(el.accept || '')) || list[0] || null;
+          })()`,
+          returnByValue: false
+        },
+        page.sessionId,
+        15_000
+      )
+      .catch(() => null)
+    const objectId = found?.result?.objectId
+    if (objectId) {
+      const described = await page.cdp
+        .send<{ node?: { backendNodeId?: number } }>('DOM.describeNode', { objectId }, page.sessionId, 15_000)
+        .catch(() => null)
+      const backendNodeId = described?.node?.backendNodeId
+      if (backendNodeId) {
+        await page.cdp.send('DOM.setFileInputFiles', { backendNodeId, files: [file] }, page.sessionId, 60_000)
+        return
+      }
+    }
+    // Chưa thấy ô nhận ảnh: bấm vào vùng tải ảnh của Firefly để nó hiện ô.
+    await clickText(page, ['tải ảnh lên', 'upload', 'chọn ảnh', 'tải lên', 'thêm ảnh'])
+    await delay(2000)
+  }
+  throw pageError('Chưa thấy ô nhận ảnh của Firefly để tải ảnh lên')
 }
 
 async function runScene(projectId: string, sceneId: string): Promise<Scene> {
@@ -574,10 +965,15 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
     }
   }
 
+  const editorUrl =
+    settings.fireflyUrl && settings.fireflyUrl.includes('image-editor')
+      ? settings.fireflyUrl
+      : 'https://firefly.adobe.com/image-editor'
+
   try {
     if (!page || page.closed) {
       const session = await openAccountSession(accounts[0]!.id)
-      page = await openTab(session, settings.fireflyUrl || 'https://firefly.adobe.com')
+      page = await openTab(session, editorUrl)
       fireflyTabs.set(sceneId, page)
     }
     await startScreencast(page)
@@ -588,8 +984,9 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
         fixHint: 'Vào Tài khoản, thêm tài khoản Adobe Firefly và đăng nhập, rồi thử lại.'
       })
     }
-    await navigate(page, settings.fireflyUrl || 'https://firefly.adobe.com')
-    await delay(2500)
+    await navigate(page, editorUrl)
+    await delay(3000)
+    await dismissFireflyDialogs(page)
 
     // Đồng bộ số lượt còn lại hiển thị trên Firefly với bộ đếm trong tool.
     const remaining = await readFreeRemaining(page)
@@ -606,20 +1003,21 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
     }
 
     emitSceneProgress('dang_chay', `Đang vào Chỉnh sửa hình ảnh cảnh ${scene.idx}...`, 12)
-    await openImageEditor(page)
-    await ensureFileInput(page)
+    await delay(1500)
+    await dismissFireflyDialogs(page)
 
     assertFireflyNotStopped(projectId, sceneId)
     emitSceneProgress('dang_chay', `Đang tải ảnh cảnh ${scene.idx} lên Firefly...`, 22)
-    await uploadFiles(page, [source])
+    await uploadFireflyImage(page, source)
     await waitForEditor(page)
+    await dismissFireflyDialogs(page)
 
     emitSceneProgress('dang_chay', `Đang cắt ảnh cảnh ${scene.idx} theo tỉ lệ 9:16...`, 32)
     await applyCrop916(page)
+    await waitForEditor(page).catch(() => undefined)
 
     emitSceneProgress('dang_chay', `Đang chọn công cụ chấm xoá và cỡ cọ ${settings.fireflyBrush}px...`, 40)
-    await clickText(page, ['Chấm sửa và xóa', 'Cham sua va xoa', 'Generative Remove', 'Remove'])
-    await delay(800)
+    await openRemoveTool(page)
     await setBrushSize(page, settings.fireflyBrush)
 
     emitSceneProgress('dang_chay', `Đang chấm vùng logo cảnh ${scene.idx}...`, 52)
@@ -629,35 +1027,65 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
 
     assertFireflyNotStopped(projectId, sceneId)
     emitSceneProgress('dang_chay', `Firefly đang xoá logo cảnh ${scene.idx}...`, 68)
+    const printBefore = await canvasFingerprint(page).catch(() => -1)
     await clickEraseGenerate(page)
-    const result = await waitForResult(page, baseline, () => fireflyStopped(projectId, sceneId))
+    const result = await waitForResult(page, baseline, () => fireflyStopped(projectId, sceneId), printBefore)
 
     emitSceneProgress('dang_chay', `Đang tải ảnh đã xoá logo cảnh ${scene.idx} về...`, 84)
     const targetDir = path.join(project.projectDir, '_anhtamxoalogo')
     fs.mkdirSync(targetDir, { recursive: true })
     await setDownloadDir(page, targetDir)
     const beforeDownloads = new Set(listFilesSafe(targetDir))
-    await clickText(page, ['Tải xuống', 'Tai xuong', 'Download'])
-    await delay(900)
-    // Nếu có menu định dạng sau khi bấm tải xuống, chọn mục đầu tiên.
-    await evaluate<boolean>(page, `(() => {
-      ${HELPERS}
-      const nodes = Array.from(document.querySelectorAll('button,[role="menuitem"],[role="option"]')).filter(seen);
-      const option = nodes.find((el) => /png|jpg|jpeg/i.test((el.innerText || '').trim()));
-      if (option) { option.click(); return true; }
-      return false;
-    })()`).catch(() => false)
-    const downloaded = await waitForNewFile(targetDir, beforeDownloads, 45_000)
+    // Nút "Tải xuống" trên thanh đầu Firefly (tránh nút mũi tên mở menu tùy chọn tải xuống).
+    await evaluate<boolean>(
+      page,
+      `(() => {
+        ${HELPERS}
+        const btns = deepAll((el) => isButtonLike(el) && seen(el) && el.id !== 'download-options-trigger');
+        const btn = btns.find((el) => /tải xuống/i.test(((el.innerText || '') + ' ' + (el.getAttribute('aria-label') || '')).replace(/\\s+/g, ' ')));
+        if (btn) { btn.click(); return true; }
+        return false;
+      })()`
+    ).catch(() => false)
+    await delay(1200)
+    // Nếu có menu định dạng sau khi bấm tải xuống, chọn PNG/JPG.
+    await evaluate<boolean>(
+      page,
+      `(() => {
+        ${HELPERS}
+        const nodes = deepAll((el) => isButtonLike(el) && seen(el));
+        const option = nodes.find((el) => /^(png|jpg|jpeg)$/i.test((el.innerText || '').trim()) || /\\.png$/i.test((el.innerText || '').trim()));
+        if (option) { option.click(); return true; }
+        return false;
+      })()`
+    ).catch(() => false)
+    const downloaded = await waitForNewFile(targetDir, beforeDownloads, 60_000)
 
     let saved: string
     if (downloaded && fs.existsSync(downloaded)) {
       const ext = path.extname(downloaded).toLowerCase() || '.png'
       saved = path.join(targetDir, `canh_${scene.idx}${ext}`)
       if (path.resolve(downloaded) !== path.resolve(saved)) fs.copyFileSync(downloaded, saved)
-    } else {
+    } else if (result.src) {
       const image = await fetchImage(page, result.src)
       if (!image) throw pageError('Không tải được ảnh kết quả từ Firefly')
       saved = saveDataUrl(image.dataUrl, path.join(targetDir, `canh_${scene.idx}.png`))
+    } else {
+      // Kết quả chỉ nằm trên canvas: xuất thẳng canvas lớn nhất ra PNG.
+      const dataUrl = await evaluate<string>(
+        page,
+        `(() => {
+          ${HELPERS}
+          const canvases = deepAll((el) => el.tagName === 'CANVAS' && el.width > 400 && el.height > 400);
+          canvases.sort((a, b) => b.width * b.height - a.width * a.height);
+          const c = canvases[0];
+          if (!c) return '';
+          try { return c.toDataURL('image/png'); } catch { return ''; }
+        })()`,
+        60_000
+      ).catch(() => '')
+      if (!dataUrl) throw pageError('Không tải được ảnh kết quả từ Firefly')
+      saved = saveDataUrl(dataUrl, path.join(targetDir, `canh_${scene.idx}.png`))
     }
 
     bumpFreeUsed()
@@ -747,6 +1175,11 @@ export async function runFireflyAll(projectId: string): Promise<FireflyRunAllRes
   return { done, failed: errors.length, errors }
 }
 
+/** Người dùng xem ảnh xong và bấm "Chọn" cho cảnh này (Bước 4, bước 6). */
+export function chooseFireflyScene(sceneId: string): Scene | null {
+  return chooseSceneLogo(sceneId)
+}
+
 /** Người dùng đã kiểm tra ảnh xoá logo rồi xác nhận sang bước Prompt video. */
 export function confirmFireflyStep(projectId: string): ReturnType<typeof getProjectById> {
   const scenes = projectScenes(projectId)
@@ -762,6 +1195,13 @@ export function confirmFireflyStep(projectId: string): ReturnType<typeof getProj
     throw new FoodToolError('UNKNOWN', {
       messageVi: `Còn ${missing} cảnh chưa xoá logo`,
       fixHint: 'Chạy lại các cảnh còn thiếu để đủ ảnh trước khi sang bước tiếp theo.'
+    })
+  }
+  const unchosen = scenes.filter((scene) => !scene.logoChosen)
+  if (unchosen.length > 0) {
+    throw new FoodToolError('UNKNOWN', {
+      messageVi: `Còn ${unchosen.length} cảnh chưa bấm Chọn ảnh đã xoá logo`,
+      fixHint: 'Xem từng ảnh ở khung “Ảnh đã xóa logo”, sạch logo rồi bấm Chọn cho cảnh đó.'
     })
   }
   completeStep(projectId, 4, 5)
