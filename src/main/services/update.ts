@@ -218,6 +218,33 @@ export async function checkForUpdate(): Promise<UpdateInfo> {
   }
 }
 
+/**
+ * Dọn rác cập nhật cũ (mỗi lần cập nhật từng để lại 1 tệp zip ~160 MB + thư mục giải nén).
+ * Giữ lại tệp zip mới nhất để có thể cài lại ngay, xoá phần còn lại cho nhẹ ổ đĩa.
+ * Chạy lúc khởi động nên không đụng vào tiến trình cập nhật đang chạy.
+ */
+export function cleanupOldUpdateFiles(): void {
+  try {
+    if (downloading) return
+    const dir = updateDir()
+    const zips = fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.zip$/i.test(entry.name))
+      .map((entry) => ({
+        name: entry.name,
+        time: fs.statSync(path.join(dir, entry.name)).mtimeMs
+      }))
+      .sort((a, b) => b.time - a.time)
+    for (const zip of zips.slice(1)) {
+      fs.rmSync(path.join(dir, zip.name), { force: true })
+    }
+    fs.rmSync(path.join(dir, 'bo-moi'), { recursive: true, force: true })
+    fs.rmSync(path.join(dir, 'cap-nhat.cmd'), { force: true })
+  } catch {
+    // Dọn rác lỗi không được ảnh hưởng việc mở app.
+  }
+}
+
 function updateDir(): string {
   const root = getBootPaths().dataRoot
   if (!root) {

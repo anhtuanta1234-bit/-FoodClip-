@@ -139,10 +139,14 @@ export function createMainWindow(): BrowserWindow {
 
 export function focusMainWindow(): void {
   if (!mainWindow) {
+    // Chưa tới lúc tạo cửa sổ (app còn đang khởi động): cứ để whenReady tạo cửa sổ
+    // bình thường, tránh tạo sớm một cửa sổ trắng không có IPC.
+    if (!app.isReady()) return
     createMainWindow()
     return
   }
   if (mainWindow.isMinimized()) mainWindow.restore()
+  if (!mainWindow.isVisible()) mainWindow.show()
   mainWindow.show()
   mainWindow.focus()
 }
