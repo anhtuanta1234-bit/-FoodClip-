@@ -507,7 +507,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
             <div
               key={scene.id}
               className={cn(
-                'card overflow-hidden transition-colors',
+                'scene-card card overflow-hidden transition-colors',
                 scene.logoStatus === 'xong' ? 'border-success/25' : 'border-border'
               )}
             >

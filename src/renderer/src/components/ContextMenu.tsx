@@ -65,7 +65,7 @@ export function ContextMenu(): JSX.Element | null {
   return (
     <div
       ref={ref}
-      className="popover-content fixed z-[140] w-[232px] overflow-hidden rounded-xl border border-border-strong bg-raised/98 p-1 shadow-float backdrop-blur"
+      className="popover-content fixed z-[140] w-[232px] overflow-hidden rounded-xl border border-border-strong bg-card p-1 shadow-float"
       style={{ top, left }}
       role="menu"
     >
@@ -89,7 +89,7 @@ export function ContextMenu(): JSX.Element | null {
         onClick={() => navigate({ name: 'diagnostics' })}
       />
       <div className="my-1 h-px bg-border" />
-      <div className="px-2.5 py-1 text-[9.5px] uppercase tracking-[0.12em] text-faint/70">
+      <div className="px-2.5 py-1 text-[9.5px] uppercase tracking-[0.12em] text-faint">
         {APP_NAME} · phiên bản {APP_VERSION}
       </div>
     </div>
@@ -117,7 +117,7 @@ function MenuItem({
       onClick={onClick}
       className={cn(
         'flex h-8 w-full items-center gap-2.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors',
-        disabled ? 'cursor-not-allowed text-faint/60' : 'text-muted hover:bg-text/[0.07] hover:text-text'
+        disabled ? 'cursor-not-allowed text-faint' : 'text-text hover:bg-accent/15 hover:text-text'
       )}
     >
       <Icon className="h-3.5 w-3.5 shrink-0" />

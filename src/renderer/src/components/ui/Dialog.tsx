@@ -33,7 +33,7 @@ export function Dialog({
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
-        <RadixDialog.Overlay className="dialog-overlay fixed inset-0 z-[90] bg-black/60 backdrop-blur-[2px]" />
+        <RadixDialog.Overlay className="dialog-overlay fixed inset-0 z-[90] bg-black/60" />
         <RadixDialog.Content
           className={cn(
             'dialog-content fixed left-1/2 top-1/2 z-[100] w-[calc(100vw-64px)] -translate-x-1/2 -translate-y-1/2 rounded-card border border-border-strong bg-card shadow-float',

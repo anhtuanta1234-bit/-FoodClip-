@@ -1089,7 +1089,13 @@ async function tryDownload2K(
     return true;
   })()`).catch(() => false)
   if (!opened) return null
-  await delay(1600)
+  // Chờ khung xem chi tiết hiện nút tải xuống rồi mới bấm (nhanh khi máy nhanh, vẫn chắc khi máy chậm).
+  await waitUntil(
+    page,
+    `(() => Array.from(document.querySelectorAll('button,[role="button"]')).some((el) => /(tai xuong|download)/i.test((el.getAttribute('aria-label') || '') + ' ' + (el.innerText || ''))))()`,
+    4000,
+    180
+  )
 
   // 2) Bấm nút tải xuống trong khung xem chi tiết (hoặc thanh nút của ảnh).
   const clickedDownload = await evaluate<boolean>(page, `(() => {
@@ -1115,7 +1121,13 @@ async function tryDownload2K(
     await closeImageDetail(page)
     return null
   }
-  await delay(1200)
+  // Chờ menu tải hiện mục 2K (nếu có) rồi mới chọn; không có menu thì chờ file rơi xuống thư mục.
+  await waitUntil(
+    page,
+    `(() => Array.from(document.querySelectorAll('button,[role="menuitem"],[role="option"],[role="button"]')).some((el) => (el.innerText || '').trim().startsWith('2K')))()`,
+    2500,
+    180
+  )
 
   // 3) Chọn 2K trong menu vừa mở (menu có thể không xuất hiện nếu tải thẳng).
   await evaluate<boolean>(page, `(() => {
@@ -1200,7 +1212,7 @@ async function saveResults(
         const ext = path.extname(downloaded).toLowerCase() || '.png'
         const finalPath = path.join(dir, `flow_${index + 1}${ext}`)
         if (path.resolve(downloaded) !== path.resolve(finalPath)) fs.copyFileSync(downloaded, finalPath)
-        saved.push({ path: finalPath, url: mediaUrlFor(finalPath), percent: 100, chosen: index === 0 })
+        saved.push({ path: finalPath, url: mediaUrlFor(finalPath), percent: 100, chosen: false })
         emitPartial()
         continue
       }
@@ -1213,10 +1225,10 @@ async function saveResults(
         path: finalPath,
         url: mediaUrlFor(finalPath),
         percent: 100,
-        chosen: index === 0
+        chosen: false
       })
     } else {
-      saved.push({ path: null, url: image.src, percent: image.percent, chosen: index === 0 })
+      saved.push({ path: null, url: image.src, percent: image.percent, chosen: false })
     }
     emitPartial()
   }

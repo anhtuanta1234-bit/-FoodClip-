@@ -19,6 +19,7 @@ export function openDatabase(dataRoot: string, resourcesDir: string): Database {
   applyColumnMigrations(db)
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
   resetInterruptedJobs(db)
+  clearAutoChosenFlowImages(db)
   seedSkills(db, resourcesDir)
   return db
 }
@@ -36,6 +37,42 @@ export function closeDatabase(): void {
     db.close()
     db = null
   }
+}
+
+/**
+ * Dọn trạng thái "đã chọn" tự động cũ (ảnh đầu tiên của mỗi cảnh từng bị chọn sẵn).
+ * Từ nay chỉ người dùng bấm Chọn mới được tính là đã chọn. Chạy đúng một lần.
+ */
+function clearAutoChosenFlowImages(database: Database): void {
+  const marker = database.get<{ value_json: string }>(
+    "SELECT value_json FROM settings WHERE key = 'flowAutoChosenClearedV1'"
+  )
+  if (marker) return
+  const rows = database.all<{ id: string; flow_images: string }>(
+    "SELECT id, flow_images FROM scenes WHERE flow_images IS NOT NULL AND flow_images != ''"
+  )
+  for (const row of rows) {
+    try {
+      const parsed: unknown = JSON.parse(row.flow_images)
+      if (!Array.isArray(parsed)) continue
+      let changed = false
+      const cleaned = parsed.map((item) => {
+        if (item && typeof item === 'object' && (item as { chosen?: unknown }).chosen) {
+          changed = true
+          return { ...(item as Record<string, unknown>), chosen: false }
+        }
+        return item
+      })
+      if (changed) {
+        database.run('UPDATE scenes SET flow_images = ? WHERE id = ?', JSON.stringify(cleaned), row.id)
+      }
+    } catch {
+      // dữ liệu cũ hỏng thì bỏ qua cảnh đó
+    }
+  }
+  database.run(
+    "INSERT INTO settings (key, value_json) VALUES ('flowAutoChosenClearedV1', 'true') ON CONFLICT(key) DO NOTHING"
+  )
 }
 
 function resetInterruptedJobs(database: Database): void {
