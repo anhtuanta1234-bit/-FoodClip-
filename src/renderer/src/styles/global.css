@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Khung cảnh: không dùng content-visibility vì gây nhảy khác vị trí cuộn (giật).
+/* Khung cảnh: không dùng content-visibility vì gây nhảy khác vị trí cuộn (giật). */
 
 @layer base {
   :root {
