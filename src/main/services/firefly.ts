@@ -547,6 +547,23 @@ async function applyCrop916(page: BrowserPage): Promise<void> {
 /** Mở công cụ "Chấm sửa và xóa" và kiểm chứng panel cọ đã hiện; thử lại tối đa 6 lần. */
 async function openRemoveTool(page: BrowserPage): Promise<void> {
   for (let attempt = 0; attempt < 6; attempt += 1) {
+    // Khung hết lượt miễn phí / trang chọn gói đang che giao diện: dừng ngay, báo đổi Gmail ở cảnh này.
+    if (await hasQuotaWall(page).catch(() => false)) {
+      throw new FoodToolError('FIREFLY_QUOTA', {
+        messageVi: 'Gmail hiện tại đã hết lượt Firefly free hôm nay (0 lượt còn lại). Hãy bấm "Đổi Gmail" rồi bấm "Tiếp tục".',
+        fixHint: 'Bấm "Đổi Gmail", đăng nhập Gmail mới rồi bấm "Tiếp tục" để chạy tiếp đúng cảnh này.'
+      })
+    }
+    if (attempt > 0) {
+      // Đóng panel thừa (cắt/mô tả) đang che nút công cụ rồi mới bấm lại.
+      await page.cdp
+        .send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, page.sessionId)
+        .catch(() => undefined)
+      await page.cdp
+        .send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, page.sessionId)
+        .catch(() => undefined)
+      await delay(400)
+    }
     await evaluate<boolean>(
       page,
       `(() => {
@@ -772,6 +789,23 @@ function readImageSize(file: string): { width: number; height: number } | null {
   return null
 }
 
+/** Firefly đã hiện dòng hết lượt miễn phí hằng ngày hoặc trang chọn gói Firefly chưa. */
+async function hasQuotaWall(page: BrowserPage): Promise<boolean> {
+  return evaluate<boolean>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const nt = norm(pageText());
+      return (
+        nt.includes('da dung het luot tao mien phi') ||
+        nt.includes('quay lai vao ngay mai') ||
+        nt.includes('choose the firefly plan') ||
+        (nt.includes('firefly standard') && nt.includes('firefly pro'))
+      );
+    })()`
+  ).catch(() => false)
+}
+
 interface RegionWatch {
   clip: { x: number; y: number; width: number; height: number }
   print: number
@@ -832,11 +866,20 @@ async function waitForResult(
           });
           return dialogs.some((el) => /(het|nang cap|mua them|tin dung|credit|goi tien|goi cuoc|upgrade|mua ngay|thanh toan|pricing)/.test(norm((el.innerText || '') + ' ' + (el.getAttribute('aria-label') || ''))));
         })() || /(hết lượt tạo|hết tín dụng|đã dùng hết.*lượt|nâng cấp để tiếp tục|mua thêm lượt|out of credits|no credits)/i.test(t);
+        // Dấu hiệu hết lượt free trên Firefly: dòng "đã dùng hết lượt tạo miễn phí hằng ngày... quay lại vào ngày mai"
+        // hoặc trang chọn gói "Choose the Firefly plan that's right for you".
+        const banner =
+          /đã dùng hết lượt tạo|hết lượt tạo miễn phí|quay lại vào ngày mai/i.test(t) ||
+          nt.includes('da dung het luot tao mien phi') ||
+          nt.includes('quay lai vao ngay mai');
+        const pricing =
+          nt.includes('choose the firefly plan') ||
+          (nt.includes('firefly standard') && nt.includes('firefly pro'));
         return {
           done: /(quá trình tạo sinh.*hoàn thành|tạo sinh.*hoàn tất|hoàn thành quá trình tạo sinh|generation complete|generative.*complete)/i.test(t),
-          quota: /(hết lượt|không còn lượt|đã hết.*lượt tạo|còn\\s*0\\s*lượt)/i.test(t),
+          quota: /(hết lượt|không còn lượt|đã hết.*lượt tạo|còn\\s*0\\s*lượt)/i.test(t) || banner || pricing,
           busy: /(đang tạo|đang xử lý|vui lòng chờ|đang sinh|generating|processing)/i.test(t),
-          paywall
+          paywall: paywall || banner || pricing
         };
       })()`
     ).catch(() => ({ done: false, quota: false, busy: false, paywall: false }))
@@ -1097,7 +1140,8 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
     assertFireflyNotStopped(projectId, sceneId)
     // Chạm lượt free trước khi tạo sinh: đủ 3 ảnh/ngày thì ảnh thứ 4 sẽ hết lượt trên Firefly.
     const remainingNow = await readFreeRemaining(page).catch(() => null)
-    if (remainingNow === 0) {
+    const quotaWalled = remainingNow === 0 || (await hasQuotaWall(page).catch(() => false))
+    if (quotaWalled) {
       throw new FoodToolError('FIREFLY_QUOTA', {
         messageVi: 'Gmail hiện tại đã hết lượt Firefly free hôm nay (0 lượt còn lại). Hãy bấm "Đổi Gmail" rồi bấm "Tiếp tục".',
         fixHint: 'Bấm "Đổi Gmail", đăng nhập Gmail mới rồi bấm "Tiếp tục" để chạy tiếp đúng cảnh này.'
