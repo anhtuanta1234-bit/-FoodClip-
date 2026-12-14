@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   CheckCircle2,
@@ -99,13 +99,30 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
   const [switchingAccount, setSwitchingAccount] = useState(false)
   const [resuming, setResuming] = useState(false)
 
+  // Frame chiếu trực tiếp cập nhật thẳng vào DOM của thẻ img, không render lại React mỗi frame (hết giật/lag).
+  const screenImgRefs = useRef<Record<string, HTMLImageElement | null>>({})
+
   useEffect(() => {
     const unsubscribe = api.firefly.onProgress((next) => {
       if (next.projectId !== project.id) return
-      setProgress((current) => ({ ...current, [next.sceneId]: next }))
       if (next.screenUrl) {
-        setScreens((current) => ({ ...current, [next.sceneId]: next.screenUrl! }))
+        const img = screenImgRefs.current[next.sceneId]
+        if (img) img.src = next.screenUrl
+        setScreens((current) => (current[next.sceneId] ? current : { ...current, [next.sceneId]: next.screenUrl! }))
       }
+      setProgress((current) => {
+        const prev = current[next.sceneId]
+        if (
+          next.screenUrl &&
+          prev &&
+          prev.status === next.status &&
+          prev.message === next.message &&
+          prev.percent === next.percent
+        ) {
+          return current
+        }
+        return { ...current, [next.sceneId]: next }
+      })
       if (next.needSwitchAccount) setSwitchingAccount(true)
     })
     return unsubscribe
@@ -635,7 +652,15 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                   </div>
                   <div className="relative mx-auto aspect-video w-full max-w-[696px] overflow-hidden rounded-lg border border-border/70 bg-text/[0.03]">
                     {screen ? (
-                      <img src={screen} alt={`Màn hình Firefly cảnh ${scene.idx}`} className="h-full w-full object-contain" draggable={false} />
+                      <img
+                        ref={(el) => {
+                          screenImgRefs.current[scene.id] = el
+                        }}
+                        src={screen}
+                        alt={`Màn hình Firefly cảnh ${scene.idx}`}
+                        className="h-full w-full object-contain"
+                        draggable={false}
+                      />
                     ) : (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-faint">
                         {busy ? (
