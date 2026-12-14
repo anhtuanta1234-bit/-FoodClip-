@@ -556,7 +556,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                         const imgPercent = isBusy ? (progImage?.percent ?? null) : (image?.percent ?? null)
                         return (
                           <div key={index} className="flex min-w-[170px] flex-1 basis-0 flex-col">
-                            <div className={cn('group relative min-h-[300px] w-full flex-1 overflow-hidden rounded-lg border bg-text/[0.03]', imgChosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70')}>
+                            <div className={cn('group relative aspect-[9/16] w-full overflow-hidden rounded-lg border bg-text/[0.03]', imgChosen ? 'border-success/60 ring-1 ring-success/40' : 'border-border/70')}>
                               {image?.url ? (
                                 <ZoomableImage
                                   src={image.url}
@@ -645,7 +645,7 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                                 src={prev.url}
                                 alt={`Ảnh lượt trước ${prevIndex + 1} cảnh ${scene.idx}`}
                                 title={`Lượt trước - Ảnh ${prevIndex + 1}`}
-                                className="h-20 w-11 rounded-md border border-border/60 object-cover"
+                                className="aspect-[9/16] h-20 rounded-md border border-border/60 object-cover"
                                 loading="lazy"
                               />
                             ) : null

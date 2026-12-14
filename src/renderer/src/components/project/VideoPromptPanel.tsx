@@ -325,7 +325,7 @@ export function VideoPromptPanel({ project, scenes, onChanged, onNext }: VideoPr
                           key={`${imageNo}-${imageIndex}`}
                           src={source.thumbUrl}
                           alt={`Ảnh ${imageNo}`}
-                          className="aspect-square w-full rounded border border-border/60 object-cover"
+                          className="aspect-[9/16] w-full rounded border border-border/60 object-cover"
                           loading="lazy"
                         />
                       ) : null
