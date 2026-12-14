@@ -540,9 +540,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
           const item = progress[scene.id]
           const liveBusy = busyScene === scene.id || item?.status === 'dang_chay' || runningAll
           const busy = liveBusy
-          const isStale = scene.logoStatus === 'dang_chay' && !liveBusy
           const state = sceneState(scene, item, busyScene, rerunningScene === scene.id)
-          const showRetry = (state === 'loi' || isStale) && !busy
           const source = sourceImage(scene)
           const result = scene.logoImageUrl
           const screen = screens[scene.id] ?? item?.screenUrl ?? null
@@ -571,18 +569,6 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                   )}
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                  {showRetry && (
-                    <Button
-                      variant="primary"
-                      size="xs"
-                      leftIcon={RotateCcw}
-                      disabled={busy}
-                      onClick={() => void runScene(scene.id, true)}
-                      title="Làm lại riêng cảnh này trên Firefly."
-                    >
-                      Làm lại cảnh này
-                    </Button>
-                  )}
                   {busy && (
                     <Button
                       variant="outlineDanger"

@@ -1,6 +1,6 @@
 {
   "name": "food-clip",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "Xưởng làm video đồ ăn vặt tự động",
   "main": "out/main/index.js",
   "author": "FoodClip",
