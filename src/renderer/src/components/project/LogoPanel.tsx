@@ -555,8 +555,18 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                 </div>
 
                 <div className="min-w-0">
-                  <div className="mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-faint">
-                    <span className={cn('h-1.5 w-1.5 rounded-full bg-success', busy && 'animate-pulse')} />
+                  <div
+                    className={cn(
+                      'mb-1 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.08em]',
+                      screen ? 'text-text' : 'text-faint opacity-60'
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'h-1.5 w-1.5 rounded-full',
+                        screen ? 'animate-pulse bg-success' : 'bg-faint'
+                      )}
+                    />
                     Firefly chiếu trực tiếp
                   </div>
                   <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-border/70 bg-text/[0.03]">

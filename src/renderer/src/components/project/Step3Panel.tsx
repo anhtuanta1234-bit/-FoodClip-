@@ -430,18 +430,18 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                   </div>
                 </div>
 
-                <div className="grid items-stretch gap-3 md:grid-cols-[219px_minmax(0,1fr)]">
+                <div className="grid items-stretch gap-3 md:grid-cols-[271px_minmax(0,1fr)]">
                   {/* Bên trái: ảnh gốc đã kết hợp (dàn đầy chiều cao của hàng) */}
-                  <div className="flex h-full w-[219px] flex-col rounded-xl border border-border/70 bg-text/[0.03] p-2">
+                  <div className="flex h-full w-full flex-col rounded-xl border border-border/70 bg-text/[0.03] p-2">
                     <div className="mb-1 truncate text-[10.5px] font-medium text-accent" title={refsLabel || `Cảnh ${scene.idx}`}>
                       {refsLabel || `Cảnh ${scene.idx}`}
                     </div>
                     {refs.length === 0 ? (
-                      <div className="flex min-h-[300px] w-full flex-1 items-center justify-center rounded-lg border border-dashed border-border/70 text-faint">
+                      <div className="flex aspect-[9/16] w-full items-center justify-center rounded-lg border border-dashed border-border/70 text-faint">
                         <ImageIcon className="h-5 w-5" />
                       </div>
                     ) : (
-                      <div className="flex min-h-[300px] w-full flex-1 flex-col items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-text/[0.03] p-1">
+                      <div className="flex aspect-[9/16] w-full flex-col items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-text/[0.03] p-1">
                         {refs.slice(0, 4).map((ref, i) => (
                           <div key={`${ref.label}-${i}`} className="flex min-h-0 w-full flex-1 flex-col items-center justify-center">
                             {i > 0 && <div className="shrink-0 py-0.5 text-[16px] font-light leading-none text-accent">+</div>}
@@ -457,6 +457,8 @@ export function Step3Panel({ project, scenes, onChanged, onNext }: Step3PanelPro
                         ))}
                       </div>
                     )}
+                    {/* Chừa đúng chiều cao hàng nút Chọn/Làm lại bên phải để đáy hai khung ảnh thẳng hàng, cao bằng nhau */}
+                    <div className="mt-1.5 h-7 shrink-0" aria-hidden="true" />
                   </div>
 
                   {/* Bên phải: ảnh Flow trả về (4 khung dàn đầy chiều ngang lẫn chiều dọc) */}
