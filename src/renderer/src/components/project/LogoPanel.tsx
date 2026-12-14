@@ -563,6 +563,10 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
           const screen = screens[scene.id] ?? item?.screenUrl ?? null
           const percent = item?.percent ?? null
           const chosen = Boolean(scene.logoChosen || chosenScenes.has(scene.id))
+          // Cảnh này hết lượt free của Gmail hiện tại: chỗ nút Chọn chuyển thành Đổi Gmail/Tiếp tục.
+          const sceneQuota =
+            scene.logoStatus !== 'xong' &&
+            (item?.needSwitchAccount === true || /hết.*lượt/i.test(scene.logoNote ?? ''))
           return (
             <div
               key={scene.id}
@@ -718,40 +722,64 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                       </div>
                     )}
                   </div>
-                  {result && (
-                    <div className="mt-1.5 flex items-center gap-1.5">
+                  {sceneQuota && !result ? (
+                    switchingAccount ? (
                       <Button
-                        variant={chosen ? 'primary' : 'secondary'}
+                        variant="primary"
                         size="xs"
-                        leftIcon={Check}
-                        disabled={busy}
-                        onClick={() => void chooseScene(scene.id)}
-                        title="Chọn ảnh đã xóa logo này để đưa sang bước tiếp theo."
-                        className="flex-1"
+                        leftIcon={resuming ? Loader2 : RefreshCw}
+                        loading={resuming}
+                        disabled={resuming}
+                        onClick={() => void resume()}
+                        title="Đã đổi sang Gmail mới: mở tab Firefly mới và chạy tiếp đúng cảnh này."
+                        className="mt-1.5 w-full"
                       >
-                        {chosen ? 'Đã chọn' : 'Chọn'}
+                        Tiếp tục
                       </Button>
+                    ) : (
                       <Button
-                        variant="secondary"
+                        variant="primary"
                         size="xs"
-                        leftIcon={RotateCcw}
+                        leftIcon={UserRound}
                         disabled={busy || runningAll}
-                        onClick={() => void rerunScene(scene.id)}
-                        title="Mở lại một tab Firefly mới và làm lại quy trình xóa logo cho cảnh này."
-                        className="flex-1"
+                        onClick={() => void switchAccount()}
+                        title="Mở đúng trình duyệt Friely gốc của tool để đổi sang Gmail còn lượt (các tab xóa logo đang mở sẽ tắt)."
+                        className="mt-1.5 w-full"
                       >
-                        Làm lại
+                        Đổi Gmail
                       </Button>
-                    </div>
+                    )
+                  ) : (
+                    result && (
+                      <div className="mt-1.5 flex items-center gap-1.5">
+                        <Button
+                          variant={chosen ? 'primary' : 'secondary'}
+                          size="xs"
+                          leftIcon={Check}
+                          disabled={busy}
+                          onClick={() => void chooseScene(scene.id)}
+                          title="Chọn ảnh đã xóa logo này để đưa sang bước tiếp theo."
+                          className="flex-1"
+                        >
+                          {chosen ? 'Đã chọn' : 'Chọn'}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          leftIcon={RotateCcw}
+                          disabled={busy || runningAll}
+                          onClick={() => void rerunScene(scene.id)}
+                          title="Mở lại một tab Firefly mới và làm lại quy trình xóa logo cho cảnh này."
+                          className="flex-1"
+                        >
+                          Làm lại
+                        </Button>
+                      </div>
+                    )
                   )}
                 </div>
               </div>
 
-              <div className="border-t border-border/70 px-3 py-2">
-                <div className="min-w-0 truncate text-[10.5px] text-faint">
-                  {scene.logoStatus === 'loi' && scene.logoNote ? scene.logoNote : `Vùng logo: ${region} · cọ ${logo?.fireflyBrush ?? EMPTY}px`}
-                </div>
-              </div>
             </div>
           )
         })}
