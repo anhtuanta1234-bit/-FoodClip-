@@ -391,7 +391,22 @@ export function startReconciliation(): void {
     })
 }
 
-export async function openAccountSession(
+/** Mở phiên tuần tự: hai lần mở cùng lúc sẽ tranh khóa hồ sơ Chrome (PROFILE_LOCKED) như khi chạy nhiều cảnh song song. */
+let openChain: Promise<unknown> = Promise.resolve()
+
+export function openAccountSession(
+  accountId: string,
+  options: { hidden?: boolean } = {}
+): Promise<BrowserSessionInfo> {
+  const run = openChain.then(
+    () => openAccountSessionInner(accountId, options),
+    () => openAccountSessionInner(accountId, options)
+  )
+  openChain = run.catch(() => undefined)
+  return run
+}
+
+async function openAccountSessionInner(
   accountId: string,
   options: { hidden?: boolean } = {}
 ): Promise<BrowserSessionInfo> {

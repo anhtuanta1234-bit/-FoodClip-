@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import type {
   BrowserSessionInfo,
   FlowImage,
@@ -1054,6 +1055,9 @@ async function clickGenerate(page: BrowserPage, baseline: string[] = []): Promis
     )
   }
 
+  // Hiện tab này lên trước khi bấm gửi: tab nền trong cửa sổ đang mở bị Chrome bóp nhịp xử lý.
+  await page.cdp.send('Page.bringToFront', {}, page.sessionId).catch(() => undefined)
+  await delay(300)
   // Chuột thật vào tâm nút trước (đã kiểm chứng ăn trên Flow thật);
   // click trực tiếp phần tử làm dự phòng rồi lặp lại chuột thật.
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -1079,6 +1083,10 @@ async function clickGenerate(page: BrowserPage, baseline: string[] = []): Promis
         break
       }
       await delay(300)
+      const flowErr = await readFlowError(page).catch(() => null)
+      if (flowErr) {
+        throw pageError(`Flow báo lỗi: ${flowErr}`, 'Mở Chrome xem tab Flow để xử lý rồi bấm chạy lại.')
+      }
     }
     if (started) return
     const refreshed = await findSendButton(page)
@@ -1293,7 +1301,7 @@ async function tryDownload2K(
     return false;
   })()`).catch(() => false)
 
-  const downloaded = await waitForNewFile(dir, before, 22_000)
+  const downloaded = await waitForNewFile(dir, before, 45_000)
   await closeImageDetail(page)
   return downloaded
 }
@@ -1327,6 +1335,17 @@ function scenePrompt(scene: Scene): string {
   return (scene.promptImage ?? '').trim()
 }
 
+/**
+ * Tải file từ các tab Flow song song phải tuần tự: thư mục tải xuống của trình duyệt là dùng chung,
+ * chạy song song sẽ làm file của cảnh này rơi vào thư mục của cảnh kia (lẫn ảnh giữa các cảnh).
+ */
+let downloadChain: Promise<unknown> = Promise.resolve()
+function withDownloadLock<T>(task: () => Promise<T>): Promise<T> {
+  const run = downloadChain.then(task, task)
+  downloadChain = run.catch(() => undefined)
+  return run
+}
+
 async function saveResults(
   projectId: string,
   scene: Scene,
@@ -1354,12 +1373,30 @@ async function saveResults(
       Math.min(99, 92 + saved.length)
     )
   }
+  const savedHashes = new Set<string>()
+  const hashOf = (file: string): string => {
+    try {
+      return createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+    } catch {
+      return ''
+    }
+  }
   for (let index = 0; index < images.length; index += 1) {
     const image = images[index]!
-    // Ưu tiên file 2K tải thật từ Flow về _anhtam2K.
+    // Ưu tiên file 2K tải thật từ Flow về _anhtam2K (tải tuần tự để không lẫn file giữa các cảnh song song).
     if (page && settings.upscale2k) {
-      const downloaded = await tryDownload2K(page, index, baseline, dir).catch(() => null)
+      let downloaded = await withDownloadLock(() => tryDownload2K(page, index, baseline, dir)).catch(() => null)
+      // File tải về trùng hệt một ảnh đã lưu của cảnh (bấm nhầm/trượt ảnh) thì bỏ và tải lại bằng nguồn đúng.
       if (downloaded && fs.existsSync(downloaded)) {
+        const h = hashOf(downloaded)
+        if (h && savedHashes.has(h)) {
+          logger.warn('flow', 'File tải xuống trùng ảnh đã lưu trong cảnh, tải lại bằng nguồn đúng', { scene: scene.idx, index })
+          downloaded = null
+        }
+      }
+      if (downloaded && fs.existsSync(downloaded)) {
+        const h = hashOf(downloaded)
+        if (h) savedHashes.add(h)
         const ext = path.extname(downloaded).toLowerCase() || '.png'
         const finalPath = path.join(dir, `flow_${index + 1}${ext}`)
         if (path.resolve(downloaded) !== path.resolve(finalPath)) fs.copyFileSync(downloaded, finalPath)
