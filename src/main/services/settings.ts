@@ -2,7 +2,11 @@ import { DEFAULT_SETTINGS } from '@shared/constants'
 import type { AppSettings } from '@shared/types'
 import { getDb } from '../db'
 
+/** Cache cài đặt trong bộ nhớ: đọc lại SQLite mỗi lần gọi (kể cả mỗi frame chiếu) làm main thread giật lag. */
+let settingsCache: AppSettings | null = null
+
 export function getAllSettings(): AppSettings {
+  if (settingsCache) return structuredClone(settingsCache)
   const rows = getDb().all<{ key: string; value_json: string }>('SELECT key, value_json FROM settings')
   const stored: Record<string, unknown> = {}
   for (const row of rows) {
@@ -12,7 +16,8 @@ export function getAllSettings(): AppSettings {
       // ignore corrupt value
     }
   }
-  return { ...DEFAULT_SETTINGS, ...stored } as AppSettings
+  settingsCache = { ...DEFAULT_SETTINGS, ...stored } as AppSettings
+  return structuredClone(settingsCache)
 }
 
 export function getSetting<K extends keyof AppSettings>(key: K): AppSettings[K] {
@@ -20,6 +25,7 @@ export function getSetting<K extends keyof AppSettings>(key: K): AppSettings[K] 
 }
 
 export function setSettings(patch: Partial<AppSettings>): AppSettings {
+  settingsCache = null
   const db = getDb()
   db.transaction(() => {
     for (const [key, value] of Object.entries(patch)) {

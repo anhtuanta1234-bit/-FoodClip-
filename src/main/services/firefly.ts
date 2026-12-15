@@ -1114,6 +1114,7 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
 
   const startScreencast = async (target: BrowserPage): Promise<void> => {
     let lastSent = 0
+    const castQuota = quotaState(getAllSettings().fireflyDailyLimit || 3)
     const off = target.cdp.on('Page.screencastFrame', (params, incomingSession) => {
       if (incomingSession && incomingSession !== target.sessionId) return
       const frame = params as { data?: string; sessionId?: number }
@@ -1133,8 +1134,8 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
         percent: lastProgress.percent,
         imageUrl: null,
         screenUrl: `data:image/jpeg;base64,${frame.data}`,
-        freeUsed: quotaState(getAllSettings().fireflyDailyLimit || 3).used,
-        freeLimit: quotaState(getAllSettings().fireflyDailyLimit || 3).limit
+        freeUsed: quotaState(castQuota.limit).used,
+        freeLimit: castQuota.limit
       })
     })
     await target.cdp

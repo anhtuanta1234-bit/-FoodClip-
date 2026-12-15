@@ -83,10 +83,17 @@ function stateTone(state: LogoSceneState): 'neutral' | 'accent' | 'success' | 'd
 export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps): JSX.Element {
   const settings = useSettings()
   const saveSettings = useSaveSettings()
+  // Gõ số thông số: chờ ngừng gõ 350ms mới lưu một lần, tránh ghi DB liên tục làm giật giao diện.
+  const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
   const saveLogo = (patch: Partial<AppSettings>): void => {
-    saveSettings.mutate(patch, {
-      onError: (error) => toastStepError({ step: 4, projectId: project.id, error })
-    })
+    for (const [key, value] of Object.entries(patch)) {
+      clearTimeout(saveTimers.current[key])
+      saveTimers.current[key] = setTimeout(() => {
+        saveSettings.mutate({ [key]: value } as Partial<AppSettings>, {
+          onError: (error) => toastStepError({ step: 4, projectId: project.id, error })
+        })
+      }, 350)
+    }
   }
   const [progress, setProgress] = useState<Record<string, FireflyProgress>>({})
   const [screens, setScreens] = useState<Record<string, string>>({})
@@ -641,6 +648,7 @@ export function LogoPanel({ project, scenes, onChanged, onNext }: LogoPanelProps
                         src={screen}
                         alt={`Màn hình Firefly cảnh ${scene.idx}`}
                         className="h-full w-full object-contain"
+                        decoding="async"
                         draggable={false}
                       />
                     ) : (
