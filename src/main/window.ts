@@ -82,6 +82,9 @@ export function createMainWindow(): BrowserWindow {
     }
   })
 
+  // Thu nhỏ toàn bộ giao diện xuống 90% cho thoáng mắt khi mở toàn màn hình.
+  window.webContents.setZoomFactor(0.9)
+
   if (saved?.maximized) window.maximize()
 
   window.once('ready-to-show', () => {

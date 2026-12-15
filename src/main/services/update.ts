@@ -240,6 +240,7 @@ export function cleanupOldUpdateFiles(): void {
     }
     fs.rmSync(path.join(dir, 'bo-moi'), { recursive: true, force: true })
     fs.rmSync(path.join(dir, 'cap-nhat.cmd'), { force: true })
+    fs.rmSync(path.join(dir, 'cap-nhat.ps1'), { force: true })
   } catch {
     // Dọn rác lỗi không được ảnh hưởng việc mở app.
   }
@@ -360,9 +361,11 @@ export function installUpdate(): UpdateInfo {
   }
 
   const installDir = path.dirname(app.getPath('exe'))
-  const scriptPath = path.join(updateDir(), 'cap-nhat.cmd')
+  const scriptPath = path.join(updateDir(), 'cap-nhat.ps1')
   const exePath = path.join(installDir, 'FoodClip.exe')
 
+  // Cập nhật chạy ngầm hoàn toàn bằng PowerShell ẩn: app đóng sau tối đa 3 giây chờ, chép file rồi tự mở lại app.
+  // Không hiện cửa sổ CMD đếm ngược như trước.
   if (/\.zip$/i.test(downloaded)) {
     const extractDir = path.join(updateDir(), 'bo-moi')
     if (!extractZip(downloaded, extractDir)) {
@@ -372,28 +375,31 @@ export function installUpdate(): UpdateInfo {
     const nested = path.join(extractDir, 'FoodClip.exe')
     const source = fs.existsSync(nested) ? extractDir : findAppDir(extractDir) ?? extractDir
     const lines = [
-      '@echo off',
-      'timeout /t 5 /nobreak >nul',
-      `robocopy "${source}" "${installDir}" /E /NFL /NDL /NJH /NJS /NP /R:2 /W:1 >nul`,
-      `start "" "${exePath}"`,
-      'del "%~f0"'
+      'Start-Sleep -Seconds 3',
+      `& robocopy "${source}" "${installDir}" /E /NFL /NDL /NJH /NJS /NP /R:2 /W:1 | Out-Null`,
+      'Start-Sleep -Milliseconds 500',
+      `Start-Process "${exePath}"`,
+      'Remove-Item $PSCommandPath -Force -ErrorAction SilentlyContinue'
     ]
     fs.writeFileSync(scriptPath, lines.join('\r\n'), 'utf8')
   } else {
     const lines = [
-      '@echo off',
-      'timeout /t 5 /nobreak >nul',
-      `"${downloaded}" /S`,
-      'timeout /t 3 /nobreak >nul',
-      `start "" "${exePath}"`,
-      'del "%~f0"'
+      'Start-Sleep -Seconds 3',
+      `Start-Process "${downloaded}" -ArgumentList '/S' -Wait`,
+      'Start-Sleep -Seconds 1',
+      `Start-Process "${exePath}"`,
+      'Remove-Item $PSCommandPath -Force -ErrorAction SilentlyContinue'
     ]
     fs.writeFileSync(scriptPath, lines.join('\r\n'), 'utf8')
   }
 
   const targetVersion = (info.latestVersion ?? app.getVersion()).replace(/^v/i, '')
 
-  const child = spawn('cmd.exe', ['/c', scriptPath], { detached: true, windowsHide: true, stdio: 'ignore' })
+  const child = spawn(
+    'powershell.exe',
+    ['-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
+    { detached: true, windowsHide: true, stdio: 'ignore' }
+  )
   child.unref()
   // Ghi dấu sau khi đã chạy script cập nhật để tránh báo "thành công" oan nếu không chạy được script.
   writeSuccessMarker(targetVersion)

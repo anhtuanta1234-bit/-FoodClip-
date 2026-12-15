@@ -211,8 +211,9 @@
   100% { transform: translateX(100%); }
 }
 
-.dialog-overlay { animation: ft-fade-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-.dialog-content { animation: ft-pop-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* Mở hộp thoại/xem ảnh tức thì, không chạy hiệu ứng trượt lên gây cảm giác chậm. */
+.dialog-overlay { animation: none; }
+.dialog-content { animation: none; }
 .drawer-content { animation: ft-slide-right 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .popover-content { animation: ft-pop-in 140ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .toast-item { animation: ft-toast-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
