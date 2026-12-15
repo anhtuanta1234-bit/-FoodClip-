@@ -1154,7 +1154,7 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
 
   try {
     if (!page || page.closed) {
-      const session = await openAccountSession(accounts[0]!.id)
+      const session = await openAccountSession(accounts[0]!.id, { hidden: false })
       page = await openTab(session, editorUrl)
       fireflyTabs.set(sceneId, page)
     }

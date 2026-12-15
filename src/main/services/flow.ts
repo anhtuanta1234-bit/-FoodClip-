@@ -186,7 +186,7 @@ async function readFlowError(page: BrowserPage): Promise<string | null> {
     page,
     `(() => {
       ${HELPERS}
-      const re = /(da xay ra loi|đã xảy ra lỗi|khong the tao|không thể tạo|khong the hoan tat|không thể hoàn tất|vui long thu lai|vui lòng thử lại|het luot|hết lượt|het credit|hết credit|quota|bi chan|bị chặn|khong duoc phep|không được phép|noi dung vi pham|nội dung vi phạm|that bai|thất bại|something went wrong|error generating|failed to generate)/i;
+      const re = /(da xay ra loi|đã xảy ra lỗi|khong the tao|không thể tạo|khong the hoan tat|không thể hoàn tất|vui long thu lai|vui lòng thử lại|het luot|hết lượt|het credit|hết credit|quota|bi chan|bị chặn|khong duoc phep|không được phép|noi dung vi pham|nội dung vi phạm|that bai|thất bại|something went wrong|error generating|failed to generate|khong thanh cong|không thành công|hoat dong bat thuong|hoạt động bất thường|tien ich trinh duyet|tiện ích trình duyệt|trung tam tro giup|trung tâm trợ giúp)/i;
       const texts = [];
       for (const el of Array.from(document.querySelectorAll('[role="alert"],[role="dialog"],[role="status"],[aria-live]'))) {
         if (!seen(el)) continue;
@@ -292,6 +292,29 @@ async function waitUntil(page: BrowserPage, expression: string, timeoutMs = 5000
   return false
 }
 
+/** Bấm đúng tab "Dự án" trên thanh Quy trình nhanh | Dự án | Học viện của trang chủ Flow mới. */
+async function clickProjectsTab(page: BrowserPage): Promise<boolean> {
+  return evaluate<boolean>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const wanted = norm('Dự án');
+      const pick = (els) => {
+        const exact = els.filter((el) => norm((el.innerText || el.getAttribute('aria-label') || '').trim()) === wanted);
+        const el = exact[exact.length - 1];
+        if (!el) return null;
+        return el.closest('button,[role="tab"],a,[role="button"]') || el;
+      };
+      const hit =
+        pick(Array.from(document.querySelectorAll('button,[role="tab"],a,[role="button"]')).filter(seen)) ||
+        pick(Array.from(document.querySelectorAll('span,div')).filter(seen));
+      if (!hit) return false;
+      hit.click();
+      return true;
+    })()`
+  ).catch(() => false)
+}
+
 async function ensureProject(page: BrowserPage): Promise<void> {
   const state = await flowState(page)
   if (state.loginPage) {
@@ -304,15 +327,26 @@ async function ensureProject(page: BrowserPage): Promise<void> {
     const back = await clickText(page, ['quay lại dự án', 'quay lai du an', 'back to project', 'quay lại'])
     if (back) await delay(1200)
   }
+  // Giao diện Flow mới: trang chủ có thanh Quy trình nhanh | Dự án | Học viện.
+  // Phải bấm vào "Dự án" trước rồi mới thấy nút Dự án mới; đang trong khung soạn của một dự án thì bỏ qua.
+  const inEditor = await evaluate<boolean>(
+    page,
+    `Boolean(document.querySelector('textarea, div[contenteditable="true"], [role="textbox"]')) && /\\/project\\//.test(location.href)`
+  ).catch(() => false)
+  if (!inEditor) {
+    await clickProjectsTab(page)
+    await waitUntil(
+      page,
+      `Array.from(document.querySelectorAll('button,[role="button"],a')).some((el) => (el.innerText || '').toLowerCase().includes('dự án mới'))`,
+      8_000,
+      250
+    )
+  }
   // Mở dự án mới theo yêu cầu flow; chờ ô nhập câu lệnh hiện ra rồi đi tiếp.
   const created = await clickText(page, ['dự án mới', 'du an moi', 'new project', 'tạo dự án', 'create project'])
   if (created) {
-    await waitUntil(
-      page,
-      `Boolean(document.querySelector('textarea, div[contenteditable="true"], [role="textbox"]'))`,
-      10_000,
-      250
-    )
+    // Chờ vào đúng trang dự án (URL /project/); ô nhập trên trang chủ cũng là textbox nên không dùng điều kiện đó.
+    await waitUntil(page, `/\\/project\\//.test(location.href)`, 30_000, 300)
   }
 }
 
@@ -550,13 +584,19 @@ async function openSettings(page: BrowserPage): Promise<void> {
   // Bấm vào cụm "Nano Banana …" / nút cài đặt ở thanh nhập câu lệnh để mở bảng thông số.
   const opened = await evaluate<boolean>(page, `(() => {
     ${HELPERS}
-    const bodyText = norm(document.body ? document.body.innerText : '');
-    // Bảng thông số đang mở sẵn thì không bấm lại (bấm lại sẽ đóng).
-    if (/cap do tu duy|qua trinh tao se ton|hinh anh\\s+video/.test(bodyText)) return false;
     const nodes = Array.from(document.querySelectorAll('button,[role="button"],[role="combobox"]')).filter(seen);
+    // Bảng thông số đang mở sẵn (nhìn thấy nút tỉ lệ) thì không bấm lại (bấm lại sẽ đóng).
+    if (nodes.some((el) => /ty le khung hinh|aspect ratio/i.test(norm(el.getAttribute('aria-label') || '')))) return false;
     const chips = nodes.filter((el) => /nano banana/i.test(labelOf(el)));
     if (chips.length > 0) {
-      chips.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+      // Ưu tiên đúng chip cài đặt ở thanh lệnh (aria "Điều kiện kích hoạt cài đặt", chữ "crop_... x4"),
+      // tránh bấm nhầm thẻ quảng cáo Nano Banana ở phía trên trang.
+      const score = (el) => {
+        const aria = norm(el.getAttribute('aria-label') || '');
+        const text = norm(el.innerText || '');
+        return (aria.includes('dieu kien kich hoat') ? 0 : 2) + (text.includes('crop_') ? 0 : 2) + (text.includes('x4') ? 0 : 1);
+      };
+      chips.sort((a, b) => score(a) - score(b) || a.getBoundingClientRect().top - b.getBoundingClientRect().top);
       chips[0].click();
       return true;
     }
@@ -567,12 +607,33 @@ async function openSettings(page: BrowserPage): Promise<void> {
     if (byAria) { byAria.click(); return true; }
     return false;
   })()`).catch(() => false)
+  const aspectVisible = (): string =>
+    `(() => Array.from(document.querySelectorAll('button,[role="button"],[role="combobox"]')).some((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 1 && r.height > 1 && /ty le khung hinh|aspect ratio/i.test((el.getAttribute('aria-label') || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase());
+    }))()`
   if (opened) {
-    await waitUntil(
-      page,
-      `(() => /cấp độ tư duy|qua trinh tao se ton/i.test(document.body ? document.body.innerText : ''))()`,
-      4000
-    )
+    const ok = await waitUntil(page, aspectVisible(), 4000, 150)
+    if (!ok) {
+      // Lần bấm đầu có thể rơi vào lúc trang chưa gắn handler: bấm chip cài đặt một lần nữa.
+      await evaluate<boolean>(
+        page,
+        `(() => {
+          ${HELPERS}
+          const nodes = Array.from(document.querySelectorAll('button,[role="button"],[role="combobox"]')).filter(seen);
+          const chips = nodes.filter((el) => /nano banana/i.test(labelOf(el)));
+          const scored = chips.map((el) => {
+            const aria = norm(el.getAttribute('aria-label') || '');
+            const text = norm(el.innerText || '');
+            return { el, s: (aria.includes('dieu kien kich hoat') ? 0 : 2) + (text.includes('crop_') ? 0 : 2) + (text.includes('x4') ? 0 : 1) };
+          });
+          scored.sort((a, b) => a.s - b.s);
+          if (scored[0]) { scored[0].el.click(); return true; }
+          return false;
+        })()`
+      ).catch(() => false)
+      await waitUntil(page, aspectVisible(), 4000, 150)
+    }
   }
 }
 
@@ -587,46 +648,122 @@ async function closeSettings(page: BrowserPage): Promise<void> {
   await delay(180)
 }
 
+/** Đọc tỉ lệ đang chọn trên Flow qua nút tỉ lệ (aria "Tỷ lệ khung hình: X") hoặc chip cài đặt (crop_X_Y). */
+async function readAspectLabel(page: BrowserPage): Promise<string> {
+  return evaluate<string>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const nodes = Array.from(document.querySelectorAll('button,[role="button"],[role="combobox"]')).filter(seen);
+      const aspectBtn = nodes.find((el) => /ty le khung hinh|aspect ratio/i.test(norm(el.getAttribute('aria-label') || '')));
+      if (aspectBtn) {
+        const aria = aspectBtn.getAttribute('aria-label') || '';
+        const m = aria.match(/\\d+\\s*:\\s*\\d+/);
+        if (m) return m[0].replace(/\\s+/g, '');
+        const t = (aspectBtn.innerText || '').match(/\\d+\\s*:\\s*\\d+/);
+        if (t) return t[0].replace(/\\s+/g, '');
+      }
+      const chip =
+        nodes.find((el) => norm(el.getAttribute('aria-label') || '').includes('dieu kien kich hoat')) ||
+        nodes.find((el) => /nano banana/i.test(labelOf(el)) && norm(el.innerText || '').includes('crop_'));
+      if (chip) {
+        const t = labelOf(chip).match(/crop_(\\d+_\\d+)/);
+        if (t) return t[1].replace('_', ':');
+        const m2 = (chip.innerText || '').match(/\\d+\\s*:\\s*\\d+/);
+        if (m2) return m2[0].replace(/\\s+/g, '');
+      }
+      return '';
+    })()`
+  ).catch(() => '')
+}
+
 async function choosePortrait(page: BrowserPage): Promise<void> {
-  // Mặc định Flow để 16:9 -> mở dropdown tỷ lệ và chọn 9:16.
-  await openSettings(page)
-  const openedRatio = await evaluate<boolean>(page, `(() => {
-    ${HELPERS}
-    const nodes = Array.from(document.querySelectorAll('button,[role="button"],[role="combobox"]')).filter(seen);
-    const ratios = nodes.filter((el) => {
-      const aria = norm(el.getAttribute('aria-label') || '');
-      const text = norm(el.innerText || '').replace(/\\s+/g, ' ').trim();
-      return /ty le khung hinh|aspect ratio/.test(aria) || /^(16:9|9:16|3:4|4:3|1:1)$/.test(text);
-    });
-    ratios.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
-    const ratio = ratios[0];
-    if (ratio) { ratio.click(); return true; }
-    return false;
-  })()`).catch(() => false)
-  if (openedRatio) {
-    await waitUntil(
-      page,
-      `(() => Array.from(document.querySelectorAll('button,[role="menuitemradio"],[role="radio"],[role="option"],[role="menuitem"],button,[role="button"]')).some((el) => (el.innerText || '').trim().startsWith('9:16')))()`,
-      4000,
-      150
-    )
-  }
-  const chosen = await evaluate<boolean>(page, `(() => {
-    ${HELPERS}
-    const nodes = Array.from(document.querySelectorAll('button,[role="menuitemradio"],[role="radio"],[role="option"],[role="menuitem"],button,[role="button"]'));
-    for (const el of nodes) {
-      if (!seen(el)) continue;
-      const text = norm(el.innerText || '').replace(/\\s+/g, ' ').trim();
-      const aria = norm(el.getAttribute('aria-label') || '');
-      if (text.startsWith('9:16') || aria.includes('9:16')) { el.click(); return true; }
+  // Mặc định Flow để 16:9 -> mở bảng cài đặt, bấm nút tỉ lệ rồi chọn 9:16.
+  // Chọn xong phải đọc lại tỉ lệ hiển thị để chắc chắn đúng 9:16, sai thì thử lại rồi báo lỗi rõ ràng.
+  // Chờ thanh nhập câu lệnh của dự án hiện đủ (chip model) rồi mới thao tác, tránh trang còn đang tải.
+  await waitUntil(
+    page,
+    `(() => Array.from(document.querySelectorAll('button,[role="button"],[role="combobox"]')).some((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width <= 1 || r.height <= 1) return false;
+      const aria = (el.getAttribute('aria-label') || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
+      return aria.includes('dieu kien kich hoat') || /crop_/i.test(el.innerText || '');
+    }))()`,
+    45_000,
+    300
+  )
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if ((await readAspectLabel(page)) === '9:16') return
+    await openSettings(page)
+    const openedRatio = await evaluate<boolean>(page, `(() => {
+      ${HELPERS}
+      const nodes = Array.from(document.querySelectorAll('button,[role="button"],[role="combobox"]')).filter(seen);
+      const ratios = nodes.filter((el) => {
+        const aria = norm(el.getAttribute('aria-label') || '');
+        return /ty le khung hinh|aspect ratio/.test(aria);
+      });
+      ratios.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+      const ratio = ratios[0];
+      if (ratio) { ratio.click(); return true; }
+      return false;
+    })()`).catch(() => false)
+    if (openedRatio) {
+      await waitUntil(
+        page,
+        `(() => Array.from(document.querySelectorAll('button,[role="menuitemradio"],[role="radio"],[role="option"],[role="menuitem"],button,[role="button"]')).some((el) => (el.innerText || '').trim().startsWith('9:16')))()`,
+        4000,
+        150
+      )
     }
-    return false;
-  })()`).catch(() => false)
-  if (!chosen) {
-    // Fallback cũ.
-    await clickText(page, ['9:16', '9 / 16', 'dọc', 'doc', 'portrait'])
+    const chosen = await evaluate<boolean>(page, `(() => {
+      ${HELPERS}
+      const nodes = Array.from(document.querySelectorAll('button,[role="menuitemradio"],[role="radio"],[role="option"],[role="menuitem"],button,[role="button"],span'));
+      for (const el of nodes) {
+        if (!seen(el)) continue;
+        const text = norm(el.innerText || '').replace(/\\s+/g, ' ').trim();
+        if (text === '9:16') {
+          (el.closest('button,[role="menuitemradio"],[role="radio"],[role="option"],[role="menuitem"]') || el).click();
+          return true;
+        }
+      }
+      for (const el of nodes) {
+        if (!seen(el)) continue;
+        const text = norm(el.innerText || '').replace(/\\s+/g, ' ').trim();
+        if (text.startsWith('9:16')) { el.click(); return true; }
+      }
+      return false;
+    })()`).catch(() => false)
+    if (!chosen) {
+      await clickText(page, ['9:16', '9 / 16', 'dọc', 'doc', 'portrait'])
+    }
+    await delay(400)
+    if ((await readAspectLabel(page)) === '9:16') return
+    await delay(800)
   }
-  await delay(250)
+  const where = await evaluate<string>(page, `location.href`).catch(() => '?')
+  const dump = await evaluate<string>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const nodes = Array.from(document.querySelectorAll('button,[role="button"],[role="combobox"]'));
+      const sample = nodes
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return '"' + (el.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 45) + '" aria=' + (el.getAttribute('aria-label') || '') + ' vis=' + seen(el) + ' @' + Math.round(r.top) + ',' + Math.round(r.left) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height);
+        })
+        .filter((x) => /nano|crop|ty le|16:9|9:16|aspect/i.test(x))
+        .slice(0, 12);
+      return JSON.stringify(sample);
+    })()`
+  ).catch(() => '')
+  logger.warn('flow', 'Không chọn được tỉ lệ 9:16', { dump })
+  throw pageError(
+    'Không chọn được tỉ lệ khung hình 9:16 trên Flow (đang là ' +
+      (await readAspectLabel(page).catch(() => '?')) +
+      ', trang: ' +
+      where +
+      ')'
+  )
 }
 
 async function chooseFour(page: BrowserPage): Promise<void> {
@@ -1012,6 +1149,7 @@ async function waitForResults(
   const timeoutMs = 300_000
   const deadline = Date.now() + timeoutMs
   let lastCount = 0
+  let lastLogAt = 0
   while (Date.now() < deadline) {
     if (shouldStop?.()) {
       throw new FoodToolError('UNKNOWN', { messageVi: 'Đã dừng theo yêu cầu của bạn.' })
@@ -1028,8 +1166,9 @@ async function waitForResults(
       }
     }
     if (display.length > 0) onProgress(display)
-    if (images.length === 0) {
-      // Flow báo lỗi trên trang (hết lượt, nội dung bị chặn...) thì dừng ngay và báo về tool.
+    if (images.length < 4) {
+      // Flow báo lỗi trên trang (hết lượt, nội dung bị chặn, tile "Không thành công"...) thì dừng ngay cảnh này,
+      // báo về tool và đóng tab, không chờ hết 5 phút.
       const flowError = await readFlowError(page)
       if (flowError) {
         throw new FoodToolError(flowErrorCode(flowError), {
@@ -1037,6 +1176,18 @@ async function waitForResults(
           fixHint: 'Mở Chrome xem tab Flow để xử lý rồi bấm chạy lại.'
         })
       }
+    }
+    if (Date.now() - lastLogAt > 30_000) {
+      lastLogAt = Date.now()
+      const stateDump = await evaluate<string>(
+        page,
+        `(() => {
+          const tiles = Array.from(document.querySelectorAll('img')).filter((img) => (img.alt || '').includes('Ô hiển thị'));
+          const btns = Array.from(document.querySelectorAll('button')).filter((el) => (el.innerText || '').trim()).slice(0, 12).map((el) => (el.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 40));
+          return JSON.stringify({ url: location.href, tiles: tiles.length, btns });
+        })()`
+      ).catch(() => '')
+      logger.info('flow', 'Đang chờ ảnh Flow', { images: images.length, percents, flowError: await readFlowError(page).catch(() => null), stateDump })
     }
     const pending =
       images.some((image) => image.percent !== null && image.percent < 100) || percents.some((value) => value < 100)
@@ -1347,7 +1498,7 @@ async function runSceneFlow(
   }
 
   report(projectId, scene.id, 'dang_chay', 'Đang kết nối với Flow...', [], 0)
-  const session: BrowserSessionInfo = sharedSession ?? (await openAccountSession(accounts[0]!.id))
+  const session: BrowserSessionInfo = sharedSession ?? (await openAccountSession(accounts[0]!.id, { hidden: false }))
   const page = await openTab(session, settings.flowUrl || 'https://labs.google/fx/vi/tools/flow')
   flowTabs.set(scene.id, page)
 
@@ -1551,7 +1702,7 @@ export async function runFlowAll(projectId: string): Promise<{ done: number; fai
     })
   }
   flowStopProjects.delete(projectId)
-  const session = await openAccountSession(accounts[0]!.id)
+  const session = await openAccountSession(accounts[0]!.id, { hidden: false })
 
   let done = 0
   let failed = 0
@@ -1613,7 +1764,7 @@ export async function checkFlowModels(): Promise<FlowModelCheckResult> {
       fixHint: 'Vào mục Tài khoản để thêm tài khoản Flow và đăng nhập Google.'
     })
   }
-  const session = await openAccountSession(accounts[0]!.id)
+  const session = await openAccountSession(accounts[0]!.id, { hidden: false })
   const page = await openTab(session, settings.flowUrl || 'https://labs.google/fx/vi/tools/flow')
   try {
     await waitFor<boolean>(page, `document.body && document.body.innerText.trim().length > 200`, {
