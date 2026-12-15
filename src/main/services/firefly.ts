@@ -315,6 +315,32 @@ async function editorBox(page: BrowserPage): Promise<EditorBox> {
   return box
 }
 
+/** Đưa zoom editor về vừa màn hình (không phóng to): Firefly có thể lưu mức zoom cũ khiến khung chiếu phóng một vùng nhỏ. */
+async function fitEditorZoom(page: BrowserPage): Promise<void> {
+  await evaluate<boolean>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const menus = deepAll((el) => el.tagName === 'SP-ACTION-MENU' && seen(el) && /^\\d+%/.test((el.innerText || '').trim()));
+      const menu = menus[menus.length - 1];
+      if (menu) menu.click();
+      return Boolean(menu);
+    })()`
+  ).catch(() => false)
+  await delay(900)
+  await evaluate<boolean>(
+    page,
+    `(() => {
+      ${HELPERS}
+      const items = deepAll((el) => el.tagName === 'SP-MENU-ITEM' && seen(el));
+      const fit = items.find((el) => /vừa màn hình/i.test(el.innerText || ''));
+      if (fit) { fit.click(); return true; }
+      return false;
+    })()`
+  ).catch(() => false)
+  await delay(900)
+}
+
 function clampPercent(value: number, fallback: number): number {
   return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : fallback
 }
@@ -1097,7 +1123,7 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
       }
       if (!frame.data) return
       const now = Date.now()
-      if (now - lastSent < 50) return
+      if (now - lastSent < 33) return
       lastSent = now
       emitProgress({
         projectId,
@@ -1112,7 +1138,7 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
       })
     })
     await target.cdp
-      .send('Page.startScreencast', { format: 'jpeg', quality: 72, maxWidth: 1440, maxHeight: 900, everyNthFrame: 1 }, target.sessionId)
+      .send('Page.startScreencast', { format: 'jpeg', quality: 70, maxWidth: 1280, maxHeight: 720, everyNthFrame: 1 }, target.sessionId)
       .catch(() => undefined)
     screencastStop.current = () => {
       off()
@@ -1174,18 +1200,15 @@ async function runScene(projectId: string, sceneId: string): Promise<Scene> {
     // Firefly chuyển trang khi nhận ảnh tải lên làm đứt phiên chiếu; khởi động lại chiếu cho khớp màn hình thật.
     screencastStop.current?.()
     await startScreencast(page)
+    await fitEditorZoom(page)
 
     emitSceneProgress('dang_chay', `Đang cắt ảnh cảnh ${scene.idx} theo tỉ lệ 9:16...`, 32)
     await applyCrop916(page)
     await waitForEditor(page).catch(() => undefined)
-    screencastStop.current?.()
-    await startScreencast(page)
 
     emitSceneProgress('dang_chay', `Đang chọn công cụ chấm xoá và cỡ cọ ${settings.fireflyBrush}px...`, 40)
     await openRemoveTool(page)
     await setBrushSize(page, settings.fireflyBrush)
-    screencastStop.current?.()
-    await startScreencast(page)
 
     emitSceneProgress('dang_chay', `Đang chấm vùng logo cảnh ${scene.idx}...`, 52)
     const box = await editorBox(page)

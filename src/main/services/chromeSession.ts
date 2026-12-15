@@ -404,6 +404,14 @@ export async function openAccountSession(
     if (entry.info.profileDir.toLowerCase() !== profile.profileDir.toLowerCase()) continue
     const ownership = await verifyOwner(profile.profileDir, entry.info.port)
     if (ownership.ok && ownership.pid) {
+      // Phiên Chrome mở từ bản cũ thiếu cờ tắt occlusion culling sẽ chiếu trực tiếp rất chậm: đóng và mở lại phiên mới.
+      const procs = await listChromeProcesses().catch(() => [])
+      const proc = procs.find((p) => p.pid === ownership.pid)
+      if (proc && !proc.commandLine.includes('CalculateNativeWinOcclusion')) {
+        logger.info('chrome', 'Phiên Chrome cũ thiếu cờ chống trễ chiếu, mở lại phiên mới', { label: entry.info.label })
+        await closeSession(id).catch(() => undefined)
+        break
+      }
       entry.info.alive = true
       entry.info.isOurs = true
       entry.info.pid = ownership.pid
